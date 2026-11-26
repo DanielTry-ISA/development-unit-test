@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unidades de desarrollo · fase 0</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='8' y='13' font-size='14' text-anchor='middle' fill='%23d97757'%3E%E2%9C%BB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="ast">✻</span> unidades de desarrollo <span class="sub">fase 0 · flujo de agentes con API gratis</span></div>
+  <div class="providers">
+    <span id="providers"></span>
+    <button id="refresh" class="ghost icon" title="Releer .env y la lista de modelos">↻</button>
+  </div>
+</header>
+
+<section class="composer">
+  <textarea id="prompt" rows="2" maxlength="2000" placeholder="Describe el juego… p. ej. un arcade donde un gato esquiva pepinos que caen del cielo"></textarea>
+  <div class="controls">
+    <label class="field">modelo para todos
+      <select id="model-all"></select>
+    </label>
+    <label class="field">vueltas máx.
+      <input id="rounds" type="number" min="1" max="6" value="3">
+    </label>
+    <label class="field check" id="skills-field">
+      <input id="use-skills" type="checkbox" checked> skills
+    </label>
+    <span class="grow"></span>
+    <span id="status" class="status"></span>
+    <button id="cancel" class="ghost" hidden>■ cancelar</button>
+    <button id="start" class="primary">▶ crear juego</button>
+  </div>
+  <div id="notice" class="notice" hidden></div>
+</section>
+
+<main id="grid" class="grid"></main>
+
+<section class="runs">
+  <div class="section-head">
+    <span class="ast">✻</span><span class="name">corridas</span><span class="rule"></span><span class="role">métricas de la fase 0</span>
+  </div>
+  <div id="summary" class="summary"></div>
+  <div id="roles" class="roles"></div>
+  <div id="compare" class="compare" hidden></div>
+  <div class="table-wrap">
+    <table id="runs-table">
+      <thead>
+        <tr>
+          <th>fecha</th><th>idea</th><th>resultado</th><th class="num">vueltas</th><th>sin errores</th>
+          <th class="num">tokens</th><th class="num">skills</th><th class="num">≈ con Claude</th><th class="num">tiempo</th><th>trabas</th><th></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

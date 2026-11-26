@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lluvia de meteoritos</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d17; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="juego" width="480" height="640"></canvas>
+<script>
+const canvas = document.getElementById('juego');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+const PALETA = {
+  fondo: '#0b0d17', estrella: '#3a3f5c', nave: '#5ee6c9',
+  fuego: '#ffb347', meteoro: '#c8735a', borde: '#8a4b3a', texto: '#f4f1de'
+};
+
+const teclas = {};
+let toque = 0;
+let estado = 'inicio';
+let jugador, meteoros, puntos, vidas, tiempo, generador, invulnerable;
+const estrellas = Array.from({ length: 70 }, () => ({
+  x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 60
+}));
+
+function reiniciar() {
+  jugador = { x: W / 2, y: H - 70, ancho: 34, alto: 40, vel: 300 };
+  meteoros = [];
+  puntos = 0;
+  vidas = 3;
+  tiempo = 0;
+  generador = 0;
+  invulnerable = 0;
+}
+
+function empezar() {
+  reiniciar();
+  estado = 'jugando';
+}
+
+function crearMeteoro() {
+  const r = 12 + Math.random() * 18;
+  meteoros.push({
+    x: r + Math.random() * (W - 2 * r), y: -r, r,
+    vel: 120 + Math.random() * 80 + tiempo * 4, giro: Math.random() * Math.PI
+  });
+}
+
+function actualizar(dt) {
+  for (const e of estrellas) {
+    e.y += e.v * dt;
+    if (e.y > H) { e.y = 0; e.x = Math.random() * W; }
+  }
+  if (estado !== 'jugando') return;
+  tiempo += dt;
+  puntos += dt * 10;
+  let dir = 0;
+  if (teclas.ArrowLeft || teclas.KeyA) dir -= 1;
+  if (teclas.ArrowRight || teclas.KeyD) dir += 1;
+  if (toque !== 0) dir = toque;
+  jugador.x = Math.max(jugador.ancho / 2, Math.min(W - jugador.ancho / 2, jugador.x + dir * jugador.vel * dt));
+  generador -= dt;
+  if (generador <= 0) {
+    crearMeteoro();
+    generador = Math.max(0.25, 0.9 - tiempo * 0.02);
+  }
+  invulnerable = Math.max(0, invulnerable - dt);
+  for (const m of meteoros) { m.y += m.vel * dt; m.giro += dt; }
+  meteoros = meteoros.filter(m => m.y - m.r < H);
+  if (invulnerable > 0) return;
+  for (const m of meteoros) {
+    if (Math.hypot(m.x - jugador.x, m.y - jugador.y) < m.r + jugador.ancho * 0.4) {
+      vidas -= 1;
+      invulnerable = 1.5;
+      m.y = H + 100;
+      if (vidas <= 0) estado = 'fin';
+      break;
+    }
+  }
+}
+
+function dibujarJugador() {
+  if (invulnerable > 0 && Math.floor(invulnerable * 10) % 2 === 0) return;
+  const { x, y, ancho, alto } = jugador;
+  ctx.fillStyle = PALETA.fuego;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y + alto / 2);
+  ctx.lineTo(x, y + alto / 2 + 10 + Math.random() * 8);
+  ctx.lineTo(x + 8, y + alto / 2);
+  ctx.fill();
+  ctx.fillStyle = PALETA.nave;
+  ctx.beginPath();
+  ctx.moveTo(x, y - alto / 2);
+  ctx.lineTo(x + ancho / 2, y + alto / 2);
+  ctx.lineTo(x - ancho / 2, y + alto / 2);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function dibujarMeteoro(m) {
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.rotate(m.giro);
+  ctx.fillStyle = PALETA.meteoro;
+  ctx.strokeStyle = PALETA.borde;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const rr = m.r * (i % 2 ? 0.78 : 1);
+    ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function texto(t, y, tam) {
+  ctx.fillStyle = PALETA.texto;
+  ctx.font = `bold ${tam}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText(t, W / 2, y);
+}
+
+function dibujar() {
+  ctx.fillStyle = PALETA.fondo;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = PALETA.estrella;
+  for (const e of estrellas) ctx.fillRect(e.x, e.y, 2, 2);
+  if (estado === 'inicio') {
+    texto('LLUVIA DE METEORITOS', H / 2 - 40, 26);
+    texto('← → o A D para moverte', H / 2 + 5, 16);
+    texto('Enter, Espacio o clic para empezar', H / 2 + 35, 16);
+    return;
+  }
+  for (const m of meteoros) dibujarMeteoro(m);
+  dibujarJugador();
+  ctx.fillStyle = PALETA.texto;
+  ctx.font = '16px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('Puntos: ' + Math.floor(puntos), 12, 26);
+  ctx.fillText('Vidas: ' + '♥'.repeat(Math.max(0, vidas)), 12, 48);
+  if (estado === 'fin') {
+    ctx.fillStyle = 'rgba(11, 13, 23, 0.75)';
+    ctx.fillRect(0, 0, W, H);
+    texto('FIN DEL JUEGO', H / 2 - 30, 30);
+    texto('Puntos: ' + Math.floor(puntos), H / 2 + 10, 18);
+    texto('Enter o clic para reiniciar', H / 2 + 45, 16);
+  }
+}
+
+addEventListener('keydown', (e) => {
+  teclas[e.code] = true;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  if ((e.code === 'Enter' || e.code === 'Space') && estado !== 'jugando') empezar();
+});
+addEventListener('keyup', (e) => { teclas[e.code] = false; });
+canvas.addEventListener('pointerdown', (e) => {
+  if (estado !== 'jugando') { empezar(); return; }
+  const rect = canvas.getBoundingClientRect();
+  toque = (e.clientX - rect.left) < rect.width / 2 ? -1 : 1;
+});
+addEventListener('pointerup', () => { toque = 0; });
+
+let previo = performance.now();
+function bucle(ahora) {
+  const dt = Math.min(0.05, (ahora - previo) / 1000);
+  previo = ahora;
+  actualizar(dt);
+  dibujar();
+  requestAnimationFrame(bucle);
+}
+
+// Ganchos de prueba: el tester avanza la lógica sin esperar y lee el estado como texto.
+const PASO = 1 / 60;
+window.advanceTime = (ms) => {
+  const pasos = Math.round(ms / (PASO * 1000));
+  for (let i = 0; i < pasos; i++) actualizar(PASO);
+  dibujar();
+};
+window.render_game_to_text = () => JSON.stringify({
+  escena: estado,
+  tiempo: Math.round(tiempo * 10) / 10,
+  puntos: Math.floor(puntos),
+  vidas,
+  invulnerable: Math.round(invulnerable * 10) / 10,
+  nave: { x: Math.round(jugador.x), y: Math.round(jugador.y) },
+  meteoros: meteoros.slice(0, 8).map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), r: Math.round(m.r) })),
+  total_meteoros: meteoros.length,
+  coordenadas: 'px del canvas de 480×640; origen arriba a la izquierda, y hacia abajo',
+});
+window.__juego = { estado: () => ({ escena: estado, puntos, vidas, meteoros: meteoros.length }) };
+
+reiniciar();
+requestAnimationFrame(bucle);
+</script>
+</body>
+</html>

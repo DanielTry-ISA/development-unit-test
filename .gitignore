@@ -1,0 +1,38 @@
+# ── Secretos: las claves de las APIs nunca se suben ──
+.env
+.env.*
+!.env.example
+
+# ── Python ──
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ── Resultados de las corridas (juegos generados, logs, capturas, métricas) ──
+runs/
+
+# ── Notas privadas del proyecto: plan de negocio, costos, salarios y financiación ──
+# Si el repositorio es privado y quieres incluirlas, borra esta línea.
+resources/
+
+# ── Playwright ──
+test-results/
+playwright-report/
+
+# ── Editores y sistema operativo ──
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Claude Code: ajustes locales de cada persona ──
+.claude/settings.local.json

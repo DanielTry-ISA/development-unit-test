@@ -1,0 +1,291 @@
+"""Cliente genérico para APIs compatibles con Chat Completions.
+
+Sirve para OpenRouter, Gemini (endpoint compatible), Groq, Ollama, etc.
+Usa streaming para mostrar el progreso en vivo, espaciado mínimo entre
+solicitudes (las APIs gratis tienen límites bajos) y errores clasificados
+para que el orquestador decida si reintenta.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+import httpx
+
+from .. import config
+from .base import ChatResult, DeltaFn, ModelError, ModelInfo, Usage, estimate_tokens
+
+MODELS_TTL_S = 600
+
+
+class OpenAICompatClient:
+    def __init__(self, name: str, cfg: dict):
+        self.name = name
+        self.label = cfg.get("label", name)
+        self.base_url = cfg["base_url"].rstrip("/")
+        self.api_key_env = cfg.get("api_key_env", "")
+        self.key_required = cfg.get("key_required", True)
+        self.free_only = cfg.get("free_only", False)
+        self.min_interval = float(cfg.get("min_interval_s", 0))
+        self.exclude = [s.lower() for s in cfg.get("exclude", [])]
+        self.fallback_models = cfg.get("models", [])
+        self.stream_usage = cfg.get("stream_usage", True)
+        self._turn = asyncio.Lock()
+        self._last_call = 0.0
+        self._cache: tuple[float, list[ModelInfo]] | None = None
+
+    # ── disponibilidad ──────────────────────────────────────────────
+    @property
+    def api_key(self) -> str:
+        return config.env(self.api_key_env) if self.api_key_env else ""
+
+    def available(self) -> bool:
+        return bool(self.api_key) or not self.key_required
+
+    def missing_reason(self) -> str | None:
+        return None if self.available() else f"falta {self.api_key_env} en .env"
+
+    def _headers(self) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    # ── catálogo ────────────────────────────────────────────────────
+    async def list_models(self) -> list[ModelInfo]:
+        if not self.available():
+            return []
+        if self._cache and time.time() - self._cache[0] < MODELS_TTL_S:
+            return self._cache[1]
+        models: list[ModelInfo] = []
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                resp = await client.get(f"{self.base_url}/models", headers=self._headers())
+                resp.raise_for_status()
+                data = resp.json()
+            items = data.get("data", []) if isinstance(data, dict) else data
+            for item in items or []:
+                model_id = str(item.get("id", ""))
+                if model_id.startswith("models/"):
+                    model_id = model_id[len("models/"):]
+                if not model_id or any(x in model_id.lower() for x in self.exclude):
+                    continue
+                if self.free_only and not _is_free(item):
+                    continue
+                outputs = (item.get("architecture") or {}).get("output_modalities")
+                if outputs and "text" not in outputs:
+                    continue
+                label = item.get("name") or item.get("display_name") or model_id
+                models.append(ModelInfo(f"{self.name}:{model_id}", str(label), item.get("context_length")))
+        except (httpx.HTTPError, ValueError, AttributeError):
+            models = []
+        if models:
+            models.sort(key=lambda m: m.label.lower())
+            self._cache = (time.time(), models)
+            return models
+        # Si no se pudo listar, se ofrecen los modelos sugeridos en la configuración.
+        return [ModelInfo(f"{self.name}:{m}", m) for m in self.fallback_models]
+
+    # ── chat ────────────────────────────────────────────────────────
+    async def chat(
+        self,
+        model: str,
+        system: str,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float | None = None,
+        reasoning_effort: str | None = None,
+        on_delta: DeltaFn | None = None,
+        role: str = "",
+    ) -> ChatResult:
+        await self._wait_turn()
+        payload: dict = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "max_tokens": max_tokens,
+            "stream": True,
+        }
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if reasoning_effort:
+            payload["reasoning_effort"] = reasoning_effort
+        if self.stream_usage:
+            payload["stream_options"] = {"include_usage": True}
+        # Parámetros opcionales: si el proveedor o el modelo no los acepta (400 que los
+        # menciona), se quitan y se reintenta. Pasa con modelos que no razonan.
+        optional = ("stream_options", "reasoning_effort")
+        while True:
+            try:
+                return await self._stream(payload, on_delta)
+            except ModelError as err:
+                rejected = [k for k in optional if k in payload and k in str(err).lower()]
+                if err.status in (400, 422) and rejected:
+                    for key in rejected:
+                        payload.pop(key)
+                    continue
+                raise
+
+    async def _wait_turn(self) -> None:
+        """Espaciado mínimo entre solicitudes al mismo proveedor."""
+        if self.min_interval <= 0:
+            return
+        async with self._turn:
+            wait = self._last_call + self.min_interval - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last_call = time.monotonic()
+
+    async def _stream(self, payload: dict, on_delta: DeltaFn | None) -> ChatResult:
+        url = f"{self.base_url}/chat/completions"
+        parts: list[str] = []
+        reasoning_chars = 0
+        usage_raw: dict | None = None
+        finish: str | None = None
+        model_used = payload["model"]
+        timeout = httpx.Timeout(connect=20.0, read=180.0, write=30.0, pool=30.0)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                async with client.stream("POST", url, headers=self._headers(), json=payload) as resp:
+                    if resp.status_code >= 400:
+                        body = (await resp.aread()).decode("utf-8", "replace")
+                        raise _http_error(resp.status_code, body, resp.headers)
+                    async for line in resp.aiter_lines():
+                        line = line.strip()
+                        if not line.startswith("data:"):
+                            continue  # comentarios SSE como ": OPENROUTER PROCESSING"
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        if chunk.get("error"):
+                            raise _stream_error(chunk["error"])
+                        model_used = chunk.get("model") or model_used
+                        usage = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
+                        if usage:
+                            usage_raw = usage
+                        for choice in chunk.get("choices") or []:
+                            delta = choice.get("delta") or {}
+                            text = delta.get("content")
+                            if text:
+                                parts.append(text)
+                                if on_delta:
+                                    on_delta("text", text)
+                            thinking = delta.get("reasoning") or delta.get("reasoning_content")
+                            if thinking:
+                                reasoning_chars += len(thinking)
+                                if on_delta:
+                                    on_delta("reasoning", thinking)
+                            if choice.get("finish_reason"):
+                                finish = choice["finish_reason"]
+        except httpx.TimeoutException as exc:
+            raise ModelError(f"tiempo de espera agotado ({type(exc).__name__})", retryable=True, kind="network")
+        except httpx.TransportError as exc:
+            raise ModelError(f"error de red: {exc}", retryable=True, kind="network")
+
+        text = "".join(parts)
+        if usage_raw:
+            usage = Usage(int(usage_raw.get("prompt_tokens") or 0), int(usage_raw.get("completion_tokens") or 0))
+        else:
+            prompt_text = "".join(str(m.get("content", "")) for m in payload["messages"])
+            usage = Usage(estimate_tokens(prompt_text), estimate_tokens(text) + reasoning_chars // 4, estimated=True)
+        if not text.strip():
+            if finish == "length":
+                # Los modelos que razonan pueden gastar todo max_tokens antes de responder.
+                raise ModelError(
+                    f"el modelo gastó los {payload['max_tokens']} tokens de límite razonando y no alcanzó a responder",
+                    kind="length", usage=usage,
+                )
+            raise ModelError(f"el modelo devolvió una respuesta vacía (finish_reason={finish})",
+                             retryable=True, kind="empty", usage=usage)
+        return ChatResult(text=text, usage=usage, finish_reason=finish, model=model_used)
+
+
+# ── utilidades ──────────────────────────────────────────────────────
+def _is_free(item: dict) -> bool:
+    if str(item.get("id", "")).endswith(":free"):
+        return True
+    pricing = item.get("pricing") or {}
+    try:
+        return float(pricing.get("prompt", 1)) == 0 and float(pricing.get("completion", 1)) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _extract_message(body: str) -> str:
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return body.strip()[:300]
+    if isinstance(data, list) and data:
+        data = data[0]
+    err = data.get("error") if isinstance(data, dict) else None
+    if isinstance(err, dict):
+        msg = str(err.get("message") or "")
+        raw = (err.get("metadata") or {}).get("raw")
+        if raw and str(raw) not in msg:
+            msg = f"{msg} · {str(raw)[:200]}"
+        return msg[:400]
+    if isinstance(err, str):
+        return err[:400]
+    return body.strip()[:300]
+
+
+def _retry_after(headers: httpx.Headers) -> float | None:
+    value = headers.get("retry-after")
+    if value:
+        try:
+            return max(1.0, min(120.0, float(value)))
+        except ValueError:
+            pass
+    reset = headers.get("x-ratelimit-reset")
+    if reset:
+        try:
+            num = float(reset)
+            secs = num / 1000 - time.time() if num > 1e12 else num
+            if secs > 0:
+                return max(1.0, min(120.0, secs))
+        except ValueError:
+            pass
+    return None
+
+
+def _http_error(status: int, body: str, headers: httpx.Headers) -> ModelError:
+    msg = _extract_message(body) or f"HTTP {status}"
+    low = msg.lower()
+    if status == 429:
+        if any(k in low for k in ("per-day", "per day", "perday", "daily")):
+            return ModelError(f"límite diario del plan gratis alcanzado: {msg}", status=429, kind="rate_limit")
+        return ModelError(f"límite de solicitudes (429): {msg}", status=429, retryable=True,
+                          retry_after=_retry_after(headers), kind="rate_limit")
+    if status == 413:  # Groq: la entrada sola supera los tokens por minuto del plan; reintentar no sirve
+        return ModelError(f"la solicitud supera el límite de tokens por minuto del plan (413): {msg}",
+                          status=413, kind="too_large")
+    if status in (401, 403):
+        return ModelError(f"clave inválida o sin permiso ({status}): {msg}", status=status, kind="auth")
+    if status == 402:
+        return ModelError(f"la cuenta no tiene saldo para este modelo (402): {msg}", status=status, kind="auth")
+    if status == 404:
+        return ModelError(f"modelo no encontrado (404): {msg}", status=status, kind="not_found")
+    if status in (408, 409) or status >= 500:
+        return ModelError(f"error del proveedor ({status}): {msg}", status=status, retryable=True, kind="server")
+    return ModelError(f"solicitud rechazada ({status}): {msg}", status=status, kind="bad_request")
+
+
+def _stream_error(err) -> ModelError:
+    if not isinstance(err, dict):
+        return ModelError(f"error del proveedor: {err}", retryable=True, kind="server")
+    code = err.get("code")
+    msg = str(err.get("message") or err)[:400]
+    try:
+        code = int(code)
+    except (TypeError, ValueError):
+        code = None
+    if code == 429:
+        return ModelError(f"límite de solicitudes (429): {msg}", status=429, retryable=True, kind="rate_limit")
+    retryable = code is None or code >= 500
+    return ModelError(f"error del proveedor ({code or 'stream'}): {msg}", status=code, retryable=retryable, kind="server")

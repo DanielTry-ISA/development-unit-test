@@ -1,0 +1,90 @@
+"""Capa propia de modelos: una interfaz común para cualquier proveedor.
+
+Cada rol llama a `ModelClient.chat(...)` sin saber qué proveedor hay detrás.
+Para sumar un proveedor nuevo (por ejemplo Anthropic en el MVP) basta con
+implementar esta interfaz y registrarlo en config/providers.json.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Protocol
+
+# on_delta(tipo, fragmento): tipo es "text" (respuesta) o "reasoning" (razonamiento del modelo).
+DeltaFn = Callable[[str, str], None]
+
+
+class ModelError(Exception):
+    """Error de proveedor. `kind` sirve para métricas: rate_limit, auth, not_found,
+    bad_request, server, network, empty, length (se acabó max_tokens razonando).
+    `usage` trae los tokens que el intento alcanzó a gastar, si se conocen."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        retryable: bool = False,
+        retry_after: float | None = None,
+        kind: str = "error",
+        usage: "Usage | None" = None,
+    ):
+        super().__init__(message)
+        self.status = status
+        self.retryable = retryable
+        self.retry_after = retry_after
+        self.kind = kind
+        self.usage = usage
+
+
+@dataclass
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated: bool = False  # True si el proveedor no informó tokens y se estimaron
+
+
+@dataclass
+class ChatResult:
+    text: str
+    usage: Usage
+    finish_reason: str | None = None  # "length" = la respuesta se cortó por max_tokens
+    model: str = ""
+
+
+@dataclass
+class ModelInfo:
+    id: str  # "proveedor:modelo"
+    label: str
+    context: int | None = None
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "label": self.label, "context": self.context}
+
+
+class ModelClient(Protocol):
+    name: str
+    label: str
+
+    def available(self) -> bool: ...
+
+    def missing_reason(self) -> str | None: ...
+
+    async def list_models(self) -> list[ModelInfo]: ...
+
+    async def chat(
+        self,
+        model: str,
+        system: str,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float | None = None,
+        reasoning_effort: str | None = None,
+        on_delta: DeltaFn | None = None,
+        role: str = "",
+    ) -> ChatResult: ...
+
+
+def estimate_tokens(text: str) -> int:
+    """Aproximación de ~4 caracteres por token, solo cuando el proveedor no informa uso."""
+    return max(1, len(text) // 4) if text else 0

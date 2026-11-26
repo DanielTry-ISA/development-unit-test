@@ -1,0 +1,104 @@
+# Skills
+
+Conocimiento reutilizable para los roles de la unidad: buenas prácticas, stacks por tipo de juego
+y trucos de desarrolladores profesionales. Cada skill es una carpeta con un `SKILL.md`.
+
+## Capas
+
+| Carpeta | Quién la escribe | Prioridad si hay conflicto |
+|---|---|---|
+| `usuario/` | el usuario, en su repo | 1 (gana) |
+| `plataforma/` | el equipo de la plataforma | 2 |
+| `comunidad/` | otros creadores (marketplace, más adelante) | 3 |
+
+Solo las skills en `estado: activa` llegan a los agentes. Un `borrador` no se carga aunque esté en la
+configuración: queda registrado como omitido en el log del rol y en `metrics.json`. Las que genere el
+sistema (curador) también entran como `borrador` y solo pasan a `activa` si la corrida pasa las pruebas o
+el usuario las aprueba.
+
+## Formato
+
+Es el formato de Agent Skills (`.claude/skills/<nombre>/SKILL.md`), así que en el MVP con el
+Claude Agent SDK se copian tal cual. Los campos propios van dentro de `metadata`, como texto:
+
+```markdown
+---
+name: bucle-de-juego-paso-fijo          # minúsculas, números y guiones; igual al nombre de la carpeta
+description: Qué hace y cuándo usarla.  # es lo único que ve el agente antes de elegirla
+metadata:
+  capa: plataforma                      # usuario | plataforma | comunidad
+  estado: activa                        # borrador | activa | archivada
+  version: "1"
+  roles: "developer, tester"            # planner, developer, tester, reviewer, curador
+  generos: "todos"                      # ver vocabulario abajo
+  motores: "canvas2d"
+  lenguajes: "javascript"
+  tags: "loop, delta-time"
+---
+
+# Título
+
+Instrucciones, ejemplos de código y errores comunes.
+```
+
+## Vocabulario de metadatos
+
+Sirve para el primer paso de la búsqueda (filtro por metadatos, antes de BM25 y embeddings).
+Usa estos valores; si hace falta uno nuevo, agrégalo aquí.
+
+- **roles**: planner, developer, tester, reviewer, curador
+- **generos**: todos, arcade, plataformas, shooter, bullet-hell, runner, puzzle, caida-de-piezas, roguelike,
+  estrategia, tower-defense, ritmo, cartas, narrativa, idle, simulacion, carreras, deportes, survivors, fisica, multijugador, 3d
+- **motores**: canvas2d, webaudio, dom, phaser, pixijs, kaplay, threejs, babylonjs, godot, pygame, pyxel,
+  love2d, unity, unreal, defold, renpy
+- **lenguajes**: javascript, typescript, python, gdscript, csharp, lua, cpp, rust
+
+## Skills de la plataforma
+
+Las 6 activas son las que usa la Fase 0 (el rol que la recibe va al lado). Las otras 14 quedan en
+borrador hasta que se revisen.
+
+| Skill | Estado | Roles | Para qué |
+|---|---|---|---|
+| `elegir-stack-por-tipo-de-juego` | borrador | planner | motor, lenguaje y herramientas según género y plataforma |
+| `generos-y-bucles-centrales` | activa · planner | planner | catálogo de tipos de juego: bucle, reglas, números y trampas |
+| `spec-verificable-para-juegos` | activa · planner | planner | criterios de aceptación que el tester pueda comprobar |
+| `balance-y-curva-de-dificultad` | borrador | planner, reviewer | curvas, justicia, rubber banding, piedad oculta |
+| `estructura-juego-canvas-un-archivo` | activa · developer | developer | plantilla de un juego en un solo HTML |
+| `bucle-de-juego-paso-fijo` | activa · developer | developer, tester | loop con acumulador, independiente de los FPS |
+| `entrada-teclado-tactil-gamepad` | borrador | developer | teclas pegadas, buffer de entrada, táctil y gamepad |
+| `colisiones-y-fisica-arcade` | borrador | developer | AABB, círculos, túneles, grilla espacial, hitboxes justas |
+| `movimiento-y-salto-que-se-sienten-bien` | borrador | developer | coyote time, buffer de salto, salto por altura y tiempo |
+| `game-feel-y-jugo` | borrador | developer, reviewer | screen shake, hit stop, partículas, easing |
+| `arte-con-codigo` | borrador | developer | pixel art en matrices, paletas, sprites precalculados |
+| `sonido-con-web-audio` | borrador | developer | efectos sintetizados, autoplay, reloj de audio |
+| `rendimiento-en-canvas` | borrador | developer | pooling, basura, culling, presupuesto por frame |
+| `azar-justo-y-procedural` | borrador | developer, planner | semillas, bolsa barajada, garantías de solución |
+| `ui-hud-y-accesibilidad` | borrador | developer, reviewer | HUD, pantallas, reintento rápido, accesibilidad |
+| `pruebas-automaticas-de-juegos` | activa · tester | tester | qué probar y lista de bugs típicos |
+| `rubrica-de-revision-de-juegos` | activa · reviewer | reviewer | puntaje 0–10 y cómo dar instrucciones útiles |
+| `python-pygame-y-pyxel` | borrador | planner, developer | juegos en Python y cómo llevarlos a la web |
+| `godot-4-buenas-practicas` | borrador | planner, developer | GDScript, escenas, señales y exportación |
+| `exportar-y-publicar` | borrador | planner, curador | itch.io, Steam, licencias y lista previa |
+
+## Cómo se usan hoy (Fase 0)
+
+Cada rol recibe una lista fija de skills, definida en `config/unit.json` (`roles.<rol>.skills`):
+
+| Rol | Skills |
+|---|---|
+| planner | `spec-verificable-para-juegos`, `generos-y-bucles-centrales` |
+| developer | `estructura-juego-canvas-un-archivo`, `bucle-de-juego-paso-fijo` |
+| tester | `pruebas-automaticas-de-juegos` |
+| reviewer | `rubrica-de-revision-de-juegos` |
+
+`app/unit/skills.py` las busca por capa (usuario > plataforma > comunidad), descarta las que no están
+activas y agrega su contenido al final del prompt de sistema del rol, dentro de `<skill nombre="…">`.
+Las reglas y el formato de respuesta del prompt del rol mandan sobre las skills.
+
+Cada corrida registra en `metrics.json` qué skills recibió cada rol, los tokens aproximados por llamada
+(4 caracteres ≈ 1 token) y el total (por llamada × llamadas). `use_skills: false` en `config/unit.json`,
+o la casilla **skills** de la interfaz, las apaga para comparar corridas con y sin skills.
+
+Más adelante (sección 3 del contexto): buscarlas por rol y subtarea, pasar al agente solo nombre y
+descripción, y cargar el contenido si la elige.

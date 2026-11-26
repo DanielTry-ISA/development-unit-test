@@ -1,0 +1,79 @@
+{
+  "_info": "Configuración de la unidad (Fase 0). max_tokens_per_run es el controlador de presupuesto hecho con código: 0 = sin límite.",
+  "_reasoning_info": "reasoning_effort (low | medium | high) solo aplica a modelos que razonan, como gpt-oss o Gemini 2.5; si un modelo no lo acepta se quita solo. Más esfuerzo = más tokens: en planes gratis conviene low.",
+  "max_rounds": 3,
+  "max_tokens_per_run": 0,
+  "approval_score": 7,
+  "_fallback_info": "Si una solicitud no cabe en el plan del modelo elegido (413 de Groq: lo que lee más lo que escribe supera sus tokens por minuto), esa solicitud se repite con fallback_model. Queda como traba too_large y en metrics.fallbacks. Vacío = sin respaldo.",
+  "fallback_model": "gemini:gemini-3.5-flash",
+  "_skills_info": "Skills fijas por rol (Fase 0): roles.<rol>.skills se agregan al final del prompt de sistema del rol. Solo se cargan las que están en estado activa. use_skills=false las apaga (también hay una casilla en la interfaz) para comparar corridas.",
+  "use_skills": false,
+  "_browser_check_info": "Prueba en navegador del tester: realtime_seconds de juego real con teclas al azar y, si el juego expone window.advanceTime(ms), simulated_seconds de juego avanzados en pasos fijos sin esperar.",
+  "browser_check": {
+    "realtime_seconds": 4,
+    "simulated_seconds": 60
+  },
+  "roles": {
+    "planner": {
+      "label": "plan + diseño",
+      "max_tokens": 4096,
+      "temperature": 0.7,
+      "default_model": "groq:openai/gpt-oss-120b",
+      "claude_reference": "claude-opus-5-5",
+      "reasoning_effort": "medium",
+      "skills": [
+        "spec-verificable-para-juegos",
+        "generos-y-bucles-centrales"
+      ]
+    },
+    "developer": {
+      "label": "código",
+      "max_tokens": 16000,
+      "temperature": 0.4,
+      "default_model": "groq:openai/gpt-oss-120b",
+      "claude_reference": "claude-sonnet-5-5",
+      "reasoning_effort": "medium",
+      "skills": [
+        "estructura-juego-canvas-un-archivo",
+        "bucle-de-juego-paso-fijo"
+      ]
+    },
+    "tester": {
+      "label": "pruebas",
+      "max_tokens": 4096,
+      "temperature": 0.1,
+      "default_model": "groq:openai/gpt-oss-20b",
+      "claude_reference": "claude-haiku-5-5",
+      "reasoning_effort": "low",
+      "skills": [
+        "pruebas-automaticas-de-juegos"
+      ]
+    },
+    "reviewer": {
+      "label": "revisión",
+      "max_tokens": 4096,
+      "temperature": 0.2,
+      "default_model": "groq:qwen/qwen3.8-27b",
+      "claude_reference": "claude-haiku-5-5",
+      "reasoning_effort": "low",
+      "skills": [
+        "rubrica-de-revision-de-juegos"
+      ]
+    }
+  },
+  "_claude_prices_info": "Precios de referencia (US$ por millón de tokens, nov. 2026) para estimar cuánto costaría la misma corrida con Claude. Revisarlos antes de usarlos en decisiones.",
+  "claude_prices_usd_per_mtok": {
+    "claude-opus-5-5": {
+      "input": 4.0,
+      "output": 20.0
+    },
+    "claude-sonnet-5-5": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5
+    }
+  }
+}
