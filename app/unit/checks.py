@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .. import config
+from .. import config, marcas
 from .browser_check import SIM_CHUNK_MS
 
 EXTERNAL_PATTERNS = [
@@ -48,7 +48,11 @@ def static_checks(code: str, workdir: Path, version: int) -> dict:
 
     syntax = check_syntax(code, workdir, version)
     problems.extend(syntax["errors"])
+    # Marcas, juegos o personajes conocidos en lo que ve el jugador: es una advertencia, no una falla.
+    # La decide el reviewer, que la lee en el reporte (la lista es simple y puede equivocarse).
+    brands = marcas.find(marcas.visible_text(code))
     return {
+        "brands": brands,
         "canvas": has_canvas,
         "complete": complete,
         "external": external,
@@ -199,6 +203,14 @@ def report_text(static: dict, browser: dict) -> str:
         f"- canvas en el HTML: {'sí' if static['canvas'] else 'no'}; archivo completo: {'sí' if static['complete'] else 'no'}",
         f"- recursos externos: {', '.join(static['external']) or 'ninguno'}",
     ]
+    brands = static.get("brands") or []
+    if brands:
+        lines.append(
+            f"- ADVERTENCIA DE MARCAS: los textos del juego nombran {', '.join(f'«{b}»' for b in brands)}. "
+            "Si es una marca, un juego, un personaje o una persona real, hay que cambiarlo por un nombre propio."
+        )
+    else:
+        lines.append("- marcas conocidas en los textos del juego: ninguna (la lista es simple, no completa)")
     syntax = static["syntax"]
     if syntax["available"]:
         lines.append(f"- sintaxis (node --check): {'; '.join(syntax['errors']) or 'OK'}")

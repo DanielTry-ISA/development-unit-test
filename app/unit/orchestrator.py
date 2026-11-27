@@ -22,8 +22,10 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import config
+from .. import config, marcas
 from ..models import ChatResult, ModelError, Registry
+from ..models.base import estimate_tokens
+from . import agents as extra_agents
 from . import checks, skills
 from .run import Run
 from .textutil import (
@@ -42,6 +44,13 @@ CONTINUE_MSG = (
 NO_HTML_FEEDBACK = (
     "Tu respuesta anterior no contenía el archivo HTML. Devuelve el juego completo dentro de un "
     "único bloque ```html … ```, sin texto adicional."
+)
+HOOKS_NOTE = (
+    "\n\nRequisito de la unidad para las pruebas automáticas (ponlo en Estructura técnica y en un criterio "
+    "de aceptación): el juego expone window.advanceTime(ms), que avanza la lógica en pasos fijos sin esperar "
+    "en tiempo real y dibuja al final, y window.render_game_to_text(), que devuelve un texto corto con la "
+    "escena, el tiempo, los puntos, las vidas, la posición del jugador y las entidades cercanas, sin cambiar "
+    "el estado. No cambian el juego: sirven para que el tester simule 60 s y los agentes lean el estado."
 )
 
 
@@ -63,12 +72,37 @@ class Unit:
         browser_cfg = self.cfg.get("browser_check", {})
         self.realtime_s = float(browser_cfg.get("realtime_seconds", 4))
         self.simulate_s = float(browser_cfg.get("simulated_seconds", 60))
+        # Agentes extra (config/unit.json → agents). La solicitud guarda cuáles eligió el usuario;
+        # si no lo dice (corridas viejas o la API sin `agents`), van los que tienen enabled.
+        defined, self.extra_warnings = extra_agents.load(self.cfg)
+        chosen = request.get("agents")
+        self.extra = [a for a in defined if (a["id"] in chosen if chosen is not None else a["enabled"])]
+        self.extra_by_id = {a["id"]: a for a in self.extra}
+        # Modo de la interfaz: «libre» (prompt propio) o «clasico» (plantilla de config/clasicos.json).
+        self.mode: str = request.get("mode") or "libre"
+        self.clasico: str | None = request.get("clasico")
+        self.test_hooks, self.hooks_reason = self.want_test_hooks()
+        # Propiedad intelectual: marcas que nombra la idea, el cambio que anota el planner y las
+        # marcas que el tester encuentra en cada versión del juego (config/marcas.json).
+        self.idea_brands: list[str] = marcas.find(self.prompt)
+        self.ip_note = ""
+        self.game_brands: dict[int, list[str]] = {}
+        # Parecidos con un clásico concreto que el usuario dejó activos (app/diseno.py → parecidos).
+        self.lookalikes: list[dict] = [p for p in request.get("parecidos") or [] if isinstance(p, dict)]
+        # ¿Se puede publicar en la galería? Se decide al cerrar, cuando ya está la versión final
+        # (publish_blockers): un parecido que bloquea o una marca en el juego lo dejan para jugar en privado.
+        self.publishable = True
+        self.publish_reasons: list[str] = []
+        self.order = extra_agents.flow_order(self.extra)
+        self.all_roles = list(config.ROLES) + [a["id"] for a in self.extra]
+        self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
+        self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
         # Skills fijas por rol (Fase 0). La corrida puede apagarlas para comparar.
         use = request.get("use_skills")
         self.use_skills = bool(self.cfg.get("use_skills", True) if use is None else use)
         self.skills: dict[str, dict] = {}
-        for role in config.ROLES:
-            names = list(self.cfg["roles"][role].get("skills") or []) if self.use_skills else []
+        for role in self.all_roles:
+            names = list(self.role_cfg(role).get("skills") or []) if self.use_skills else []
             loaded, omitted = skills.for_role(names)
             self.skills[role] = {"loaded": loaded, "omitted": omitted,
                                  "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded)}
@@ -84,6 +118,55 @@ class Unit:
         self.started = time.time()
 
     # ── utilidades ──────────────────────────────────────────────────
+    def want_test_hooks(self) -> tuple[bool, str]:
+        """¿Se le piden al planner los ganchos de prueba? config/unit.json → test_hooks:
+        "auto" (con una plantilla clásica o si algún agente lee el estado), "always" o "never".
+        Si no se piden, solo llegan al spec cuando la skill del planner los pide."""
+        mode = str(self.cfg.get("test_hooks", "auto")).strip().lower()
+        if mode == "always":
+            return True, "siempre (config)"
+        if mode == "never":
+            return False, ""
+        if self.mode == "clasico":
+            return True, "plantilla clásica"
+        readers = [a["id"] for a in self.extra if "estado" in a["inputs"]]
+        if readers:
+            return True, f"{', '.join(readers)} lee el estado"
+        return False, ""
+
+    def role_cfg(self, role: str) -> dict:
+        return self.extra_by_id.get(role) or self.cfg["roles"][role]
+
+    def notes_block(self, *, plan: bool = True, current: bool = True) -> str:
+        """Notas de los agentes extra de tipo notes, para el mensaje de los roles siguientes."""
+        items = (self.plan_notes if plan else []) + (self.round_notes if current else [])
+        if not items:
+            return ""
+        body = "\n\n".join(f"### {label}\n{text}" for label, text in items)
+        return ("\n\nNOTAS DE OTROS AGENTES (sugerencias; si algo choca con el spec, manda el spec):\n\n"
+                + body + "\n")
+
+    def lookalike_block(self) -> str:
+        """Los parecidos que el usuario dejó activos, para el reviewer."""
+        if not self.lookalikes:
+            return ""
+        lines = "\n".join(f"- {p.get('nota', '')}" + (" (bloquea la publicación)" if p.get("bloquea") else " (aviso)")
+                          for p in self.lookalikes)
+        return (f"PARECIDOS CON UN CLÁSICO (el editor avisó y el usuario los dejó así):\n{lines}\n"
+                "Con un parecido que bloquea, el juego queda para jugar en privado y no se publica en la galería. "
+                "No repruebes solo por eso; sí si además copia figuras, sprites, colores o la disposición del original.\n\n")
+
+    def publish_blockers(self) -> list[str]:
+        """Por qué el juego final no se puede publicar en la galería (vacío: se puede). Vale en los
+        dos modos: los parecidos solo existen en «Crea un clásico»; las marcas, en cualquiera."""
+        reasons = []
+        if any(p.get("bloquea") for p in self.lookalikes):
+            reasons.append("parecido activo con un clásico")
+        brands = self.game_brands.get(self.final_version) or []
+        if brands:
+            reasons.append(f"marca en el juego ({', '.join(brands)})")
+        return reasons
+
     def issue(self, role: str, kind: str, detail: str) -> None:
         self.issues.append({"role": role, "kind": kind, "detail": clip(detail, 300)})
 
@@ -120,8 +203,9 @@ class Unit:
     # ── llamadas al modelo ──────────────────────────────────────────
     async def call(self, role: str, user: str, *, allow_continue: bool = False) -> str:
         """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe."""
-        role_cfg = self.cfg["roles"][role]
-        system = config.load_prompt(role) + self.skills[role]["block"]
+        role_cfg = self.role_cfg(role)
+        base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
+        system = base + self.skills[role]["block"]
         client, model = self.registry.resolve(self.models[role])
         messages = [{"role": "user", "content": user}]
         text = ""
@@ -233,13 +317,31 @@ class Unit:
         orch.start()
         run.agent(O)
         run.set_status("running", round=0, max_rounds=self.max_rounds)
-        for role in config.ROLES:
-            run.agents[role].model = self.models[role]
+        for role in self.all_roles:
+            run.agents[role].model = self.models.get(role, "")
             run.agent(role)
         step = run.step(O, "Read", "prompt")
         run.out(step, clip(self.prompt, 120))
+        if self.idea_brands:
+            run.text(O, f"la idea nombra {', '.join(self.idea_brands)}: el planner toma solo la mecánica", tone="warn")
+        if self.mode == "clasico":
+            step = run.step(O, "Template", self.run.request.get("clasico_nombre") or self.clasico or "clásico")
+            run.out(step, "plantilla editada" if self.run.request.get("clasico_editado") else "plantilla sin cambios")
+            for item in self.lookalikes[:3]:
+                run.text(O, clip(("parecido activo · solo para jugar en privado: " if item.get("bloquea") else "aviso: ")
+                                 + str(item.get("nota") or ""), 160), tone="warn")
         step = run.step(O, "Plan", "unidad")
-        run.out(step, f"planner → developer → tester → reviewer · máx {self.max_rounds} vueltas")
+        run.out(step, f"{' → '.join(self.order)} · máx {self.max_rounds} vueltas")
+        if self.extra or self.extra_warnings:
+            step = run.step(O, "Agents", "extra")
+            kinds = {"notes": "notas", "gate": "filtro"}
+            run.out(step, " · ".join(f"{a['id']} ({kinds[a['kind']]}, tras {a['after']})" for a in self.extra)
+                    or "ninguno activo", ok=not self.extra_warnings)
+            for warning in self.extra_warnings[:4]:
+                run.text(O, clip(warning, 130), tone="warn")
+        if self.test_hooks:
+            step = run.step(O, "Hooks", "advanceTime · render_game_to_text")
+            run.out(step, f"se piden al planner · {self.hooks_reason}")
         step = run.step(O, "Skills", "por rol")
         if self.use_skills:
             count = sum(len(s["loaded"]) for s in self.skills.values())
@@ -268,6 +370,7 @@ class Unit:
     async def flow(self) -> bool:
         run = self.run
         spec = await self.phase_planner()
+        await self.run_extras("planner", 0, {"spec": spec})
         code, version, feedback = "", 0, None
         for rnd in range(1, self.max_rounds + 1):
             run.set_status("running", round=rnd, max_rounds=self.max_rounds)
@@ -275,6 +378,7 @@ class Unit:
             run.out(step, f"vuelta {rnd}/{self.max_rounds}" + (" · con feedback" if feedback else ""))
             entry: dict = {"round": rnd}
             self.history.append(entry)
+            self.round_notes = []
 
             new_code = await self.phase_developer(rnd, spec, code, version, feedback)
             if not new_code:
@@ -286,6 +390,12 @@ class Unit:
                 continue
             code, version = new_code, rnd
             self.final_version = rnd
+            ctx = {"spec": spec, "code": code, "rnd": rnd}
+
+            rejected = await self.run_extras("developer", rnd, ctx)
+            if rejected:
+                feedback = rejected["feedback"] + self.notes_block(plan=False)
+                continue
 
             step = run.step(O, "Route", "tester")
             run.out(step, f"game_v{rnd}.html")
@@ -299,19 +409,34 @@ class Unit:
             step = run.step(O, "Gate", "tester")
             if not test["passed"]:
                 run.out(step, f"falla ({len(test['problems'])} problema(s)) → developer", ok=False)
-                feedback = test["feedback"]
+                feedback = test["feedback"] + self.notes_block(plan=False)
                 continue
-            run.out(step, "pasa → reviewer", ok=True)
+            after_tester = [a["id"] for a in self.extra if a["after"] == "tester"]
+            run.out(step, f"pasa → {(after_tester or ['reviewer'])[0]}", ok=True)
+            ctx["test"] = test
+
+            rejected = await self.run_extras("tester", rnd, ctx)
+            if rejected:
+                feedback = rejected["feedback"] + self.notes_block(plan=False)
+                continue
 
             review = await self.phase_reviewer(rnd, spec, code, test)
             entry["reviewer"] = {"approved": review["approved"], "score": review["score"]}
             step = run.step(O, "Gate", "reviewer")
             score = f"{review['score']}/10" if review["score"] is not None else "sin puntaje"
-            if review["approved"]:
-                run.out(step, f"aprobado {score} → fin", ok=True)
-                return True
-            run.out(step, f"no aprobado {score} → developer", ok=False)
-            feedback = review["feedback"]
+            if not review["approved"]:
+                run.out(step, f"no aprobado {score} → developer", ok=False)
+                feedback = review["feedback"] + self.notes_block(plan=False)
+                continue
+            after_reviewer = [a["id"] for a in self.extra if a["after"] == "reviewer"]
+            run.out(step, f"aprobado {score} → {after_reviewer[0] if after_reviewer else 'fin'}", ok=True)
+            ctx["review"] = review
+
+            rejected = await self.run_extras("reviewer", rnd, ctx)
+            if rejected:
+                feedback = rejected["feedback"] + self.notes_block(plan=False)
+                continue
+            return True
 
         self.issue(O, "max_vueltas", f"sin aprobación tras {self.max_rounds} vueltas")
         # Se entrega la última versión que pasó las pruebas, si la hay.
@@ -326,7 +451,7 @@ class Unit:
         step = run.step(O, "Route", "planner")
         run.out(step, short_model(self.models[role]))
         self.begin(role)
-        text = await self.call(role, f"Idea del usuario:\n{self.prompt}")
+        text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else ""))
         spec = clean_markdown(text)
         (run.folder / "spec.md").write_text(spec, encoding="utf-8")
         title, criteria = spec_title(spec), spec_criteria(spec)
@@ -339,6 +464,11 @@ class Unit:
             run.text(role, f"· {clip(criterion, 80)}", tone="muted")
         if not criteria:
             self.issue(role, "spec_sin_criterios", "el spec no trae criterios de aceptación")
+        # Si cambió marcas, personajes o personas reales de la idea, el planner lo anota bajo el título.
+        self.ip_note = next((line.strip().lstrip(">").strip() for line in spec.splitlines()
+                             if line.strip().lstrip(">").strip().lower().startswith("propiedad intelectual")), "")
+        if self.ip_note:
+            run.text(role, clip(self.ip_note, 130), tone="warn")
         self.end(role)
         return spec
 
@@ -352,7 +482,7 @@ class Unit:
             for bullet in bullets[:3]:
                 run.text(role, clip(bullet, 110), tone="muted")
             user = (
-                f"SPEC DEL JUEGO:\n\n{spec}\n\n"
+                f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n"
                 f"CÓDIGO ACTUAL (game_v{prev_version}.html):\n```html\n{prev_code}\n```\n\n"
                 f"FEEDBACK A CORREGIR:\n{feedback}\n\n"
                 "Corrige todos los puntos y devuelve el archivo HTML completo."
@@ -360,7 +490,7 @@ class Unit:
         else:
             step = run.step(role, "Read", "spec.md")
             run.out(step, f"{spec.count(chr(10)) + 1} líneas · {len(spec_criteria(spec))} criterios")
-            user = f"SPEC DEL JUEGO:\n\n{spec}\n\nEscribe el juego completo."
+            user = f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\nEscribe el juego completo."
             if feedback:
                 user += f"\n\n{feedback}"
         text = await self.call(role, user, allow_continue=True)
@@ -399,6 +529,12 @@ class Unit:
                 run.text(role, clip(problem, 130), tone="error")
         else:
             run.out(step, "canvas · sin assets externos · html completo", ok=True)
+        brands = static.get("brands") or []
+        self.game_brands[rnd] = brands
+        if brands:
+            step = run.step(role, "Grep", "marcas")
+            run.out(step, f"advertencia: los textos nombran {', '.join(brands)} · lo decide el reviewer")
+            self.issue(role, "marca", ", ".join(brands))
         if static["syntax"]["available"]:
             step = run.step(role, "Bash", "node --check")
             errors = static["syntax"]["errors"]
@@ -447,7 +583,7 @@ class Unit:
         else:
             user = (
                 f"SPEC Y CRITERIOS DE ACEPTACIÓN:\n\n{spec}\n\n"
-                f"REPORTE AUTOMÁTICO:\n{report}\n\n"
+                f"REPORTE AUTOMÁTICO:\n{report}\n{self.notes_block()}\n"
                 f"CÓDIGO ({name}):\n```html\n{code}\n```"
             )
             text = await self.call(role, user)
@@ -512,6 +648,8 @@ class Unit:
             f"SPEC DEL JUEGO:\n\n{spec}\n\n"
             f"REPORTE DEL TESTER:\n{test['report']}\n\n"
             + (f"ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n{state}\n\n" if state else "")
+            + self.lookalike_block()
+            + self.notes_block()
             + f"CÓDIGO ({name}):\n```html\n{code}\n```"
         )
         text = await self.call(role, user)
@@ -548,6 +686,107 @@ class Unit:
         self.end(role)
         return review
 
+    # ── agentes extra (config/unit.json → agents) ───────────────────
+    async def run_extras(self, point: str, rnd: int, ctx: dict) -> dict | None:
+        """Corre los agentes extra que van tras `point`, en el orden de la configuración.
+        Devuelve el resultado del primer filtro (gate) que no aprueba, o None si todos pasan."""
+        run = self.run
+        entry = self.history[-1] if rnd and self.history else None
+        for agent in (a for a in self.extra if a["after"] == point):
+            result = await self.phase_extra(agent, rnd, ctx)
+            if agent["kind"] == "notes":
+                if result["notes"]:
+                    (self.plan_notes if point == "planner" else self.round_notes).append((agent["label"], result["notes"]))
+                if entry is not None:
+                    entry.setdefault("agents", {})[agent["id"]] = "notas"
+                continue
+            if entry is not None:
+                entry.setdefault("agents", {})[agent["id"]] = {"approved": result["approved"], "score": result["score"]}
+            step = run.step(O, "Gate", agent["id"])
+            score = f"{result['score']}/10" if result["score"] is not None else "sin puntaje"
+            if not result["approved"]:
+                run.out(step, f"no aprobado {score} → developer", ok=False)
+                return result
+            run.out(step, f"aprobado {score} → sigue", ok=True)
+        return None
+
+    def extra_input(self, key: str, ctx: dict) -> str:
+        rnd, test, review = ctx.get("rnd", 0), ctx.get("test") or {}, ctx.get("review") or {}
+        if key == "idea":
+            return f"IDEA DEL USUARIO:\n{self.prompt}"
+        if key == "spec":
+            return f"SPEC DEL JUEGO:\n\n{ctx.get('spec', '')}"
+        if key == "codigo" and ctx.get("code"):
+            return f"CÓDIGO (game_v{rnd}.html):\n```html\n{ctx['code']}\n```"
+        if key == "reporte" and test:
+            return f"REPORTE DEL TESTER (pasó las pruebas):\n{test.get('report', '')}"
+        if key == "estado" and test:
+            state = checks.state_text(test.get("browser") or {})
+            return ("ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n" + state if state
+                    else "ESTADO DEL JUEGO: el juego no expone window.render_game_to_text().")
+        if key == "revision" and review:
+            problems = "".join(f"\n- {p}" for p in review.get("problems") or [])
+            return (f"REVISIÓN DEL REVIEWER: aprobado, {review.get('score', '?')}/10."
+                    + (f"\nProblemas que señaló:{problems}" if problems else ""))
+        return ""
+
+    async def phase_extra(self, agent: dict, rnd: int, ctx: dict) -> dict:
+        run, role = self.run, agent["id"]
+        step = run.step(O, "Route", role)
+        run.out(step, f"{agent['label']} · {short_model(self.models.get(role, ''))}")
+        self.begin(role)
+        parts = {key: self.extra_input(key, ctx) for key in agent["inputs"]}
+        parts = {k: v for k, v in parts.items() if v}
+        user = "\n\n".join(parts.values()) + self.notes_block()
+        step = run.step(role, "Read", ", ".join(parts) or "contexto")
+        run.out(step, f"≈{fmt_tokens(estimate_tokens(user))} tokens de contexto")
+        text = await self.call(role, user)
+        suffix = f"_v{rnd}" if rnd else ""
+
+        if agent["kind"] == "notes":
+            notes = clean_markdown(strip_think(text)).strip()
+            name = f"{role}{suffix}.md"
+            (run.folder / name).write_text(notes, encoding="utf-8")
+            bullets = [l.strip()[2:] for l in notes.splitlines() if l.strip()[:2] in ("- ", "* ", "• ")]
+            step = run.step(role, "Write", name)
+            run.out(step, f"{len(bullets)} nota(s)" if bullets else f"{len(notes)} caracteres", ok=bool(notes))
+            for bullet in (bullets or [notes])[:3]:
+                run.text(role, clip(bullet, 120), tone="muted")
+            if not notes:
+                self.issue(role, "sin_notas", "el agente no devolvió notas")
+            self.end(role)
+            return {"kind": "notes", "notes": notes}
+
+        threshold = to_int(agent.get("approval_score"))
+        threshold = self.approval_score if threshold is None else threshold
+        data = parse_json_obj(text)
+        if data is None:
+            # Un filtro mal configurado no debe trabar la corrida: se registra y no bloquea.
+            self.issue(role, "json_invalido", strip_think(text))
+            run.text(role, "respuesta sin JSON válido · no bloquea", tone="warn")
+            approved, score, problems, instructions = True, None, [], ""
+        else:
+            score = to_int(data.get("puntaje"))
+            approved = to_bool(data.get("aprobado"))
+            if score is not None and score < threshold:
+                approved = False
+            problems = [clip(str(p), 300) for p in (data.get("problemas") or []) if str(p).strip()][:8]
+            instructions = str(data.get("instrucciones") or "").strip()
+        name = f"{role}{suffix}.json"
+        result = {"kind": "gate", "approved": approved, "score": score, "problems": problems, "instructions": instructions}
+        (run.folder / name).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        step = run.step(role, "Write", name)
+        run.out(step, ("aprobado" if approved else "no aprobado") + (f" · {score}/10" if score is not None else ""), ok=approved)
+        for problem in problems[:3]:
+            run.text(role, clip(problem, 130), tone="muted")
+        result["feedback"] = (
+            f"El agente «{agent['label']}» no aprobó el juego (puntaje {score if score is not None else '?'}/10).\n"
+            + ("Problemas:\n" + "\n".join(f"- {p}" for p in problems) + "\n" if problems else "")
+            + (f"Instrucciones:\n{instructions}" if instructions else "")
+        )
+        self.end(role)
+        return result
+
     # ── cierre y métricas ───────────────────────────────────────────
     def close(self, status: str, error: str | None) -> None:
         run = self.run
@@ -566,6 +805,8 @@ class Unit:
                 run.emit("run", "artifact", file=f"/runs/{run.id}/game.html", version=self.final_version,
                          label=f"v{self.final_version} · {label}", final=True)
 
+        self.publish_reasons = self.publish_blockers()
+        self.publishable = not self.publish_reasons
         metrics = self.metrics(status, error, clean)
         (run.folder / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -578,6 +819,9 @@ class Unit:
         }.get(status, f"error: {error}")
         run.out(step, f"{clip(text, 160)} · {fmt_duration(time.time() - self.started)} · {fmt_tokens(self.tokens_total())} tokens",
                 ok=status == "approved")
+        if not self.publishable and self.final_version:
+            run.text(O, clip(f"solo para jugar en privado, no se publica en la galería: {'; '.join(self.publish_reasons)}", 200),
+                     tone="warn")
         run.agents[O].stop("done" if status != "error" else "error")
         run.agent(O)
         run.emit("run", "metrics", metrics=metrics)
@@ -587,15 +831,15 @@ class Unit:
     def metrics(self, status: str, error: str | None, clean: bool) -> dict:
         prices = self.cfg.get("claude_prices_usd_per_mtok", {})
         tokens, claude_cost = {}, 0.0
-        for role in config.ROLES:
+        for role in self.all_roles:
             agent = self.run.agents[role]
             tokens[role] = {"input": agent.tokens_in, "output": agent.tokens_out, "calls": agent.calls,
                             "seconds": round(agent.elapsed, 1)}
-            ref = prices.get(self.cfg["roles"][role].get("claude_reference", ""), {})
+            ref = prices.get(self.role_cfg(role).get("claude_reference", ""), {})
             claude_cost += agent.tokens_in / 1e6 * ref.get("input", 0) + agent.tokens_out / 1e6 * ref.get("output", 0)
         # Skills: qué recibió cada rol y cuántos tokens de entrada suman (≈ por llamada × llamadas).
         skills_used = {}
-        for role in config.ROLES:
+        for role in self.all_roles:
             info, calls = self.skills[role], self.run.agents[role].calls
             skills_used[role] = {
                 "names": [s.name for s in info["loaded"]],
@@ -617,6 +861,28 @@ class Unit:
             "final_version": self.final_version,
             "runs_clean": clean,
             "models": self.models,
+            "mode": self.mode,
+            "clasico": self.clasico,
+            "clasico_nombre": self.run.request.get("clasico_nombre"),
+            "clasico_editado": self.run.request.get("clasico_editado"),
+            "test_hooks": self.test_hooks,
+            "propiedad_intelectual": {
+                "marcas_en_idea": self.idea_brands,
+                "ajuste_del_planner": self.ip_note or None,
+                "marcas_en_el_juego": self.game_brands.get(self.final_version, []),
+                # La galería solo debe aceptar juegos con publicable true.
+                "parecidos": self.lookalikes,
+                "publicable": self.publishable,
+                "motivos_no_publicable": self.publish_reasons,
+            },
+            "order": self.order,
+            "extra_agents": [
+                {"id": a["id"], "label": a["label"], "after": a["after"], "kind": a["kind"], "inputs": a["inputs"],
+                 "rejections": sum(1 for e in self.history
+                                   if isinstance((e.get("agents") or {}).get(a["id"]), dict)
+                                   and not e["agents"][a["id"]]["approved"])}
+                for a in self.extra
+            ],
             "fallbacks": self.fallbacks,
             "tokens": tokens,
             "tokens_total": self.tokens_total(),

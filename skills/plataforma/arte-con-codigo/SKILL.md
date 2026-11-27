@@ -1,10 +1,10 @@
 ---
 name: arte-con-codigo
-description: Arte sin archivos externos - paletas limitadas con buen contraste, pixel art definido en matrices de texto, sprites precalculados en canvas fuera de pantalla, escalado entero nítido, parallax y animación con funciones. Úsala al dibujar personajes, enemigos, fondos y textos en un juego de un solo HTML.
+description: Arte sin archivos externos - paletas limitadas con buen contraste, pixel art definido en matrices de texto, sprites precalculados en canvas fuera de pantalla, escalado entero nítido, parallax y animación con funciones, siempre con figuras propias (nada de sprites, logos o personajes conocidos). Úsala al dibujar personajes, enemigos, fondos y textos en un juego de un solo HTML.
 metadata:
   capa: plataforma
   estado: borrador
-  version: "1"
+  version: "2"
   roles: "developer, planner"
   generos: "todos"
   motores: "canvas2d"
@@ -16,6 +16,11 @@ metadata:
 
 En la Fase 1 no hay imágenes ni fuentes externas: todo se dibuja con Canvas. Bien hecho, se ve
 intencional, no "de programador".
+
+## Figuras propias, siempre
+No reproduzcas sprites conocidos (alienígenas, fantasmas, héroes o mascotas famosos) aunque el usuario
+lo pida: diseña figuras propias. Tampoco copies la combinación de colores, el logo o la tipografía de un
+juego o una marca, ni la cara de una persona real. Toma del género la mecánica, no el dibujo.
 
 ## Paleta limitada primero
 - Elige 4–16 colores y ponlos en `CONFIG.colores`. Nada de colores sueltos en el código.

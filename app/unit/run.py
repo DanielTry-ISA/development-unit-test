@@ -70,7 +70,9 @@ class Run:
         self.finished = False
         self.status = "running"
         self.task: asyncio.Task | None = None
-        self.agents = {name: AgentState(name) for name in config.AGENTS}
+        # Los agentes extra de config/unit.json llegan en la solicitud (request["agents"]).
+        names = config.AGENTS + tuple(a for a in request.get("agents") or [] if a not in config.AGENTS)
+        self.agents = {name: AgentState(name) for name in names}
         self._signal = asyncio.Event()
         self._log = (folder / "events.jsonl").open("a", encoding="utf-8")
         self._step_seq = 0

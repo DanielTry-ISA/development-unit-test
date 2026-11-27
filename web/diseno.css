@@ -1,0 +1,99 @@
+/* Diseño visual de «Crea un clásico» (web/diseno.js). Usa las variables de styles.css. */
+.composer[data-editor-view="diseno"] .workbench { grid-template-columns: minmax(0, 1fr); }
+.composer[data-editor-view="diseno"] #detail { display: none; }
+
+.studio { display: flex; flex-direction: column; gap: 10px; }
+.st-head { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; }
+.st-head .grow { flex: 1; }
+.st-status { color: var(--muted); }
+.st-status.ok { color: var(--ok); }
+.st-status.warn { color: var(--warn); }
+
+.st-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.st-controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-block { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: transparent; }
+.st-label { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 6px; }
+.st-label .st-name { font-weight: 700; }
+.studio .help-box { grid-column: 1 / -1; margin: 0 0 8px; }
+.st-note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.st-note ul { margin: 2px 0 0; padding-left: 18px; color: var(--text); }
+
+/* épocas */
+.st-eras { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.st-era {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; padding: 6px 9px;
+  border: 1px solid var(--line); border-radius: 6px; background: transparent; min-height: 54px;
+}
+.st-era:hover { border-color: var(--muted); }
+.st-era .en { font-weight: 700; font-size: 12.5px; line-height: 1.25; }
+.st-era .ed { color: var(--muted); font-size: 11.5px; }
+.st-era .es { color: var(--orange); font-size: 11px; }
+.st-era[aria-pressed="true"] { border-color: var(--orange); background: var(--bg-raise); box-shadow: inset 0 2px 0 var(--orange); }
+
+/* paletas y colores */
+.st-pals { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-pal {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 9px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 6px; background: transparent;
+}
+.st-pal:hover { border-color: var(--muted); }
+.st-pal[aria-pressed="true"] { border-color: var(--orange); background: var(--bg-raise); color: var(--text); }
+.swatches { display: inline-flex; border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.swatches .sw { width: 9px; height: 16px; display: block; }
+.st-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; margin-top: 10px; }
+.st-role { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; min-width: 0; }
+.st-role input[type=color] {
+  width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; flex: none;
+}
+.st-role .rn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-role code { color: var(--dim); font-size: 11.5px; }
+.st-roles .st-note { grid-column: 1 / -1; }
+
+/* ajustes */
+.st-opts { display: flex; flex-direction: column; gap: 6px; }
+.st-opt { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 10px; align-items: center; }
+.st-opt .st-label { margin: 0; }
+.st-opt .seg { flex-wrap: wrap; justify-self: start; }
+.st-opt .seg button { padding: 3px 10px; }
+.st-opt .seg button:disabled { color: var(--dim); opacity: .45; cursor: not-allowed; }
+.st-opt .seg button:disabled:hover { color: var(--dim); }
+
+/* vista previa y reglas */
+.st-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; position: sticky; top: 8px; }
+.st-stage {
+  display: flex; justify-content: center; align-items: center; min-height: 200px; padding: 8px;
+  background: #000; border: 1px solid var(--line); border-radius: 6px;
+}
+.st-stage canvas { display: block; max-width: 100%; image-rendering: pixelated; }
+.st-caption { color: var(--dim); font-size: 11.5px; text-align: center; }
+.st-checks, .st-rules { font-size: 12.5px; }
+.st-h { color: var(--muted); font-size: 12px; margin: 4px 0 2px; }
+.st-check { display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto; gap: 0 8px; align-items: baseline; padding: 1px 0; }
+.st-check .mk { text-align: center; }
+.st-check.ok .mk { color: var(--ok); }
+.st-check.warn .mk, .st-check.warn .ct { color: var(--warn); }
+.st-check.ip .mk, .st-check.ip .ct { color: var(--bad); }
+.st-check .ct { white-space: nowrap; }
+.st-check .cd { color: var(--muted); }
+.st-check.ip .cd { color: var(--text); grid-column: 2 / 4; grid-row: 2; }
+.st-check.ip button { grid-column: 4; grid-row: 1; }
+.st-rules ul { margin: 0 0 4px; padding-left: 18px; color: var(--text); }
+.st-rules li { margin: 1px 0; }
+
+/* texto que va al prompt */
+.st-text { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 12.5px; }
+.st-text summary { cursor: pointer; color: var(--muted); }
+.st-text summary.over { color: var(--bad); }
+.st-text pre { white-space: pre-wrap; margin: 6px 0 4px; font: 12.5px/1.5 var(--mono); color: var(--text); }
+
+/* enlace desde la fila «Estilo» del editor por secciones */
+.sec-link { grid-column: 2; justify-self: start; margin: -2px 0 2px; }
+
+@media (max-width: 980px) {
+  .st-grid { grid-template-columns: minmax(0, 1fr); }
+  .st-side { position: static; }
+}
+@media (max-width: 640px) {
+  .st-opt { grid-template-columns: minmax(0, 1fr); }
+  .sec-link { grid-column: 1; }
+}

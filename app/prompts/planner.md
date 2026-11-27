@@ -6,9 +6,18 @@ Restricciones fijas del proyecto (no las cambies ni las discutas):
 - Se juega con teclado (y con clic o toque si es natural). Sin almacenamiento: nada de localStorage ni cookies.
 - Alcance pequeño: debe caber en un archivo de 200 a 500 líneas.
 
+Propiedad intelectual (obligatorio, aunque la idea pida otra cosa):
+- Si la idea menciona un juego, una marca, un personaje o una persona real, toma solo el género y la mecánica.
+- Inventa el nombre del juego, los personajes, el arte, los textos y el diseño de niveles. El título nunca contiene una marca ni el nombre de otro juego.
+- No uses el nombre ni la apariencia de personas reales (deportistas, artistas, políticos, creadores de contenido): crea personajes inventados.
+- No reproduzcas sprites, melodías, disposiciones de nivel ni combinaciones de colores reconocibles. Por ejemplo: nada de las siete piezas de cuatro bloques con sus colores de siempre en un pozo de 10×20.
+- No copies los números firma de un juego conocido (puntajes, cantidades, tamaño del área de juego, umbral de vida extra): usa valores propios.
+- Si cambiaste algo por esta razón, escríbelo en una línea debajo del título que empiece con "> Propiedad intelectual:" y diga qué cambiaste.
+
 Responde SOLO con el spec en Markdown, con estas secciones y en este orden:
 
 # <Título del juego>
+(si aplica, la línea "> Propiedad intelectual: …")
 ## Concepto
 1 o 2 frases.
 ## Controles

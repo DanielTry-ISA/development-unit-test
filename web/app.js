@@ -1,16 +1,31 @@
 "use strict";
 
-const ROLES = ["planner", "developer", "tester", "reviewer"];
-const PANELS = [
-  { id: "orchestrator", name: "orquestador", role: "flujo", empty: "esperando una idea…" },
-  { id: "planner", name: "planner", empty: "sin actividad" },
-  { id: "developer", name: "developer", empty: "sin actividad" },
-  { id: "tester", name: "tester", empty: "sin actividad" },
-  { id: "reviewer", name: "reviewer", empty: "sin actividad" },
-  { id: "game", name: "juego", role: "vista previa", empty: "El juego aparece aquí cuando el developer escribe la primera versión." },
-];
+const BASE_ROLES = ["planner", "developer", "tester", "reviewer"];
+// Roles con panel, en el orden del flujo: los base y los agentes extra del equipo que se ve.
+// Cambian con el modo, la plantilla, los agentes marcados o la corrida que se abre.
+let ROLES = BASE_ROLES.slice();
+const KIND_TEXT = { notes: "notas", gate: "filtro" };
+const COMPLEXITY = ["", "baja", "media", "alta"];
+const MAX_PROMPT = 3000;
+
+function panelDefs() {
+  const defs = [{ id: "orchestrator", name: "orquestador", role: "flujo", empty: "esperando una idea…" }];
+  for (const id of ROLES) {
+    const r = state.config.roles[id] || {};
+    const extra = !!r.extra || !BASE_ROLES.includes(id);
+    const role = r.extra ? `${r.label} · ${KIND_TEXT[r.kind] || r.kind} tras ${r.after}` : undefined;
+    defs.push({ id, name: id, role, extra, empty: "sin actividad" });
+  }
+  defs.push({ id: "game", name: "juego", role: "vista previa", empty: "El juego aparece aquí cuando el developer escribe la primera versión." });
+  return defs;
+}
 const SPIN = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"];
 const STORE_KEY = "unidades.models";
+const THEME_KEY = "unidades.theme";
+const MODE_KEY = "unidades.mode";
+const AGENTS_KEY = "unidades.agents";
+const DRAFTS_KEY = "unidades.drafts";
+const VIEW_KEY = "unidades.view";
 const STATUS_TEXT = {
   approved: ["✓ aprobado", "st-ok"],
   not_approved: ["✗ no aprobado", "st-bad"],
@@ -28,9 +43,25 @@ function h(tag, cls, text) {
   if (text != null) el.textContent = text;
   return el;
 }
+function readJSON(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return value ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento: no se recuerda */ }
+}
+const squash = (text) => (text || "").split(/\s+/).join(" ").trim();
+const stripBullet = (line) => line.replace(/^\s*[-•*]\s+/, "").trim();
+// Para reconocer prefijos sin importar mayúsculas ni tildes («ademas:» = «Además:»).
+const plain = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
 const state = {
   config: null,
+  catalog: { tipos: [], secciones: [], marcas: [] },
   providers: [],
   panels: {},
   agents: {},
@@ -40,6 +71,13 @@ const state = {
   runId: null,
   running: false,
   tick: 0,
+  mode: "libre",              // "libre" (Libertad creativa) o "clasico" (Crea un clásico)
+  selected: new Set(),        // agentes extra marcados en Libertad creativa
+  tipoId: null,               // plantilla elegida en Crea un clásico
+  drafts: { libre: "", clasico: {}, tipo: null },
+  schema: [],                 // secciones del prompt (config/secciones.json)
+  view: { libre: "secciones", clasico: "secciones" },  // cómo se edita en cada modo
+  runsById: new Map(),
 };
 
 // ── formato ────────────────────────────────────────────────────────
@@ -56,11 +94,38 @@ function fmtRunDate(id) {
   return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : id;
 }
 
+// ── tema: día y noche ──────────────────────────────────────────────
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  for (const b of document.querySelectorAll("[data-theme-set]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme));
+  }
+}
+
+function initTheme() {
+  applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  for (const b of document.querySelectorAll("[data-theme-set]")) {
+    b.addEventListener("click", () => {
+      applyTheme(b.dataset.themeSet);
+      try { localStorage.setItem(THEME_KEY, b.dataset.themeSet); } catch { /* solo esta sesión */ }
+    });
+  }
+  // Mientras el usuario no elija, sigue el tema del sistema.
+  const media = window.matchMedia?.("(prefers-color-scheme: light)");
+  media?.addEventListener?.("change", (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch { /* nada */ }
+    if (saved !== "light" && saved !== "dark") applyTheme(e.matches ? "light" : "dark");
+  });
+}
+
 // ── paneles ────────────────────────────────────────────────────────
 function buildPanels() {
   const grid = $("#grid");
-  for (const def of PANELS) {
-    const el = h("section", `panel ${def.id === "game" ? "game" : ""}`);
+  grid.textContent = "";
+  state.panels = {};
+  for (const def of panelDefs()) {
+    const el = h("section", `panel ${def.id === "game" ? "game" : ""} ${def.extra ? "extra" : ""}`);
     el.dataset.id = def.id;
     el.dataset.status = "idle";
     const star = h("span", "star", "✻");
@@ -141,6 +206,478 @@ function append(panel, ...nodes) {
 function keepScrolled(panel) {
   const body = panel.body;
   if (body.scrollHeight - body.scrollTop - body.clientHeight < 80) body.scrollTop = body.scrollHeight;
+}
+
+// ── equipo de agentes ──────────────────────────────────────────────
+function extraIds() {
+  return (state.config.order || []).filter((r) => state.config.roles[r]?.extra);
+}
+
+function currentTipo() {
+  return state.catalog.tipos.find((t) => t.id === state.tipoId) || null;
+}
+
+// Agentes extra del próximo juego, en el orden de config: los marcados en Libertad creativa
+// o los que trae la plantilla en Crea un clásico.
+function teamExtras() {
+  const wanted = state.mode === "clasico" ? (currentTipo()?.agentes || []) : [...state.selected];
+  return extraIds().filter((id) => wanted.includes(id));
+}
+
+function teamOrder(extras) {
+  const set = new Set(extras);
+  return (state.config.order || BASE_ROLES).filter((r) => BASE_ROLES.includes(r) || set.has(r));
+}
+
+function sameRoles(order) {
+  return order.length === ROLES.length && order.every((r, i) => r === ROLES[i]);
+}
+
+// Paneles para `order`. Solo se rehacen si cambian los roles.
+function setRoles(order) {
+  if (sameRoles(order) && Object.keys(state.panels).length) return;
+  ROLES = order.slice();
+  buildPanels();
+  if (state.providers.length) fillSelects();
+  updateSkillsTitle();
+}
+
+// Al cambiar el equipo (modo, plantilla o agentes) los paneles pasan al equipo nuevo, para elegir
+// sus modelos. Mientras corre un juego no se tocan: el cambio vale para la próxima corrida.
+function syncPanels() {
+  if (state.running) return;
+  const order = teamOrder(teamExtras());
+  if (sameRoles(order)) return;
+  detachRun();
+  setRoles(order);
+}
+
+function detachRun() {
+  if (state.es) {
+    state.es.close();
+    state.es = null;
+  }
+  state.runId = null;
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  $("#status").textContent = "";
+  markCurrentRow();
+}
+
+function runOrder(m) {
+  if (Array.isArray(m.order) && m.order.length) return m.order;
+  if (Array.isArray(m.agents)) return teamOrder(m.agents);
+  return BASE_ROLES.slice();
+}
+
+function updateSkillsTitle() {
+  $("#skills-field").title = "Skills fijas por rol (config/unit.json):\n"
+    + ROLES.map((r) => `${r}: ${(state.config.roles[r]?.skills || []).join(", ") || "—"}`).join("\n");
+}
+
+function renderAgents() {
+  const box = $("#agents");
+  box.textContent = "";
+  box.append(h("span", "alabel", "equipo:"));
+  for (const r of BASE_ROLES) {
+    const chip = h("span", "agent-chip base", r);
+    chip.title = `${state.config.roles[r]?.label || r} · siempre está`;
+    box.append(chip);
+  }
+  const ids = extraIds();
+  for (const id of ids) {
+    const r = state.config.roles[id];
+    const label = h("label", "agent-chip");
+    const input = h("input");
+    input.type = "checkbox";
+    input.checked = state.selected.has(id);
+    input.dataset.agent = id;
+    input.addEventListener("change", () => {
+      if (input.checked) state.selected.add(id);
+      else state.selected.delete(id);
+      writeJSON(AGENTS_KEY, [...state.selected]);
+      syncPanels();
+    });
+    label.append(input, h("span", "aname", id), h("span", "akind", `${KIND_TEXT[r.kind] || r.kind} tras ${r.after}`));
+    label.title = `${r.label}${r.description ? `: ${r.description}` : ""}`;
+    box.append(label);
+  }
+  box.append(h("span", "ahint", ids.length
+    ? "Marca los agentes extra que quieras sumar: cada uno agrega una solicitud por vuelta. Se crean más en config/unit.json → agents."
+    : "No hay agentes extra: se crean en config/unit.json → agents."));
+}
+
+// ── modos: Libertad creativa y Crea un clásico ─────────────────────
+function setMode(mode) {
+  if (mode === state.mode) return;
+  saveDraft();
+  state.mode = mode;
+  try { localStorage.setItem(MODE_KEY, mode); } catch { /* solo esta sesión */ }
+  renderMode();
+  syncPanels();
+}
+
+function renderMode() {
+  const clasico = state.mode === "clasico";
+  const composer = $("#composer");
+  composer.dataset.mode = state.mode;
+  composer.setAttribute("aria-labelledby", `tab-${state.mode}`);
+  for (const tab of document.querySelectorAll(".mode")) {
+    const on = tab.dataset.mode === state.mode;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  $("#classics").hidden = !clasico;
+  $("#detail").hidden = !clasico;
+  $("#agents").hidden = clasico;
+  const t = currentTipo();
+  const prompt = $("#prompt");
+  prompt.rows = clasico ? 16 : 6;
+  prompt.placeholder = clasico
+    ? "Elige un tipo de arcade arriba: su plantilla aparece aquí para que la edites."
+    : "Describe tu juego con tus palabras… p. ej. un arcade donde un gato esquiva pepinos que caen del cielo";
+  markCards();
+  renderDetail();
+  loadEditor(clasico ? (t ? state.drafts.clasico[t.id] ?? t.prompt : "") : state.drafts.libre || "");
+}
+
+function renderCards() {
+  const box = $("#cards");
+  box.textContent = "";
+  if (!state.catalog.tipos.length) {
+    box.append(h("div", "empty-cards", "No hay plantillas: revisa config/clasicos.json."));
+    return;
+  }
+  for (const t of state.catalog.tipos) {
+    const card = h("button", "card");
+    card.type = "button";
+    card.dataset.tipo = t.id;
+    const meta = h("span", "cmeta");
+    meta.append(h("span", "cdots", "●".repeat(t.complejidad) + "○".repeat(3 - t.complejidad)),
+      document.createTextNode(t.familia));
+    card.append(h("span", "cname", t.nombre), meta);
+    card.title = `${t.resumen}\nComplejidad ${COMPLEXITY[t.complejidad]} para la unidad.`;
+    card.addEventListener("click", () => selectTipo(t.id));
+    box.append(card);
+  }
+  markCards();
+}
+
+function markCards() {
+  for (const card of document.querySelectorAll(".card")) {
+    card.setAttribute("aria-pressed", String(card.dataset.tipo === state.tipoId));
+  }
+}
+
+function renderDetail() {
+  const box = $("#detail");
+  box.textContent = "";
+  const t = currentTipo();
+  if (!t) return;
+  box.append(h("h3", null, t.nombre), h("div", "dsum", t.resumen));
+  // Sin juegos de ejemplo ni subtipos de catver: nombran marcas (revisión de propiedad intelectual, H9).
+  box.append(h("div", "dmeta", `${t.familia} · complejidad ${COMPLEXITY[t.complejidad]}`
+    + (t.categoria ? ` · categoría: ${t.categoria}` : "")));
+  box.append(h("div", "dlabel", "características del género"));
+  const list = h("ul");
+  for (const c of t.caracteristicas) list.append(h("li", null, c));
+  box.append(list);
+  box.append(h("div", "dlabel", "equipo"));
+  const team = h("div", "dteam");
+  const extras = teamExtras();
+  teamOrder(extras).forEach((r, i) => {
+    if (i) team.append(document.createTextNode(" → "));
+    team.append(BASE_ROLES.includes(r) ? document.createTextNode(r) : h("b", null, r));
+  });
+  box.append(team);
+  for (const id of extras) {
+    const r = state.config.roles[id];
+    if (r?.description) box.append(h("div", "dnote", `${id}: ${r.description}`));
+  }
+  box.append(h("div", "dnote", "La unidad le pide al juego sus ganchos de prueba para jugarlo 60 s simulados."));
+}
+
+function selectTipo(id) {
+  if (id === state.tipoId) return;
+  saveDraft();
+  state.tipoId = id;
+  state.drafts.tipo = id;
+  writeJSON(DRAFTS_KEY, state.drafts);
+  const t = currentTipo();
+  markCards();
+  renderDetail();
+  loadEditor(state.drafts.clasico[id] ?? t.prompt);
+  syncPanels();
+}
+
+// Lo escrito se guarda por modo y por plantilla, para no perderlo al cambiar.
+function saveDraft() {
+  const text = $("#prompt").value;
+  if (state.mode === "libre") {
+    state.drafts.libre = text;
+  } else {
+    const t = currentTipo();
+    if (t && squash(text) === squash(t.prompt)) delete state.drafts.clasico[t.id];
+    else if (t) state.drafts.clasico[t.id] = text;
+  }
+  state.drafts.tipo = state.tipoId;
+  writeJSON(DRAFTS_KEY, state.drafts);
+}
+
+function updateEditor() {
+  const text = $("#prompt").value;
+  const count = $("#count");
+  count.textContent = `${text.length}/${MAX_PROMPT}`;
+  count.className = text.length > MAX_PROMPT * 0.9 ? "edited" : "";
+  const t = state.mode === "clasico" ? currentTipo() : null;
+  const edited = !!t && squash(text) !== squash(t.prompt);
+  $("#reset-template").hidden = !edited;
+  const hint = $("#tbar-hint");
+  hint.className = edited ? "edited" : "";
+  if (t) hint.textContent = edited ? "plantilla editada" : "plantilla original · cambia el tema, las reglas o los números";
+  else hint.textContent = state.mode === "libre" ? "Ctrl+Enter crea el juego" : "";
+  renderIpHint(text);
+}
+
+// Aviso amable si el prompt nombra un juego, una marca o un personaje de config/marcas.json (H11).
+// No bloquea: el planner toma solo la mecánica y el reviewer revisa el juego. Misma normalización
+// que app/marcas.py: sin mayúsculas, tildes ni signos, por palabras completas.
+const brandKey = (text) => ` ${(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ").trim()} `;
+
+function findBrands(text) {
+  const haystack = brandKey(text);
+  return (state.catalog.marcas || [])
+    .filter((b) => b.claves.some((key) => haystack.includes(` ${key} `)))
+    .map((b) => b.nombre);
+}
+
+function renderIpHint(text) {
+  const box = $("#ip-hint");
+  if (!box) return;
+  const found = findBrands(text);
+  const lines = [];
+  if (found.length) {
+    lines.push(`Mencionas ${found.map((n) => `«${n}»`).join(", ")}. La unidad toma solo la mecánica: el nombre, los personajes, `
+      + "el arte y los textos serán propios. Tampoco uses nombres de personas reales.");
+  }
+  // Parecidos que salen de lo escrito en una plantilla (config/diseno.json → parecidos con «texto»).
+  const alike = state.mode === "clasico" ? window.Diseno?.avisos(state.tipoId, parsePrompt(text)) || [] : [];
+  for (const a of alike) {
+    lines.push(a.bloquea ? `${a.nota} Si lo dejas así, el juego se puede jugar en privado, pero no publicar en la galería.` : a.nota);
+  }
+  box.hidden = !lines.length;
+  box.textContent = "";
+  for (const line of lines) box.append(h("p", null, line));
+}
+
+function resetTemplate() {
+  const t = currentTipo();
+  if (!t) return;
+  window.Diseno?.reset(t.id);
+  loadEditor(t.prompt);
+  saveDraft();
+  const view = currentView();
+  if (view !== "diseno") (view === "secciones" ? $("#sections .sfield") : $("#prompt"))?.focus();
+}
+
+// ── editor del prompt: por secciones o texto completo ─────────────
+// El texto completo (#prompt) es siempre lo que se guarda y se envía. La vista por secciones lo
+// reparte en campos y, con cada cambio, lo vuelve a armar en el mismo orden que el servidor
+// (app/clasicos.py → to_text): una plantilla sin cambios da exactamente el mismo texto.
+// En «Crea un clásico» hay una tercera vista, el diseño visual (web/diseno.js), que escribe la
+// sección Estilo con ajustes de alto nivel.
+function designAvailable() {
+  return state.mode === "clasico" && !!currentTipo() && !!window.Diseno?.available();
+}
+
+function currentView() {
+  const view = state.view[state.mode];
+  if (view === "diseno" && designAvailable()) return "diseno";
+  return state.schema.length && view !== "texto" ? "secciones" : "texto";
+}
+
+// «Prefijo: valor» abre una sección y las líneas siguientes sin prefijo conocido se suman a ella.
+// Lo que va antes del primer prefijo es la idea. Nada se pierde al pasar del texto a las secciones.
+function parsePrompt(text) {
+  const values = {};
+  const prefixes = new Map();
+  for (const s of state.schema) {
+    values[s.id] = s.lista ? [] : "";
+    for (const p of [s.prefijo, ...(s.alias || [])]) if (p) prefixes.set(plain(p), s);
+  }
+  let current = state.schema.find((s) => !s.prefijo) || state.schema[0];
+  const add = (s, chunk) => {
+    if (s.lista) {
+      const item = stripBullet(chunk);
+      if (item) values[s.id].push(item);
+      return;
+    }
+    const piece = chunk.trim();
+    if (piece) values[s.id] = values[s.id] ? `${values[s.id]}\n${piece}` : piece;
+  };
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = /^\s*([^:\n]{2,30}):\s*(.*)$/.exec(line);
+    const section = m && prefixes.get(plain(m[1]));
+    if (section) {
+      current = section;
+      add(section, m[2]);
+    } else if (current) {
+      add(current, line);
+    }
+  }
+  return values;
+}
+
+function serializeSections(values) {
+  const lines = [];
+  for (const s of state.schema) {
+    const value = values[s.id];
+    if (s.lista) {
+      const items = (Array.isArray(value) ? value : String(value || "").split("\n")).map(stripBullet).filter(Boolean);
+      if (items.length) lines.push(`${s.prefijo}:`, ...items.map((x) => `- ${x}`));
+      continue;
+    }
+    const text = String(value || "").trim();
+    if (text) lines.push(s.prefijo ? `${s.prefijo}: ${text}` : text);
+  }
+  return lines.join("\n");
+}
+
+function readSections() {
+  const values = {};
+  for (const f of document.querySelectorAll("#sections .sfield")) values[f.dataset.sec] = f.value;
+  return values;
+}
+
+function autoGrow(el) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+const HELP_PARTS = [["que", "Qué va aquí"], ["impacto", "Impacto en el juego"], ["ojo", "Ojo"]];
+
+function renderSections(values) {
+  const box = $("#sections");
+  box.textContent = "";
+  for (const s of state.schema) {
+    const row = h("div", "srow");
+    row.dataset.sec = s.id;
+    const head = h("div", "slabel");
+    const label = h("label", null, s.etiqueta);
+    label.htmlFor = `sec-${s.id}`;
+    const btn = h("button", "help-btn", "?");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", `help-${s.id}`);
+    btn.setAttribute("aria-label", `¿Qué impacto tiene «${s.etiqueta}» en el juego?`);
+    btn.title = `¿Qué impacto tiene «${s.etiqueta}» en el juego?`;
+    head.append(label, btn);
+    const field = h("textarea", "sfield");
+    field.id = `sec-${s.id}`;
+    field.dataset.sec = s.id;
+    field.rows = 1;
+    field.placeholder = s.ejemplo ? (s.lista ? s.ejemplo : `p. ej. ${s.ejemplo}`) : "";
+    // En las listas cada elemento empieza con «- », para ver dónde termina uno y empieza el otro.
+    field.value = s.lista ? (values[s.id] || []).map((x) => `- ${x}`).join("\n") : values[s.id] || "";
+    const help = h("div", "help-box");
+    help.id = `help-${s.id}`;
+    help.hidden = true;
+    for (const [key, title] of HELP_PARTS) {
+      if (!s.ayuda?.[key]) continue;
+      const p = h("p");
+      p.append(h("b", null, `${title}: `), document.createTextNode(s.ayuda[key]));
+      help.append(p);
+    }
+    row.append(head, field, help);
+    if (s.id === "estilo" && designAvailable()) {
+      const go = h("button", "linkish sec-link", "◑ diseñar el estilo con épocas y paletas arcade");
+      go.type = "button";
+      go.addEventListener("click", () => setView("diseno"));
+      row.append(go);
+    }
+    box.append(row);
+  }
+  for (const f of box.querySelectorAll(".sfield")) autoGrow(f);
+  markChanged();
+}
+
+// En una plantilla, marca las secciones que el usuario cambió.
+function markChanged() {
+  const t = state.mode === "clasico" ? currentTipo() : null;
+  const base = t ? parsePrompt(t.prompt) : null;
+  for (const row of document.querySelectorAll("#sections .srow")) {
+    const s = state.schema.find((x) => x.id === row.dataset.sec);
+    const value = row.querySelector(".sfield").value;
+    let changed = false;
+    if (base && s) {
+      changed = s.lista
+        ? squash(value.split("\n").map(stripBullet).filter(Boolean).join("\n")) !== squash(base[s.id].join("\n"))
+        : squash(value) !== squash(base[s.id]);
+    }
+    row.classList.toggle("changed", changed);
+    row.title = changed ? "cambiaste esta sección" : "";
+  }
+}
+
+// Pone un texto en el editor (plantilla, borrador o el del otro modo) y lo muestra en la vista del modo.
+function loadEditor(text) {
+  $("#prompt").value = text;
+  applyView();
+  updateEditor();
+}
+
+function applyView() {
+  const view = currentView();
+  const sections = view === "secciones";
+  $("#sections").hidden = !sections;
+  $("#prompt").hidden = view !== "texto";
+  $("#composer").dataset.editorView = view;
+  const designBtn = $('.view-toggle [data-view="diseno"]');
+  if (designBtn) designBtn.hidden = !designAvailable();
+  for (const b of document.querySelectorAll("[data-view]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.view === view));
+  }
+  if (sections) renderSections(parsePrompt($("#prompt").value));
+  if (view === "diseno") window.Diseno.show(currentTipo());
+  else window.Diseno?.hide();
+  $("#editor-lead").textContent = view === "diseno"
+    ? "Elige una época arcade, una paleta y los ajustes: el diseño se escribe en la sección Estilo. La vista previa es aproximada."
+    : view === "texto"
+    ? "Es el texto completo que recibe la unidad. Edítalo libremente: al volver a «por secciones» se reparte en sus partes."
+    : state.mode === "clasico"
+      ? "Pulsa ? para ver qué cambia en el juego con cada sección. Lo que cambies se marca con •."
+      : "Escribe al menos la idea: lo que dejes vacío lo decide el planner. Pulsa ? para ver el impacto de cada sección.";
+}
+
+function setView(view) {
+  if (view === currentView()) return;
+  state.view[state.mode] = view;
+  writeJSON(VIEW_KEY, state.view);
+  applyView();
+  updateEditor();
+}
+
+function restorePrefs() {
+  const ids = new Set(extraIds());
+  const saved = readJSON(AGENTS_KEY, null);
+  state.selected = new Set(Array.isArray(saved)
+    ? saved.filter((id) => ids.has(id))
+    : [...ids].filter((id) => state.config.roles[id].enabled));
+  const drafts = readJSON(DRAFTS_KEY, {}) || {};
+  state.drafts = {
+    libre: typeof drafts.libre === "string" ? drafts.libre : "",
+    clasico: drafts.clasico && typeof drafts.clasico === "object" ? drafts.clasico : {},
+    tipo: drafts.tipo || null,
+  };
+  const tipos = state.catalog.tipos;
+  state.tipoId = tipos.some((t) => t.id === state.drafts.tipo) ? state.drafts.tipo : tipos[0]?.id || null;
+  let mode = null;
+  try { mode = localStorage.getItem(MODE_KEY); } catch { /* nada */ }
+  state.mode = mode === "clasico" && tipos.length ? "clasico" : "libre";
+  const view = readJSON(VIEW_KEY, {}) || {};
+  for (const key of ["libre", "clasico"]) {
+    state.view[key] = view[key] === "texto" || (key === "clasico" && view[key] === "diseno") ? view[key] : "secciones";
+  }
 }
 
 // ── eventos ────────────────────────────────────────────────────────
@@ -312,6 +849,9 @@ function tick() {
 
 // ── corridas ───────────────────────────────────────────────────────
 function attach(runId) {
+  // Una corrida vieja puede tener otro equipo: los paneles toman el suyo.
+  const known = state.runsById.get(runId);
+  if (known) setRoles(runOrder(known));
   if (state.es) state.es.close();
   resetView();
   hideNotice();
@@ -326,6 +866,14 @@ function attach(runId) {
   es.addEventListener("end", () => {
     es.close();
     if (state.es === es) state.es = null;
+    // Una corrida terminada manda su estado final antes del fin del flujo. Si sigue «en curso»,
+    // quedó incompleta (por ejemplo, el servidor se cerró a mitad): se libera el botón.
+    if (state.runId === runId && state.running) {
+      setRunning(false);
+      const status = $("#status");
+      status.textContent = "";
+      status.append(h("span", "st-warn", "? incompleta"), document.createTextNode(" · la corrida no terminó"));
+    }
     markCurrentRow();
   });
   es.onerror = () => {
@@ -350,22 +898,45 @@ async function startRun() {
     $("#prompt").focus();
     return;
   }
+  if (state.mode === "clasico" && !currentTipo()) {
+    notice("Elige un tipo de arcade clásico.", "error");
+    return;
+  }
+  if (prompt.length > MAX_PROMPT) {
+    notice(`El prompt tiene ${prompt.length} caracteres y el máximo es ${MAX_PROMPT}: acorta alguna sección.`, "error");
+    return;
+  }
+  saveDraft();
+  const extras = teamExtras();
+  const order = teamOrder(extras);
+  if (!sameRoles(order)) {
+    detachRun();
+    setRoles(order);
+  }
   const models = {};
-  for (const r of ROLES) {
-    models[r] = state.panels[r].select.value;
+  for (const r of order) {
+    models[r] = state.panels[r]?.select?.value || "";
     if (!models[r]) {
       notice(`Elige un modelo para el ${r}.`, "error");
       return;
     }
+  }
+  const body = {
+    prompt, models, max_rounds: Number($("#rounds").value) || null, use_skills: $("#use-skills").checked,
+    agents: extras, mode: state.mode,
+  };
+  if (state.mode === "clasico") {
+    body.clasico = state.tipoId;
+    // Si la sección Estilo es la que armó el diseño visual, el diseño queda en request.json.
+    const design = window.Diseno?.choice(state.tipoId, parsePrompt(prompt).estilo);
+    if (design) body.diseno = design;
   }
   $("#start").disabled = true;
   try {
     const res = await fetch("/api/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt, models, max_rounds: Number($("#rounds").value) || null, use_skills: $("#use-skills").checked,
-      }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "datos inválidos: revisa la idea y las vueltas");
@@ -395,6 +966,7 @@ async function loadRuns() {
   } catch {
     return;
   }
+  state.runsById = new Map(data.runs.map((m) => [m.run_id, m]));
   renderSummary(data.summary);
   renderTable(data.runs);
 }
@@ -421,10 +993,12 @@ function renderSummary(s) {
   );
   const roles = $("#roles");
   roles.textContent = "";
-  if (!s.finished) return;
+  if (!s.finished) {
+    renderCompare({});
+    return;
+  }
   const parts = [h("span", null, "tokens promedio por rol:")];
-  for (const r of ROLES) {
-    const t = s.tokens_by_role[r] || {};
+  for (const [r, t] of Object.entries(s.tokens_by_role || {})) {
     const el = h("span");
     const skills = t.skills_per_call ? ` · skills ≈${fmtTok(t.skills_per_call)}/llam.` : "";
     el.append(h("b", null, r), document.createTextNode(` ↑ ${fmtTok(t.input)} ↓ ${fmtTok(t.output)} · ${t.calls ?? 0} llam.${skills}`));
@@ -434,40 +1008,84 @@ function renderSummary(s) {
     parts.push(h("span", null, "trabas: " + s.top_issues.map(([k, n]) => `${k} ×${n}`).join(", ")));
   }
   roles.append(...parts);
-  renderCompare(s.by_skills || {});
+  renderCompare(s);
 }
 
-// Corridas con y sin skills lado a lado (solo las que registran si usaron skills).
-function renderCompare(groups) {
-  const box = $("#compare");
-  box.textContent = "";
-  const keys = ["con", "sin"].filter((k) => groups[k]);
-  box.hidden = !keys.length;
-  if (!keys.length) return;
-  const rows = [
-    ["corridas", (g) => String(g.runs)],
-    ["aprobadas", (g) => `${g.approved_pct}%`],
-    ["sin errores", (g) => `${g.clean_pct}%`],
-    ["vueltas", (g) => String(g.avg_rounds)],
-    ["problemas del tester", (g) => String(g.avg_tester_problems)],
-    ["errores de consola", (g) => String(g.avg_console_errors)],
-    ["tokens", (g) => fmtTok(g.avg_tokens)],
-    ["de ellos, skills", (g) => (g.avg_skills_tokens ? `≈${fmtTok(g.avg_skills_tokens)}` : "—")],
-    ["con advanceTime", (g) => `${g.hooks_pct}%`],
-  ];
+// Tabla de grupos lado a lado: columns = [[título, grupo]], rows = [[etiqueta, fn(grupo)]].
+function groupTable(title, columns, rows, note) {
+  const wrap = h("div");
   const table = h("table");
   const head = h("tr");
-  head.append(h("th", null, "promedio por corrida"), ...keys.map((k) => h("th", null, `${k} skills`)));
+  head.append(h("th", null, title), ...columns.map(([label]) => h("th", null, label)));
   const thead = h("thead");
   thead.append(head);
   const tbody = h("tbody");
   for (const [label, fn] of rows) {
     const tr = h("tr");
-    tr.append(h("td", null, label), ...keys.map((k) => h("td", null, fn(groups[k]))));
+    tr.append(h("td", null, label), ...columns.map(([, g]) => h("td", null, fn(g))));
     tbody.append(tr);
   }
   table.append(thead, tbody);
-  box.append(table, h("div", "note", "sin contar demo ni corridas anteriores a las skills (usaban el tester de 4 s)"));
+  wrap.append(table);
+  if (note) wrap.append(h("div", "note", note));
+  return wrap;
+}
+
+const pctOf = (x) => (x == null ? "—" : `${x}%`);
+const GROUP_ROWS = [
+  ["corridas", (g) => String(g.runs)],
+  ["aprobadas", (g) => pctOf(g.approved_pct)],
+  ["sin errores", (g) => pctOf(g.clean_pct)],
+  ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+  ["problemas del tester", (g) => String(g.avg_tester_problems ?? "—")],
+  ["tokens", (g) => fmtTok(g.avg_tokens)],
+  ["con advanceTime", (g) => pctOf(g.hooks_pct)],
+];
+
+// Comparaciones: con y sin skills, por modo y por plantilla clásica.
+function renderCompare(s) {
+  const box = $("#compare");
+  box.textContent = "";
+  const parts = [];
+  const skills = s.by_skills || {};
+  const sk = ["con", "sin"].filter((k) => skills[k]);
+  if (sk.length) {
+    const rows = GROUP_ROWS.slice(0, 5).concat([
+      ["errores de consola", (g) => String(g.avg_console_errors)],
+      ["tokens", (g) => fmtTok(g.avg_tokens)],
+      ["de ellos, skills", (g) => (g.avg_skills_tokens ? `≈${fmtTok(g.avg_skills_tokens)}` : "—")],
+      ["con advanceTime", (g) => pctOf(g.hooks_pct)],
+    ]);
+    parts.push(groupTable("promedio por corrida", sk.map((k) => [`${k} skills`, skills[k]]), rows,
+      "solo prompts libres sin ganchos pedidos por la unidad; sin demo ni corridas anteriores a las skills (usaban el tester de 4 s)"));
+  }
+  const modes = s.by_mode || {};
+  if (modes.clasico) {
+    const cols = [["libertad creativa", modes.libre], ["crea un clásico", modes.clasico]].filter(([, g]) => g);
+    parts.push(groupTable("por modo", cols, GROUP_ROWS, "en las plantillas la unidad pide los ganchos de prueba"));
+  }
+  const per = Object.entries(s.by_clasico || {});
+  if (per.length) {
+    const name = (id) => state.catalog.tipos.find((t) => t.id === id)?.nombre || id;
+    const table = h("table");
+    const head = h("tr");
+    for (const label of ["por plantilla", "corridas", "aprobadas", "vueltas", "tokens", "editadas"]) head.append(h("th", null, label));
+    const thead = h("thead");
+    thead.append(head);
+    const tbody = h("tbody");
+    for (const [id, g] of per.sort((a, b) => b[1].runs - a[1].runs)) {
+      const tr = h("tr");
+      tr.append(h("td", null, name(id)), h("td", null, String(g.runs)), h("td", null, pctOf(g.approved_pct)),
+        h("td", null, String(g.avg_rounds ?? "—")), h("td", null, fmtTok(g.avg_tokens)), h("td", null, String(g.edited ?? 0)));
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    const wrap = h("div");
+    wrap.append(table);
+    parts.push(wrap);
+  }
+  box.hidden = !parts.length;
+  box.append(...parts);
 }
 
 function renderTable(runs) {
@@ -475,9 +1093,8 @@ function renderTable(runs) {
   tbody.textContent = "";
   if (!runs.length) {
     const tr = h("tr");
-    const td = h("td", null, "Todavía no hay corridas.");
+    const td = h("td", "dim", "Todavía no hay corridas.");
     td.colSpan = 11;
-    td.style.color = "var(--dim)";
     tr.append(td);
     tbody.append(tr);
     return;
@@ -490,8 +1107,14 @@ function renderTable(runs) {
     const issues = m.issues || [];
     const idea = h("td", "idea");
     if (m.demo) idea.append(h("span", "tag", "demo"));
+    let classic = "";
+    if (m.mode === "clasico") {
+      const name = state.catalog.tipos.find((t) => t.id === m.clasico)?.nombre || m.clasico_nombre || m.clasico || "plantilla";
+      idea.append(h("span", "tag classic", `clásico · ${name}`));
+      classic = `[clásico: ${name}${m.clasico_editado ? ", editada" : m.clasico_editado === false ? ", sin editar" : ""}] `;
+    }
     idea.append(document.createTextNode(m.prompt || ""));
-    idea.title = (m.demo ? "[demo: no cuenta en las métricas] " : "") + (m.prompt || "");
+    idea.title = (m.demo ? "[demo: no cuenta en las métricas] " : "") + classic + (m.prompt || "");
     const issuesTd = h("td", "issues", issues.length ? `${issues.length} · ${[...new Set(issues.map((i) => i.kind))].join(", ")}` : "—");
     issuesTd.title = issues.map((i) => `${i.role} · ${i.kind}: ${i.detail}`).join("\n");
     const btn = h("button", "ghost", "ver");
@@ -523,7 +1146,7 @@ function skillsCell(m) {
   if (m.use_skills == null) return h("td", "num dim", "—");
   if (!m.use_skills) return h("td", "num dim", "no");
   const td = h("td", "num", m.skills_tokens_total ? `≈${fmtTok(m.skills_tokens_total)}` : "sí");
-  td.title = ROLES.map((r) => `${r}: ${(m.skills?.[r]?.names || []).join(", ") || "—"}`).join("\n");
+  td.title = Object.entries(m.skills || {}).map(([r, s]) => `${r}: ${(s.names || []).join(", ") || "—"}`).join("\n");
   return td;
 }
 
@@ -535,7 +1158,7 @@ function markCurrentRow() {
 
 // ── modelos ────────────────────────────────────────────────────────
 function roleSelects() {
-  return ROLES.map((r) => state.panels[r].select);
+  return ROLES.map((r) => state.panels[r]?.select).filter(Boolean);
 }
 
 async function loadModels() {
@@ -565,15 +1188,35 @@ function renderProviders() {
   }
 }
 
-// Los modelos elegidos en el navegador se guardan junto con los default_model de config/unit.json.
-// Si esos defaults cambian, mandan los nuevos una vez y luego vuelve a valer lo que elija el usuario.
-function defaultsKey() {
-  return ROLES.map((r) => state.config.roles[r]?.default_model || "").join("|");
+// Los modelos elegidos se guardan por rol junto con el default_model que había en config/unit.json.
+// Si el default de un rol cambia, manda el nuevo una vez y luego vuelve a valer lo que elija el usuario.
+// Los roles sin panel en este momento conservan lo guardado.
+function loadSaved() {
+  const saved = readJSON(STORE_KEY, {}) || {};
+  const defs = saved._defaults;
+  const out = {};
+  for (const [r, c] of Object.entries(state.config.roles)) {
+    const now = c.default_model || "";
+    let then;
+    if (defs && typeof defs === "object") then = defs[r];
+    else if (typeof defs === "string" && BASE_ROLES.includes(r)) then = defs.split("|")[BASE_ROLES.indexOf(r)];  // formato anterior
+    if (saved[r] && then === now) out[r] = saved[r];
+  }
+  return out;
+}
+
+function saveModels() {
+  const data = loadSaved();
+  for (const r of ROLES) {
+    const value = state.panels[r]?.select?.value;
+    if (value) data[r] = value;
+  }
+  data._defaults = Object.fromEntries(Object.entries(state.config.roles).map(([r, c]) => [r, c.default_model || ""]));
+  writeJSON(STORE_KEY, data);
 }
 
 function fillSelects() {
-  let saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
-  if (saved._defaults !== defaultsKey()) saved = {};
+  const saved = loadSaved();
   const ids = new Set();
   const all = $("#model-all");
   for (const sel of [all, ...roleSelects()]) {
@@ -596,7 +1239,7 @@ function fillSelects() {
     || (ids.has("demo:simulado") ? "demo:simulado" : [...ids][0]);
   for (const r of ROLES) {
     const want = [saved[r], state.config.roles[r]?.default_model, fallback].find((id) => id && ids.has(id));
-    if (want) state.panels[r].select.value = want;
+    if (want && state.panels[r]?.select) state.panels[r].select.value = want;
   }
   syncAllSelect();
 }
@@ -604,12 +1247,6 @@ function fillSelects() {
 function syncAllSelect() {
   const values = new Set(roleSelects().map((s) => s.value));
   $("#model-all").value = values.size === 1 ? [...values][0] : "";
-}
-
-function saveModels() {
-  const data = { _defaults: defaultsKey() };
-  for (const r of ROLES) data[r] = state.panels[r].select.value;
-  localStorage.setItem(STORE_KEY, JSON.stringify(data));
 }
 
 function updateKeyNotice() {
@@ -624,8 +1261,10 @@ function updateKeyNotice() {
   box.dataset.kind = "key";
   box.append(
     document.createTextNode("No hay clave de API configurada. Pega tu "),
-    h("code", null, "OPENROUTER_API_KEY"),
-    document.createTextNode(" en "),
+    h("code", null, "GROQ_API_KEY"),
+    document.createTextNode(" (o "),
+    h("code", null, "GEMINI_API_KEY"),
+    document.createTextNode(") en "),
     h("code", null, ".env"),
     document.createTextNode(" y pulsa ↻. Mientras tanto puedes ver el flujo completo con el modelo Demo (simulado)."),
   );
@@ -649,12 +1288,78 @@ function hideNotice() {
 
 // ── inicio ─────────────────────────────────────────────────────────
 async function init() {
-  state.config = await (await fetch("/api/config")).json();
-  $("#rounds").value = state.config.max_rounds;
-  $("#use-skills").checked = state.config.use_skills !== false;
-  $("#skills-field").title = "Skills fijas por rol (config/unit.json):\n"
-    + ROLES.map((r) => `${r}: ${(state.config.roles[r]?.skills || []).join(", ") || "—"}`).join("\n");
-  buildPanels();
+  initTheme();
+  const [cfg, catalog, design] = await Promise.all([
+    fetch("/api/config").then((r) => r.json()),
+    fetch("/api/clasicos").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch("/api/diseno").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  state.config = cfg;
+  if (catalog) state.catalog = catalog;
+  state.schema = catalog?.secciones || [];
+  const warnings = [];
+  if (cfg.agent_warnings?.length) warnings.push(`config/unit.json · agents: ${cfg.agent_warnings.join(" · ")}`);
+  if (!catalog) warnings.push("No se pudo leer config/clasicos.json: «Crea un clásico» queda sin plantillas.");
+  else if (catalog.warnings?.length) warnings.push(`config/clasicos.json: ${catalog.warnings.join(" · ")}`);
+  if (design?.warnings?.length) warnings.push(`config/diseno.json: ${design.warnings.join(" · ")}`);
+  if (warnings.length) notice(warnings.join(" — "), "error");
+  // Diseño visual: lee y escribe la sección Estilo del prompt a través de estas funciones.
+  window.Diseno?.init(design, {
+    ok: () => state.schema.some((s) => s.id === "estilo" && !s.lista),
+    estilo: () => parsePrompt($("#prompt").value).estilo || "",
+    plantilla: () => (currentTipo() ? parsePrompt(currentTipo().prompt).estilo || "" : ""),
+    reglas: () => parsePrompt($("#prompt").value).reglas || [],
+    textos: () => parsePrompt($("#prompt").value),
+    promptLength: (text) => serializeSections({ ...parsePrompt($("#prompt").value), estilo: text }).length,
+    setEstilo: (text) => {
+      $("#prompt").value = serializeSections({ ...parsePrompt($("#prompt").value), estilo: text });
+      updateEditor();
+      saveDraft();
+    },
+  });
+
+  restorePrefs();
+  $("#rounds").value = cfg.max_rounds;
+  $("#use-skills").checked = cfg.use_skills !== false;
+  renderAgents();
+  renderCards();
+  renderMode();
+  setRoles(teamOrder(teamExtras()));
+
+  for (const tab of document.querySelectorAll(".mode")) tab.addEventListener("click", () => setMode(tab.dataset.mode));
+  $(".menu").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const next = state.mode === "libre" ? "clasico" : "libre";
+    setMode(next);
+    $(`#tab-${next}`).focus();
+  });
+  let draftTimer = 0;
+  const textChanged = () => {
+    updateEditor();
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 300);
+  };
+  $("#prompt").addEventListener("input", textChanged);
+  for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
+  const sections = $("#sections");
+  sections.addEventListener("input", (e) => {
+    if (!e.target.classList.contains("sfield")) return;
+    autoGrow(e.target);
+    $("#prompt").value = serializeSections(readSections());
+    markChanged();
+    textChanged();
+  });
+  sections.addEventListener("click", (e) => {
+    const btn = e.target.closest(".help-btn");
+    if (!btn) return;
+    const open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(open));
+    document.getElementById(btn.getAttribute("aria-controls")).hidden = !open;
+  });
+  sections.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) startRun();
+  });
+  $("#reset-template").addEventListener("click", resetTemplate);
   $("#start").addEventListener("click", startRun);
   $("#cancel").addEventListener("click", cancelRun);
   $("#refresh").addEventListener("click", loadModels);

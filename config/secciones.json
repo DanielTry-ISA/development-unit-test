@@ -1,0 +1,134 @@
+{
+  "_info": "Secciones del prompt que muestra el editor en los dos modos (Libertad creativa y Crea un clásico). El editor arma el texto en este orden: la idea va en la primera línea, sin prefijo; las demás como «prefijo: valor»; las de lista como «prefijo:» y una línea «- …» por elemento. Las secciones vacías no se escriben. alias: otros prefijos que se reconocen al pasar del texto completo a las secciones. ayuda: lo que muestra el botón «?» (qué va, impacto en el juego y qué cuidar). ejemplo: el texto de ayuda del campo vacío.",
+  "secciones": [
+    {
+      "id": "idea",
+      "etiqueta": "Idea",
+      "prefijo": "",
+      "ejemplo": "un arcade donde un gato esquiva pepinos que caen del cielo",
+      "ayuda": {
+        "que": "Una frase con el género y la idea del juego.",
+        "impacto": "Es lo primero que lee el planner: de aquí salen el bucle central, el título y el tipo de reglas. Las demás secciones se acomodan a esta.",
+        "ojo": "En una plantilla, cambiar el género es cambiar de juego: mejor elige otra tarjeta. No uses nombres de juegos, personajes, marcas ni personas reales: el planner los cambia por propios."
+      }
+    },
+    {
+      "id": "tema",
+      "etiqueta": "Tema",
+      "prefijo": "Tema",
+      "ejemplo": "un gato en una cocina; los pepinos caen de la alacena",
+      "ayuda": {
+        "que": "La historia y la apariencia: quién es el jugador y qué cosas o enemigos hay.",
+        "impacto": "Cambia el título, los nombres, los dibujos y los textos. No cambia las reglas ni los números.",
+        "ojo": "Es lo más seguro de editar: aquí está la personalidad de tu juego. No uses nombres de juegos, personajes, marcas ni personas reales: el planner los cambia por propios."
+      }
+    },
+    {
+      "id": "objetivo",
+      "etiqueta": "Objetivo",
+      "prefijo": "Objetivo",
+      "ejemplo": "aguantar lo más posible sin que te toque un pepino",
+      "ayuda": {
+        "que": "Qué tiene que lograr el jugador.",
+        "impacto": "El planner lo convierte en la condición para ganar o avanzar y en un criterio de aceptación. El reviewer y el playtester revisan que se pueda cumplir.",
+        "ojo": "Que sea medible (puntos, tiempo, niveles): si no, nadie puede comprobarlo."
+      }
+    },
+    {
+      "id": "controles",
+      "etiqueta": "Controles",
+      "prefijo": "Controles",
+      "ejemplo": "← → o A D para moverse; Espacio para saltar",
+      "ayuda": {
+        "que": "Qué teclas o clics usa el jugador y qué hace cada uno.",
+        "impacto": "El developer programa exactamente estas teclas. La prueba automática juega con flechas, WASD, Espacio, Enter y clics al azar.",
+        "ojo": "Si usas otras teclas, la prueba no las presiona y el juego puede parecer trabado. Deja siempre una opción con esas."
+      }
+    },
+    {
+      "id": "reglas",
+      "etiqueta": "Reglas",
+      "prefijo": "Reglas",
+      "lista": true,
+      "ejemplo": "una regla por línea, p. ej.:\n- Canvas de 480×640.\n- Cae un pepino cada 1,5 s desde un lugar al azar.",
+      "ayuda": {
+        "que": "Cómo funciona el mundo: tamaño del canvas, qué aparece, cómo se mueve y qué pasa al chocar. Una regla por línea.",
+        "impacto": "Es el corazón del spec y lo que más código genera. Cada regla con números se vuelve un criterio que el tester comprueba leyendo el código.",
+        "ojo": "Cada regla nueva suma código, tokens y riesgo de errores: agrega de a pocas."
+      }
+    },
+    {
+      "id": "puntaje",
+      "etiqueta": "Puntaje",
+      "prefijo": "Puntaje",
+      "ejemplo": "10 puntos por cada pepino que llega al suelo",
+      "ayuda": {
+        "que": "Cuánto vale cada acción.",
+        "impacto": "Pasa al spec tal cual. El tester revisa que los puntos suban por eventos y no por cuadro; el playtester mira que tras 60 s de juego haya puntos.",
+        "ojo": "Usa números y eventos concretos («10 por pepino esquivado»), no «muchos puntos»."
+      }
+    },
+    {
+      "id": "vidas",
+      "etiqueta": "Vidas y fin",
+      "prefijo": "Vidas y fin",
+      "alias": [
+        "Vidas",
+        "Fin"
+      ],
+      "ejemplo": "3 vidas; cada pepino que te toca quita una",
+      "ayuda": {
+        "que": "Cómo se pierde y cuándo termina la partida.",
+        "impacto": "Define el fin del juego. El tester devuelve el juego si no hay forma de perder, y el playtester comprueba las vidas y la escena en el estado tras 60 s.",
+        "ojo": "Sin una forma clara de perder, el juego no se aprueba."
+      }
+    },
+    {
+      "id": "dificultad",
+      "etiqueta": "Dificultad",
+      "prefijo": "Dificultad",
+      "alias": [
+        "Nivel"
+      ],
+      "ejemplo": "cada 10 s los pepinos caen un 10 % más rápido, hasta el doble",
+      "ayuda": {
+        "que": "Cómo empieza y cómo sube el desafío, con números.",
+        "impacto": "El planner la pasa a la sección Balance del spec. El playtester juega con teclas al azar: si desde el inicio es imposible, ve que el juego no avanza y lo rechaza.",
+        "ojo": "Empieza suave, sube por escalones y ponle un tope. El agente dificultad la puede revisar si lo sumas."
+      }
+    },
+    {
+      "id": "pantallas",
+      "etiqueta": "Pantallas",
+      "prefijo": "Pantallas",
+      "ejemplo": "inicio con los controles; juego con puntaje y vidas; fin con el puntaje. Enter o clic para reintentar",
+      "ayuda": {
+        "que": "Qué se ve al empezar, durante la partida (puntaje, vidas) y al terminar.",
+        "impacto": "La prueba automática empieza la partida con Enter, Espacio o clic, y la reinicia con Enter. El reviewer revisa que la información se lea bien.",
+        "ojo": "Si la pantalla de inicio pide otra tecla, la prueba no arranca el juego."
+      }
+    },
+    {
+      "id": "estilo",
+      "etiqueta": "Estilo",
+      "prefijo": "Estilo",
+      "ejemplo": "cocina en colores pastel, gato naranja y pepinos verdes con brillo",
+      "ayuda": {
+        "que": "Colores, formas y efectos.",
+        "impacto": "Solo cambia cómo se ve. Todo se dibuja con Canvas, sin imágenes ni archivos. El agente artista lo puede afinar si lo sumas.",
+        "ojo": "Pedir imágenes, fuentes o música de afuera no funciona: el juego no puede cargar nada externo. Tampoco copies el aspecto de un juego conocido. No uses nombres de juegos, personajes, marcas ni personas reales: el planner los cambia por propios."
+      }
+    },
+    {
+      "id": "extra",
+      "etiqueta": "Algo más",
+      "prefijo": "Además",
+      "ejemplo": "un modo de dos jugadores en el mismo teclado",
+      "ayuda": {
+        "que": "Lo que quieras pedir y no entra en las otras secciones.",
+        "impacto": "El planner lo lee como un pedido más y decide en qué parte del spec ponerlo.",
+        "ojo": "Cada pedido extra suma código y riesgo. Si choca con otra sección, el planner elige una."
+      }
+    }
+  ]
+}

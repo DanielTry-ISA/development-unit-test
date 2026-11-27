@@ -29,6 +29,10 @@ def load_all(live: dict) -> list[dict]:
             "run_id": folder.name,
             "prompt": request.get("prompt", ""),
             "models": request.get("models", {}),
+            "mode": request.get("mode"),
+            "clasico": request.get("clasico"),
+            "clasico_nombre": request.get("clasico_nombre"),
+            "agents": request.get("agents"),
             "status": "running" if run and not run.finished else "incomplete",
         })
     return items
@@ -49,9 +53,14 @@ def summarize(items: list[dict]) -> dict:
     def avg(values: list[float], digits: int = 2) -> float | None:
         return round(sum(values) / len(values), digits) if values else None
 
+    # Los 4 roles base y, después, los agentes extra que aparezcan en alguna corrida.
+    names = list(config.ROLES)
+    for m in finished:
+        names += [r for r in (m.get("tokens") or {}) if r not in names]
     roles = {}
-    for role in config.ROLES:
-        rows = [m.get("tokens", {}).get(role, {}) for m in finished]
+    for role in names:
+        used = [m for m in finished if role in (m.get("tokens") or {})] if role not in config.ROLES else finished
+        rows = [m.get("tokens", {}).get(role, {}) for m in used]
         with_skills = [m["skills"][role] for m in finished if m.get("use_skills") and role in (m.get("skills") or {})]
         roles[role] = {
             "input": avg([r.get("input", 0) for r in rows]),
@@ -73,15 +82,57 @@ def summarize(items: list[dict]) -> dict:
         "tokens_by_role": roles,
         "top_issues": issues.most_common(6),
         "by_skills": compare_skills(finished),
+        "by_mode": compare_modes(finished),
+        "by_clasico": compare_classics(finished),
     }
+
+
+def group_stats(rows: list[dict]) -> dict:
+    """Promedios de un grupo de corridas terminadas (para las tablas de comparación)."""
+    n = len(rows)
+
+    def avg(values: list[float], digits: int = 1) -> float | None:
+        return round(sum(values) / len(values), digits) if values else None
+
+    return {
+        "runs": n,
+        "approved_pct": round(100 * sum(1 for m in rows if m.get("approved")) / n, 1),
+        "clean_pct": round(100 * sum(1 for m in rows if m.get("runs_clean")) / n, 1),
+        "avg_rounds": avg([m.get("rounds", 0) for m in rows]),
+        "avg_tester_problems": avg([(m.get("tester") or {}).get("problems_total", 0) for m in rows]),
+        "avg_tokens": avg([m.get("tokens_total", 0) for m in rows], 0),
+        "hooks_pct": round(100 * sum(1 for m in rows if (m.get("tester") or {}).get("hooks_final")) / n, 1),
+    }
+
+
+def compare_modes(finished: list[dict]) -> dict:
+    """«Libertad creativa» contra «Crea un clásico». Las corridas anteriores a los modos cuentan como libres."""
+    groups = {}
+    for key in ("libre", "clasico"):
+        rows = [m for m in finished if (m.get("mode") or "libre") == key]
+        if rows:
+            groups[key] = group_stats(rows)
+    return groups
+
+
+def compare_classics(finished: list[dict]) -> dict:
+    """Resultados por plantilla de «Crea un clásico» (id → promedios), para ver qué tipos le cuestan más a la unidad."""
+    rows: dict[str, list[dict]] = {}
+    for m in finished:
+        if m.get("mode") == "clasico" and m.get("clasico"):
+            rows.setdefault(m["clasico"], []).append(m)
+    return {key: group_stats(group) | {"edited": sum(1 for m in group if m.get("clasico_editado"))}
+            for key, group in rows.items()}
 
 
 def compare_skills(finished: list[dict]) -> dict:
     """Corridas con y sin skills, lado a lado. Solo cuentan las que registran `use_skills`
-    (las anteriores usaban el tester viejo de 4 s y no son comparables)."""
+    (las anteriores usaban el tester viejo de 4 s y no son comparables) y las de prompt libre
+    sin ganchos agregados por la unidad: así la única diferencia entre los grupos son las skills."""
     groups = {}
+    comparable = [m for m in finished if (m.get("mode") or "libre") == "libre" and not m.get("test_hooks")]
     for key, flag in (("con", True), ("sin", False)):
-        rows = [m for m in finished if m.get("use_skills") is flag]
+        rows = [m for m in comparable if m.get("use_skills") is flag]
         if not rows:
             continue
         n = len(rows)

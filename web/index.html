@@ -5,19 +5,77 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unidades de desarrollo · fase 0</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='8' y='13' font-size='14' text-anchor='middle' fill='%23d97757'%3E%E2%9C%BB%3C/text%3E%3C/svg%3E">
+<script>
+  // Tema antes de pintar, para que no parpadee: el que eligió el usuario o el del sistema.
+  (function () {
+    var theme = null;
+    try { theme = localStorage.getItem("unidades.theme"); } catch (e) {}
+    if (theme !== "light" && theme !== "dark") {
+      theme = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="diseno.css">
 </head>
 <body>
 <header class="top">
   <div class="brand"><span class="ast">✻</span> unidades de desarrollo <span class="sub">fase 0 · flujo de agentes con API gratis</span></div>
-  <div class="providers">
-    <span id="providers"></span>
-    <button id="refresh" class="ghost icon" title="Releer .env y la lista de modelos">↻</button>
+  <div class="top-right">
+    <div class="providers">
+      <span id="providers"></span>
+      <button id="refresh" class="ghost icon" title="Releer .env y la lista de modelos">↻</button>
+    </div>
+    <div class="seg theme-toggle" role="group" aria-label="Tema de la interfaz">
+      <button type="button" data-theme-set="light" aria-pressed="false" title="Modo día">☀ día</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false" title="Modo noche">☾ noche</button>
+    </div>
   </div>
 </header>
 
-<section class="composer">
-  <textarea id="prompt" rows="2" maxlength="2000" placeholder="Describe el juego… p. ej. un arcade donde un gato esquiva pepinos que caen del cielo"></textarea>
+<nav class="menu" role="tablist" aria-label="Cómo quieres crear tu juego">
+  <button type="button" class="mode" role="tab" id="tab-libre" data-mode="libre" aria-selected="true" aria-controls="composer">
+    <span class="mnum">1</span>
+    <span class="mtitle">Libertad creativa</span>
+    <span class="mdesc">Diseña tu propio prompt y elige los agentes que necesites. El cielo es el límite.</span>
+  </button>
+  <button type="button" class="mode" role="tab" id="tab-clasico" data-mode="clasico" aria-selected="false" aria-controls="composer">
+    <span class="mnum">2</span>
+    <span class="mtitle">Crea un clásico</span>
+    <span class="mdesc">Toma la plantilla de un arcade clásico, que ya genera un juego, y edítala a tu gusto.</span>
+  </button>
+</nav>
+
+<section class="composer" id="composer" role="tabpanel" data-mode="libre">
+  <div id="classics" class="classics" hidden>
+    <div class="lead">Elige un tipo. La plantilla trae tema, reglas y números listos: cambia lo que quieras y crea el juego.</div>
+    <div id="cards" class="cards"></div>
+  </div>
+  <div class="workbench">
+    <div class="editor">
+      <div class="editor-head">
+        <div class="seg view-toggle" role="group" aria-label="Cómo editar el prompt">
+          <button type="button" data-view="secciones" aria-pressed="true" title="Editar el prompt por partes, con ayuda en cada una">☰ por secciones</button>
+          <button type="button" data-view="texto" aria-pressed="false" title="Editar el texto completo que recibe la unidad">✎ texto completo</button>
+          <button type="button" data-view="diseno" aria-pressed="false" title="Diseñar el aspecto del juego con épocas, paletas y reglas arcade" hidden>◑ diseño visual</button>
+        </div>
+        <span id="editor-lead" class="editor-lead"></span>
+      </div>
+      <div id="sections" class="sections" hidden></div>
+      <div id="studio" class="studio" hidden></div>
+      <textarea id="prompt" rows="6" maxlength="3000" placeholder="Describe tu juego con tus palabras… p. ej. un arcade donde un gato esquiva pepinos que caen del cielo"></textarea>
+      <div class="tbar">
+        <span id="tbar-hint"></span>
+        <span class="grow"></span>
+        <button type="button" id="reset-template" class="linkish" hidden>↺ volver a la plantilla</button>
+        <span id="count"></span>
+      </div>
+      <div id="ip-hint" class="ip-hint" role="status" hidden></div>
+    </div>
+    <aside id="detail" class="detail" hidden></aside>
+  </div>
+  <div id="agents" class="agents"></div>
   <div class="controls">
     <label class="field">modelo para todos
       <select id="model-all"></select>
@@ -58,6 +116,7 @@
   </div>
 </section>
 
+<script src="diseno.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ description: Decide motor, lenguaje y herramientas según el tipo de juego, la p
 metadata:
   capa: plataforma
   estado: borrador
-  version: "1"
+  version: "2"
   roles: "planner"
   generos: "todos"
   motores: "canvas2d, dom, phaser, pixijs, kaplay, threejs, babylonjs, godot, pygame, pyxel, love2d, unity, unreal, defold, renpy"
@@ -33,7 +33,7 @@ pide exportar o si el juego no cabe (3D pesado, multijugador en red, miles de en
 |---|---|---|---|---|
 | Arcade 2D (esquivar, atrapar, disparar) | Canvas 2D | Phaser, Kaplay | Godot, LÖVE | Pyxel, pygame-ce |
 | Plataformas | Canvas 2D + tilemap en arreglo | Phaser (Arcade Physics + mapas de Tiled) | Godot (CharacterBody2D) | pygame-ce |
-| Puzzle de grilla (sokoban, match-3) | Canvas 2D o DOM | Phaser | Godot | pygame-ce, Arcade |
+| Puzzle de grilla (empujar cajas, match-3) | Canvas 2D o DOM | Phaser | Godot | pygame-ce, Arcade |
 | Roguelike por turnos | Canvas 2D en grilla | rot.js | Godot | python-tcod |
 | Bullet hell / survivors | Canvas 2D con pooling y grilla espacial | PixiJS (WebGL) | Godot, Unity | Pyxel |
 | Física (apilar, catapultas) | Física propia simple | Matter.js, Planck.js, Rapier | Godot, Unity | pymunk |

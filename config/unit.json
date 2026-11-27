@@ -8,6 +8,8 @@
   "fallback_model": "gemini:gemini-3.5-flash",
   "_skills_info": "Skills fijas por rol (Fase 0): roles.<rol>.skills se agregan al final del prompt de sistema del rol. Solo se cargan las que están en estado activa. use_skills=false las apaga (también hay una casilla en la interfaz) para comparar corridas.",
   "use_skills": false,
+  "_test_hooks_info": "Ganchos de prueba: window.advanceTime(ms) y window.render_game_to_text(). Sin ellos el tester solo juega 4 s y los agentes no leen el estado. test_hooks: auto (se le piden al planner con una plantilla clásica o si algún agente extra lee el estado), always o never (solo llegan si la skill del planner los pide; así se comparan corridas con y sin skills).",
+  "test_hooks": "auto",
   "_browser_check_info": "Prueba en navegador del tester: realtime_seconds de juego real con teclas al azar y, si el juego expone window.advanceTime(ms), simulated_seconds de juego avanzados en pasos fijos sin esperar.",
   "browser_check": {
     "realtime_seconds": 4,
@@ -61,6 +63,77 @@
       ]
     }
   },
+  "_agents_info": "Agentes extra: roles nuevos sin tocar el código. Cada uno tiene panel propio en la interfaz. id: nombre del agente y de su prompt (app/prompts/<id>.md; si no existe, se arma uno con label y goal). after: planner | developer | tester | reviewer (corre después de ese paso; tras tester o reviewer, solo si ese paso aprobó). kind: notes (sus notas llegan a los roles siguientes y, si hay otra vuelta, al developer) o gate (aprueba o devuelve el juego al developer; no vale tras el planner). inputs: qué lee: idea, spec, codigo, reporte, estado (render_game_to_text), revision. enabled: si viene marcado en «Libertad creativa» (ahí cada usuario elige los suyos; las plantillas de «Crea un clásico» traen los suyos en config/clasicos.json). description: una frase para la interfaz. Opcionales: default_model, skills, max_tokens, temperature, reasoning_effort, approval_score (por defecto el global), claude_reference.",
+  "agents": [
+    {
+      "id": "playtester",
+      "label": "juega y opina",
+      "description": "Lee el estado del juego tras 60 s simulados y decide si se puede jugar; si no, lo devuelve al developer.",
+      "enabled": false,
+      "after": "tester",
+      "kind": "gate",
+      "inputs": [
+        "spec",
+        "reporte",
+        "estado"
+      ],
+      "default_model": "groq:openai/gpt-oss-20b",
+      "skills": [],
+      "max_tokens": 4096,
+      "temperature": 0.3,
+      "reasoning_effort": "low",
+      "claude_reference": "claude-haiku-5-5"
+    },
+    {
+      "id": "artista",
+      "label": "dirección de arte",
+      "description": "Propone paleta, formas y efectos visuales que se dibujan con Canvas, sin imágenes.",
+      "enabled": false,
+      "after": "planner",
+      "kind": "notes",
+      "goal": "propón una paleta de 4 a 6 colores en hex, formas simples para el jugador, los enemigos y el fondo que se dibujen con Canvas 2D, y efectos baratos (parpadeo, partículas, sacudida de pantalla) que hagan el juego más claro y vistoso, sin imágenes ni recursos externos",
+      "inputs": [
+        "idea",
+        "spec"
+      ],
+      "default_model": "groq:openai/gpt-oss-20b",
+      "skills": [],
+      "max_tokens": 2048,
+      "temperature": 0.6
+    },
+    {
+      "id": "sonido",
+      "label": "efectos de sonido",
+      "description": "Diseña efectos de sonido con Web Audio (sin archivos) para los eventos del juego.",
+      "enabled": false,
+      "after": "planner",
+      "kind": "notes",
+      "goal": "propón de 4 a 6 efectos de sonido cortos hechos con Web Audio (OscillatorNode y GainNode, sin archivos): para cada uno, qué evento lo dispara, tipo de onda, frecuencia inicial y final en Hz, duración en ms y volumen. Recuerda que el AudioContext se crea o se reanuda con la primera tecla o clic, que el juego debe funcionar igual si el audio falla y que la tecla M silencia",
+      "inputs": [
+        "spec"
+      ],
+      "default_model": "groq:openai/gpt-oss-20b",
+      "skills": [],
+      "max_tokens": 1536,
+      "temperature": 0.5
+    },
+    {
+      "id": "dificultad",
+      "label": "curva de dificultad",
+      "description": "Revisa los números del spec para que el juego empiece fácil y suba de a poco, con un tope jugable.",
+      "enabled": false,
+      "after": "planner",
+      "kind": "notes",
+      "goal": "revisa la sección Balance del spec y propón números concretos para que los primeros 20 s sean fáciles, la dificultad suba en escalones que se noten y tenga un tope jugable; señala los valores que harían el juego imposible o aburrido (velocidades, tiempos de aparición, vidas) y da el valor corregido",
+      "inputs": [
+        "spec"
+      ],
+      "default_model": "groq:openai/gpt-oss-20b",
+      "skills": [],
+      "max_tokens": 1536,
+      "temperature": 0.3
+    }
+  ],
   "_claude_prices_info": "Precios de referencia (US$ por millón de tokens, nov. 2026) para estimar cuánto costaría la misma corrida con Claude. Revisarlos antes de usarlos en decisiones.",
   "claude_prices_usd_per_mtok": {
     "claude-opus-5-5": {

@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config
+from . import clasicos, config, diseno
 from .models import ModelError, Registry
+from .unit import agents as extra_agents
 from .unit import metrics
 from .unit.orchestrator import Unit
 from .unit.run import RunManager
@@ -21,10 +23,18 @@ manager = RunManager()
 
 
 class RunRequest(BaseModel):
-    prompt: str = Field(min_length=3, max_length=2000)
+    prompt: str = Field(min_length=3, max_length=clasicos.MAX_PROMPT)
     models: dict[str, str]
     max_rounds: int | None = Field(default=None, ge=1, le=6)
     use_skills: bool | None = None  # None = lo que diga config/unit.json
+    # Agentes extra elegidos para esta corrida. None = los que tienen enabled en config/unit.json
+    # (o los de la plantilla, en modo clásico).
+    agents: list[str] | None = Field(default=None, max_length=20)
+    mode: Literal["libre", "clasico"] = "libre"
+    clasico: str | None = Field(default=None, max_length=40)  # id de la plantilla (config/clasicos.json)
+    # Diseño visual elegido (config/diseno.json), solo si la sección Estilo es la que armó el editor.
+    # Los parecidos con un clásico no se reciben: el servidor los calcula (diseno.parecidos).
+    diseno: dict | None = None
 
 
 @app.middleware("http")
@@ -40,14 +50,34 @@ async def sandbox_games(request: Request, call_next):
 @app.get("/api/config")
 async def get_config():
     cfg = config.load_json("unit.json")
+    extra, warnings = extra_agents.load(cfg)
+    roles = {r: {"label": c.get("label", r), "default_model": c.get("default_model", ""),
+                 "skills": c.get("skills", [])}
+             for r, c in cfg["roles"].items()}
+    for a in extra:
+        roles[a["id"]] = {"label": a["label"], "default_model": a["default_model"], "skills": a["skills"],
+                          "extra": True, "after": a["after"], "kind": a["kind"], "inputs": a["inputs"],
+                          "description": a["description"], "enabled": a["enabled"]}
     return {
         "max_rounds": cfg.get("max_rounds", 3),
         "max_tokens_per_run": cfg.get("max_tokens_per_run", 0),
         "use_skills": cfg.get("use_skills", True),
-        "roles": {r: {"label": c.get("label", r), "default_model": c.get("default_model", ""),
-                      "skills": c.get("skills", [])}
-                  for r, c in cfg["roles"].items()},
+        "roles": roles,
+        "order": extra_agents.flow_order(extra),
+        "agent_warnings": warnings,
     }
+
+
+@app.get("/api/diseno")
+async def get_diseno():
+    data, warnings = diseno.load()
+    return {**data, "warnings": warnings}
+
+
+@app.get("/api/clasicos")
+async def get_clasicos():
+    catalog, warnings = clasicos.load()
+    return {**catalog, "warnings": warnings}
 
 
 @app.get("/api/models")
@@ -58,16 +88,46 @@ async def get_models():
 @app.post("/api/runs")
 async def create_run(req: RunRequest):
     config.reload_env()
+    extra, _ = extra_agents.load(config.load_json("unit.json"))
+    tipo = None
+    if req.mode == "clasico":
+        tipo = clasicos.get(req.clasico)
+        if not tipo:
+            raise HTTPException(400, f"no hay una plantilla clásica «{req.clasico or ''}»")
+    defined = [a["id"] for a in extra]
+    if req.agents is not None:
+        unknown = [a for a in req.agents if a not in defined]
+        if unknown:
+            raise HTTPException(400, f"agentes que no están en config/unit.json: {', '.join(unknown)}")
+        chosen = [a for a in defined if a in req.agents]
+    elif tipo:
+        chosen = [a for a in defined if a in tipo["agentes"]]
+    else:
+        chosen = [a["id"] for a in extra if a["enabled"]]
     models = {}
-    for role in config.ROLES:
+    for role in list(config.ROLES) + chosen:
         model_id = req.models.get(role, "")
         try:
             registry.resolve(model_id)
         except ModelError as err:
             raise HTTPException(400, f"{role}: {err}")
         models[role] = model_id
-    run = manager.create({"prompt": req.prompt.strip(), "models": models, "max_rounds": req.max_rounds,
-                          "use_skills": req.use_skills})
+    prompt = req.prompt.strip()
+    request = {"prompt": prompt, "models": models, "max_rounds": req.max_rounds,
+               "use_skills": req.use_skills, "agents": chosen, "mode": req.mode}
+    if tipo:
+        request |= {"clasico": tipo["id"], "clasico_nombre": tipo["nombre"],
+                    "clasico_editado": " ".join(prompt.split()) != " ".join(tipo["prompt"].split())}
+        design = diseno.normalize_choice(req.diseno)
+        # Parecidos con un clásico concreto, recalculados con lo que de verdad se envía: el reviewer
+        # los ve y, si alguno bloquea, el juego queda para jugar en privado (no va a la galería).
+        found = diseno.parecidos(tipo["id"], design, prompt)
+        if design:
+            design["parecido_activo"] = any(p["bloquea"] and p["origen"] == "diseño" for p in found)
+            request["diseno"] = design
+        if found:
+            request["parecidos"] = found
+    run = manager.create(request)
     run.task = asyncio.create_task(Unit(run, registry).execute())
     return {"run_id": run.id}
 

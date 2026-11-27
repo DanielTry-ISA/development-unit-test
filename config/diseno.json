@@ -1,0 +1,1121 @@
+{
+  "_info": "Diseño visual de «Crea un clásico»: personaliza el aspecto del juego en alto nivel y lo escribe en la sección Estilo del prompt. epocas: estéticas de períodos de los arcades; cada una limita las técnicas de dibujo y los fondos, y trae sus valores por defecto (paleta o fondo null = los del tipo). paletas: 7 colores con un papel cada uno (roles); las que tienen «tipo» son las de esa plantilla. opciones: ajustes con su ayuda «?» y el texto que va al prompt. tipos: el perfil de cada tipo de config/clasicos.json: época y paleta por defecto, lienzo para la vista previa (si las reglas no dicen «Canvas de W×H»), nombres de los papeles de color, variantes de tono, franjas para la época en blanco y negro, reglas de diseño y «parecidos»: combinaciones que acercan el juego al aspecto de un clásico concreto (avisan, no bloquean). referencias: solo documentación, la interfaz no las muestra. Los textos van al prompt: sin nombres de juegos ni marcas.",
+  "roles": [
+    {
+      "id": "fondo",
+      "etiqueta": "fondo"
+    },
+    {
+      "id": "escenario",
+      "etiqueta": "escenario"
+    },
+    {
+      "id": "jugador",
+      "etiqueta": "jugador"
+    },
+    {
+      "id": "enemigo",
+      "etiqueta": "peligros"
+    },
+    {
+      "id": "premio",
+      "etiqueta": "premios"
+    },
+    {
+      "id": "acento",
+      "etiqueta": "disparos y chispas"
+    },
+    {
+      "id": "hud",
+      "etiqueta": "textos"
+    }
+  ],
+  "epocas": [
+    {
+      "id": "mono",
+      "nombre": "Blanco y negro con franjas",
+      "decada": "1976–79",
+      "resumen": "Monitor en blanco y negro con franjas de celofán de color pegadas al vidrio: el color depende de la altura de la pantalla, no del objeto.",
+      "reglas": ["Todo se dibuja en blanco sobre negro.", "El color sale de 2 o 3 franjas horizontales fijas.", "Lo importante se distingue por forma y tamaño, no por color."],
+      "texto": "blanco y negro: todo blanco sobre negro, teñido por franjas horizontales fijas, en % de la altura ({franjas})",
+      "dibujos": ["pixel"],
+      "fondos": ["liso", "estrellas"],
+      "por_defecto": {
+        "dibujo": "pixel",
+        "pixel": 3,
+        "pantalla": "barrido",
+        "letras": "arcade",
+        "paleta": "franjas-cian-magenta",
+        "fondo": "liso"
+      },
+      "referencias": ["Breakout (Atari, 1976)", "Space Invaders (Taito, 1978)"]
+    },
+    {
+      "id": "vector",
+      "nombre": "Monitor vectorial",
+      "decada": "1979–83",
+      "resumen": "El haz del monitor dibuja líneas brillantes sobre negro: no hay rellenos y todo tiene un halo de fósforo.",
+      "reglas": ["Solo contornos, sin rellenos.", "Fondo negro: el brillo solo se ve sobre negro.", "Pocas tintas; lo importante, más brillante."],
+      "texto": "monitor vectorial: líneas brillantes sobre negro",
+      "dibujos": ["vector"],
+      "fondos": ["liso", "estrellas", "grilla"],
+      "por_defecto": {
+        "dibujo": "vector",
+        "pixel": 2,
+        "pantalla": "crt",
+        "letras": "arcade",
+        "paleta": "fosforo-color",
+        "fondo": "liso"
+      },
+      "referencias": ["Asteroids (Atari, 1979)", "Lunar Lander (Atari, 1979)", "Tempest (Atari, 1981)"]
+    },
+    {
+      "id": "8bit",
+      "nombre": "8 bits",
+      "decada": "1980–85",
+      "resumen": "Pixel art de colores planos sobre fondo oscuro: figuras chicas con pocos colores cada una.",
+      "reglas": ["Cada figura usa como máximo 3 colores.", "Colores planos, sin degradados.", "Todo alineado a la grilla de píxeles."],
+      "texto": "8 bits: colores planos, máximo 3 por figura",
+      "dibujos": ["pixel", "formas"],
+      "fondos": ["liso", "estrellas", "mosaico", "escenario"],
+      "por_defecto": {
+        "dibujo": "pixel",
+        "pixel": 3,
+        "pantalla": "barrido",
+        "letras": "arcade",
+        "paleta": null,
+        "fondo": null
+      },
+      "referencias": ["Pac-Man (Namco, 1980)", "Galaga (Namco, 1981)", "Frogger (Konami, 1981)", "Donkey Kong (Nintendo, 1981)"]
+    },
+    {
+      "id": "16bit",
+      "nombre": "16 bits",
+      "decada": "1986–92",
+      "resumen": "Más colores y sombreado: cada figura tiene luz y sombra, y los fondos llevan patrones y degradados en bandas.",
+      "reglas": ["Cada color con un tono claro (luz arriba) y uno oscuro (sombra abajo).", "Degradados en bandas, nunca continuos.", "Figuras más grandes y con detalle."],
+      "texto": "16 bits: cada color con luz arriba y sombra abajo; degradados en bandas",
+      "dibujos": ["pixel", "formas"],
+      "fondos": ["liso", "estrellas", "bandas", "mosaico", "escenario"],
+      "por_defecto": {
+        "dibujo": "pixel",
+        "pixel": 2,
+        "pantalla": "barrido",
+        "letras": "arcade",
+        "paleta": null,
+        "fondo": null
+      },
+      "referencias": ["Tetris (Atari Games, 1988)", "Columns (Sega, 1990)", "Puyo Puyo (Compile, 1991)"]
+    },
+    {
+      "id": "neo",
+      "nombre": "Neón moderno",
+      "decada": "homenaje actual",
+      "resumen": "Lo arcade con recursos de hoy: formas geométricas con brillo, muchas partículas y fondos con grilla.",
+      "reglas": ["Colores saturados sobre casi negro.", "Brillo precalculado, nunca shadowBlur en cada cuadro.", "Muchas partículas, pero el jugador siempre se distingue."],
+      "texto": "neón: colores saturados sobre casi negro, con brillo",
+      "dibujos": ["formas", "vector"],
+      "fondos": ["liso", "estrellas", "grilla", "bandas"],
+      "por_defecto": {
+        "dibujo": "formas",
+        "pixel": 2,
+        "pantalla": "limpia",
+        "letras": "limpia",
+        "paleta": "neon-synth",
+        "fondo": "grilla"
+      },
+      "referencias": ["Geometry Wars (Bizarre Creations, 2003)", "Pac-Man Championship Edition (Namco, 2007)"]
+    }
+  ],
+  "paletas": [
+    {
+      "id": "franjas-cian-magenta",
+      "nombre": "Franjas cian y magenta",
+      "colores": {
+        "fondo": "#000000",
+        "escenario": "#ffffff",
+        "jugador": "#3fc8ff",
+        "enemigo": "#ff4fa3",
+        "premio": "#ffe14d",
+        "acento": "#ffffff",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "franjas-coral-oro",
+      "nombre": "Franjas coral y oro",
+      "colores": {
+        "fondo": "#000000",
+        "escenario": "#ffffff",
+        "jugador": "#7fd1ff",
+        "enemigo": "#ff6b6b",
+        "premio": "#ffd166",
+        "acento": "#ffffff",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "fosforo-blanco",
+      "nombre": "Fósforo blanco",
+      "colores": {
+        "fondo": "#000000",
+        "escenario": "#9fb3d1",
+        "jugador": "#ffffff",
+        "enemigo": "#ffb3a8",
+        "premio": "#b8ffcf",
+        "acento": "#ffffff",
+        "hud": "#e8eeff"
+      }
+    },
+    {
+      "id": "fosforo-color",
+      "nombre": "Vector a color",
+      "colores": {
+        "fondo": "#000000",
+        "escenario": "#4f7dff",
+        "jugador": "#ffe94d",
+        "enemigo": "#ff3d6e",
+        "premio": "#3dffb0",
+        "acento": "#ffffff",
+        "hud": "#7ad7ff"
+      }
+    },
+    {
+      "id": "gabinete",
+      "nombre": "Gabinete",
+      "colores": {
+        "fondo": "#000000",
+        "escenario": "#8a5cff",
+        "jugador": "#3fd0ff",
+        "enemigo": "#ff3b3b",
+        "premio": "#ffe14d",
+        "acento": "#ffffff",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "noche-azul",
+      "nombre": "Noche azul",
+      "colores": {
+        "fondo": "#0b1236",
+        "escenario": "#3a4f9a",
+        "jugador": "#f4f4f4",
+        "enemigo": "#ff5d8f",
+        "premio": "#ffd23f",
+        "acento": "#7cf3ff",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "atardecer",
+      "nombre": "Atardecer",
+      "colores": {
+        "fondo": "#1d0f2e",
+        "escenario": "#6b3a7a",
+        "jugador": "#ffd166",
+        "enemigo": "#ef476f",
+        "premio": "#06d6a0",
+        "acento": "#ffffff",
+        "hud": "#fff3d6"
+      }
+    },
+    {
+      "id": "bosque-humedo",
+      "nombre": "Bosque húmedo",
+      "colores": {
+        "fondo": "#0f2418",
+        "escenario": "#2f5a3a",
+        "jugador": "#f2e8cf",
+        "enemigo": "#e4572e",
+        "premio": "#ffc914",
+        "acento": "#9be7ff",
+        "hud": "#f2e8cf"
+      }
+    },
+    {
+      "id": "pastel",
+      "nombre": "Pastel",
+      "colores": {
+        "fondo": "#2b2d42",
+        "escenario": "#8d99ae",
+        "jugador": "#ffffff",
+        "enemigo": "#ff8fab",
+        "premio": "#ffe066",
+        "acento": "#a0f0ff",
+        "hud": "#edf2f4"
+      }
+    },
+    {
+      "id": "neon-synth",
+      "nombre": "Neón violeta",
+      "colores": {
+        "fondo": "#0b0221",
+        "escenario": "#3b1a6e",
+        "jugador": "#00f0ff",
+        "enemigo": "#ff2079",
+        "premio": "#f9f871",
+        "acento": "#ffffff",
+        "hud": "#e0d7ff"
+      }
+    },
+    {
+      "id": "acido",
+      "nombre": "Ácido",
+      "colores": {
+        "fondo": "#050505",
+        "escenario": "#1f3d1f",
+        "jugador": "#b6ff00",
+        "enemigo": "#ff3df2",
+        "premio": "#00e5ff",
+        "acento": "#ffffff",
+        "hud": "#eaeaea"
+      }
+    },
+    {
+      "id": "vitral",
+      "tipo": "rompe-ladrillos",
+      "nombre": "Vitral",
+      "colores": {
+        "fondo": "#101a3e",
+        "escenario": "#5a6da8",
+        "jugador": "#d98c4a",
+        "enemigo": "#e84a5f",
+        "premio": "#3ddc97",
+        "acento": "#fff4c2",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "puerto",
+      "tipo": "invasores",
+      "nombre": "Puerto de noche",
+      "colores": {
+        "fondo": "#0a1030",
+        "escenario": "#5a7d9a",
+        "jugador": "#f2f2f2",
+        "enemigo": "#ff7ac8",
+        "premio": "#7fe3ff",
+        "acento": "#ffe14d",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "orbita",
+      "tipo": "asteroides",
+      "nombre": "Órbita",
+      "colores": {
+        "fondo": "#05060f",
+        "escenario": "#2a3350",
+        "jugador": "#6ef3ff",
+        "enemigo": "#ff9f5a",
+        "premio": "#9dff6b",
+        "acento": "#ffffff",
+        "hud": "#6ef3ff"
+      }
+    },
+    {
+      "id": "bosque",
+      "tipo": "nave-con-scroll",
+      "nombre": "Bosque",
+      "colores": {
+        "fondo": "#0f2a17",
+        "escenario": "#1f5a2e",
+        "jugador": "#7fd6ff",
+        "enemigo": "#ffcc22",
+        "premio": "#7dffb2",
+        "acento": "#ff7ad9",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "arrecife",
+      "tipo": "defensa-antimisiles",
+      "nombre": "Arrecife",
+      "colores": {
+        "fondo": "#0b4a5e",
+        "escenario": "#e0c48a",
+        "jugador": "#ffffff",
+        "enemigo": "#ff5f5f",
+        "premio": "#c77dff",
+        "acento": "#e8fbff",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "feria",
+      "tipo": "tiro-al-blanco",
+      "nombre": "Feria",
+      "colores": {
+        "fondo": "#3a2414",
+        "escenario": "#7a4a26",
+        "jugador": "#ffffff",
+        "enemigo": "#ff3b3b",
+        "premio": "#ffd24a",
+        "acento": "#ffe9c7",
+        "hud": "#fff3dc"
+      }
+    },
+    {
+      "id": "desierto-violeta",
+      "tipo": "corredor-que-salta",
+      "nombre": "Desierto violeta",
+      "colores": {
+        "fondo": "#2a1446",
+        "escenario": "#b5523b",
+        "jugador": "#e8f1ff",
+        "enemigo": "#ff9a3c",
+        "premio": "#7dffb0",
+        "acento": "#fff27a",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "biblioteca",
+      "tipo": "laberinto",
+      "nombre": "Biblioteca",
+      "colores": {
+        "fondo": "#0e0b12",
+        "escenario": "#8b5a2b",
+        "jugador": "#f5d6b4",
+        "enemigo": "#a9a3ff",
+        "premio": "#ffc93c",
+        "acento": "#9ff3ff",
+        "hud": "#fff1d6"
+      }
+    },
+    {
+      "id": "avenida",
+      "tipo": "cruza-el-camino",
+      "nombre": "Avenida y canal",
+      "colores": {
+        "fondo": "#34343c",
+        "escenario": "#1f63c6",
+        "jugador": "#ffffff",
+        "enemigo": "#ff4b4b",
+        "premio": "#ffd23f",
+        "acento": "#e8d9b0",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "juguetes",
+      "tipo": "serpiente",
+      "nombre": "Cuarto de juguetes",
+      "colores": {
+        "fondo": "#2b3a55",
+        "escenario": "#3d5078",
+        "jugador": "#ff4040",
+        "enemigo": "#c8d3e8",
+        "premio": "#ffd447",
+        "acento": "#4fd1c5",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "arbol",
+      "tipo": "plataformas",
+      "nombre": "Árbol gigante",
+      "colores": {
+        "fondo": "#12301f",
+        "escenario": "#8a5a32",
+        "jugador": "#ff7a1a",
+        "enemigo": "#c47b45",
+        "premio": "#ffd24a",
+        "acento": "#7ed957",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "alquimia",
+      "tipo": "bloques-que-caen",
+      "nombre": "Alquimia",
+      "colores": {
+        "fondo": "#24160e",
+        "escenario": "#6b4426",
+        "jugador": "#ffffff",
+        "enemigo": "#e5484d",
+        "premio": "#ffd23f",
+        "acento": "#fff6d8",
+        "hud": "#fff1dc"
+      }
+    },
+    {
+      "id": "ciudad",
+      "tipo": "carretera",
+      "nombre": "Ciudad",
+      "colores": {
+        "fondo": "#3a3a42",
+        "escenario": "#3d7a3a",
+        "jugador": "#ff3b30",
+        "enemigo": "#49b6ff",
+        "premio": "#ffd23f",
+        "acento": "#ff9a2e",
+        "hud": "#ffffff"
+      }
+    },
+    {
+      "id": "luna-helada",
+      "tipo": "aterrizaje",
+      "nombre": "Luna helada",
+      "colores": {
+        "fondo": "#03050c",
+        "escenario": "#6fd3ff",
+        "jugador": "#ffffff",
+        "enemigo": "#ff5a5a",
+        "premio": "#7dff7a",
+        "acento": "#ff9a2e",
+        "hud": "#b8ecff"
+      }
+    }
+  ],
+  "opciones": [
+    {
+      "id": "dibujo",
+      "etiqueta": "Dibujo",
+      "ayuda": {
+        "que": "Con qué técnica se dibuja todo.",
+        "impacto": "El developer dibuja cada figura con esa técnica. El pixel art usa rectángulos en una grilla; los contornos son lo más simple de programar.",
+        "ojo": "La época limita las técnicas: un monitor vectorial no tiene rellenos."
+      },
+      "valores": [
+        {
+          "id": "pixel",
+          "nombre": "pixel art",
+          "texto": "pixel art en bloques de {pixel}×{pixel} px, sin suavizado"
+        },
+        {
+          "id": "formas",
+          "nombre": "formas",
+          "texto": "formas rellenas con contorno oscuro de 2 px"
+        },
+        {
+          "id": "vector",
+          "nombre": "líneas",
+          "texto": "solo contornos de 2 px con halo precalculado"
+        }
+      ]
+    },
+    {
+      "id": "pixel",
+      "etiqueta": "Píxel",
+      "ayuda": {
+        "que": "Qué tan grande se ve cada píxel del pixel art.",
+        "impacto": "Todo se alinea a esa grilla: más grueso se ve más retro y también es más simple de dibujar.",
+        "ojo": "Con 4× el texto chico cuesta leerlo. Solo aplica al pixel art."
+      },
+      "valores": [
+        {
+          "id": "2",
+          "nombre": "2× fino",
+          "texto": ""
+        },
+        {
+          "id": "3",
+          "nombre": "3× clásico",
+          "texto": ""
+        },
+        {
+          "id": "4",
+          "nombre": "4× grueso",
+          "texto": ""
+        }
+      ]
+    },
+    {
+      "id": "fondo",
+      "etiqueta": "Fondo",
+      "ayuda": {
+        "que": "Qué hay detrás de la acción.",
+        "impacto": "Es una capa que se dibuja en cada cuadro; el developer la precalcula en un canvas aparte.",
+        "ojo": "El fondo nunca compite con el jugador: poco contraste y poco color."
+      },
+      "valores": [
+        {
+          "id": "liso",
+          "nombre": "liso",
+          "texto": "liso"
+        },
+        {
+          "id": "estrellas",
+          "nombre": "estrellas",
+          "texto": "con estrellas en 2 capas de paralaje, precalculadas"
+        },
+        {
+          "id": "bandas",
+          "nombre": "bandas",
+          "texto": "en 6 bandas horizontales hacia un tono más claro"
+        },
+        {
+          "id": "mosaico",
+          "nombre": "mosaico",
+          "texto": "en mosaico de 2 tonos muy cercanos"
+        },
+        {
+          "id": "escenario",
+          "nombre": "escenario",
+          "texto": "con 2 o 3 capas de escenario en paralaje, más oscuras cuanto más lejos"
+        },
+        {
+          "id": "grilla",
+          "nombre": "grilla",
+          "texto": "con una grilla fina del color de disparos al 15 %"
+        }
+      ]
+    },
+    {
+      "id": "pantalla",
+      "etiqueta": "Pantalla",
+      "ayuda": {
+        "que": "Un efecto de monitor de tubo encima de todo el juego.",
+        "impacto": "Es una capa que se dibuja una sola vez y se pone encima: casi no cuesta rendimiento.",
+        "ojo": "Las líneas oscurecen un poco la imagen: con paletas oscuras, mejor «limpia»."
+      },
+      "valores": [
+        {
+          "id": "limpia",
+          "nombre": "limpia",
+          "texto": ""
+        },
+        {
+          "id": "barrido",
+          "nombre": "líneas de barrido",
+          "texto": "líneas de barrido precalculadas encima (25 %, cada 3 px)"
+        },
+        {
+          "id": "crt",
+          "nombre": "monitor de tubo",
+          "texto": "líneas de barrido y viñeta, precalculadas encima"
+        }
+      ]
+    },
+    {
+      "id": "efectos",
+      "etiqueta": "Efectos",
+      "ayuda": {
+        "que": "Cuánta respuesta visual tiene cada golpe, acierto o explosión.",
+        "impacto": "Más efectos es más código: partículas, sacudidas y pausas cortas. El reviewer valora que el juego se sienta vivo.",
+        "ojo": "Nunca más de 3 destellos de pantalla completa por segundo."
+      },
+      "valores": [
+        {
+          "id": "sobrio",
+          "nombre": "sobrios",
+          "texto": "sobrios: solo parpadeo al perder una vida"
+        },
+        {
+          "id": "clasico",
+          "nombre": "clásicos",
+          "texto": "clásicos: 6 a 10 partículas al destruir, «+puntos» que sube, parpadeo al ser tocado"
+        },
+        {
+          "id": "explosivo",
+          "nombre": "explosivos",
+          "texto": "intensos: 15 a 25 partículas, sacudida de 4 px al recibir daño, pausa de 60 ms en golpes fuertes; el HUD no se sacude"
+        }
+      ]
+    },
+    {
+      "id": "hud",
+      "etiqueta": "HUD",
+      "ayuda": {
+        "que": "Dónde van el puntaje, el récord y las vidas.",
+        "impacto": "El developer ubica ahí los textos y el reviewer revisa que se lean.",
+        "ojo": "El panel lateral ocupa espacio: si el canvas es angosto, tapa la acción."
+      },
+      "valores": [
+        {
+          "id": "marquesina",
+          "nombre": "marquesina",
+          "texto": "en marquesina: puntaje arriba a la izquierda, récord al centro, vidas abajo"
+        },
+        {
+          "id": "esquinas",
+          "nombre": "esquinas",
+          "texto": "en esquinas: puntaje arriba a la izquierda, vidas arriba a la derecha"
+        },
+        {
+          "id": "panel",
+          "nombre": "panel lateral",
+          "texto": "en panel lateral derecho: puntaje, récord, nivel y lo que viene"
+        }
+      ]
+    },
+    {
+      "id": "letras",
+      "etiqueta": "Letras",
+      "ayuda": {
+        "que": "Cómo se ven los textos del juego.",
+        "impacto": "Se usan fuentes del sistema: no se carga ningún archivo.",
+        "ojo": "En mayúsculas y con sombra se leen mejor sobre la acción."
+      },
+      "valores": [
+        {
+          "id": "arcade",
+          "nombre": "arcade",
+          "texto": "MAYÚSCULAS monoespaciadas con sombra dura; «PULSA ENTER» parpadea cada segundo"
+        },
+        {
+          "id": "limpia",
+          "nombre": "limpias",
+          "texto": "letras sans-serif con contorno oscuro"
+        }
+      ]
+    }
+  ],
+  "ayudas": {
+    "epoca": {
+      "que": "La estética de un período de los arcades.",
+      "impacto": "Define la técnica de dibujo, los fondos posibles y los valores por defecto; los demás ajustes se acomodan a ella.",
+      "ojo": "Tomar la estética de una época está bien. Juntar la época, los colores y las formas de un juego concreto lo acerca demasiado al original."
+    },
+    "paleta": {
+      "que": "Siete colores, cada uno con un papel en el juego.",
+      "impacto": "Pasan al spec en hex y el developer no usa otros: los tonos extra salen de estos.",
+      "ojo": "El jugador tiene que ser lo que más resalta, y peligros y premios no se distinguen solo por el color."
+    }
+  },
+  "reglas_generales": [
+    "El jugador es lo que más resalta en la pantalla.",
+    "Peligros y premios se distinguen también por la forma, no solo por el color.",
+    "El fondo no compite: oscuro o apagado.",
+    "Nunca más de 3 destellos de pantalla completa por segundo.",
+    "Figuras y colores propios: nada de copiar sprites ni combinaciones de colores de otros juegos."
+  ],
+  "texto_reglas_generales": "el jugador resalta; peligros y premios difieren en forma; fondo apagado; máximo 3 destellos por segundo; figuras propias",
+  "chequeos": {
+    "contraste_figura": 3,
+    "contraste_texto": 4.5,
+    "distancia_jugador": 70,
+    "distancia_daltonismo": 60
+  },
+  "tipos": [
+    {
+      "id": "rompe-ladrillos",
+      "epoca": "16bit",
+      "epocas_historicas": ["mono", "16bit"],
+      "lienzo": [480, 640],
+      "paleta": "vitral",
+      "fondo": "liso",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "marco",
+        "jugador": "paleta",
+        "enemigo": "ladrillos",
+        "premio": "cápsulas",
+        "acento": "pelota y chispas"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 6,
+          "paso": 28,
+          "nota": "uno por fila"
+        }
+      },
+      "celofan": [
+        [0.12, 0.2, "enemigo"],
+        [0.2, 0.3, "premio"],
+        [0.86, 1, "jugador"]
+      ],
+      "reglas": ["Ladrillos en filas de color, cálidos arriba y fríos abajo; los duros, con borde grueso.", "La pelota es lo más brillante y deja una estela corta."],
+      "parecidos": [
+        {
+          "epoca": "mono",
+          "nota": "Blanco y negro con franjas sobre las filas de ladrillos es el aspecto del gabinete original: prueba otra época."
+        }
+      ]
+    },
+    {
+      "id": "invasores",
+      "epoca": "8bit",
+      "epocas_historicas": ["mono", "8bit"],
+      "lienzo": [640, 480],
+      "paleta": "puerto",
+      "fondo": "estrellas",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "rocas",
+        "jugador": "faro",
+        "enemigo": "formación",
+        "premio": "medusa en picada",
+        "acento": "rayo"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 3,
+          "paso": 150,
+          "nota": "uno por grupo de filas"
+        }
+      },
+      "celofan": [
+        [0.11, 0.2, "premio"],
+        [0.2, 0.275, "enemigo"],
+        [0.275, 0.35, "jugador"],
+        [0.35, 0.43, "enemigo"]
+      ],
+      "reglas": ["Cada fila con color y silueta propios; las medusas laten y ondulan los tentáculos.", "Las gotas caen lentas y redondas; el rayo del faro, recto y rápido."],
+      "parecidos": [
+        {
+          "epoca": "mono",
+          "nota": "Blanco y negro con franjas de color sobre una formación que baja es el aspecto del gabinete original: prueba otra época."
+        }
+      ]
+    },
+    {
+      "id": "asteroides",
+      "epoca": "neo",
+      "epocas_historicas": ["vector", "8bit"],
+      "lienzo": [800, 600],
+      "paleta": "orbita",
+      "fondo": "estrellas",
+      "hud": "esquinas",
+      "efectos": "explosivo",
+      "roles": {
+        "escenario": "polvo y bordes",
+        "jugador": "nave",
+        "enemigo": "objetivos que se parten",
+        "premio": "mejoras",
+        "acento": "disparos"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 3,
+          "paso": 18,
+          "nota": "según el tamaño"
+        }
+      },
+      "reglas": ["Objetivos de siluetas irregulares y distintas; sus pedazos conservan el color.", "Jugador con forma de flecha clara y una llama que muestra hacia dónde empuja."],
+      "parecidos": [
+        {
+          "epoca": "vector",
+          "nota": "Contornos vectoriales sobre negro con polígonos que se parten es el aspecto del original: prueba formas rellenas y color."
+        }
+      ]
+    },
+    {
+      "id": "nave-con-scroll",
+      "epoca": "16bit",
+      "epocas_historicas": ["8bit", "16bit"],
+      "lienzo": [480, 720],
+      "paleta": "bosque",
+      "fondo": "escenario",
+      "hud": "marquesina",
+      "efectos": "explosivo",
+      "roles": {
+        "escenario": "terreno",
+        "jugador": "nave",
+        "enemigo": "enemigos",
+        "premio": "mejoras",
+        "acento": "balas enemigas"
+      },
+      "reglas": ["Las balas enemigas son lo de más contraste: claras, redondas y con borde oscuro.", "El terreno, más oscuro y apagado que todo lo que se mueve."],
+      "parecidos": []
+    },
+    {
+      "id": "defensa-antimisiles",
+      "epoca": "16bit",
+      "epocas_historicas": ["8bit"],
+      "lienzo": [800, 600],
+      "paleta": "arrecife",
+      "fondo": "bandas",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "suelo",
+        "jugador": "torres y mira",
+        "enemigo": "amenazas",
+        "premio": "lo que se defiende",
+        "acento": "explosiones"
+      },
+      "variantes": {
+        "premio": {
+          "n": 3,
+          "paso": 40,
+          "nota": "uno por objetivo"
+        }
+      },
+      "reglas": [
+        "Las estelas de las amenazas quedan dibujadas como líneas finas hasta que explotan.",
+        "Explosiones en círculos que crecen y cambian de tono; mira grande y de alto contraste."
+      ],
+      "parecidos": []
+    },
+    {
+      "id": "tiro-al-blanco",
+      "epoca": "16bit",
+      "epocas_historicas": ["8bit", "16bit"],
+      "lienzo": [800, 600],
+      "paleta": "feria",
+      "fondo": "mosaico",
+      "hud": "esquinas",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "mostradores",
+        "jugador": "mira",
+        "enemigo": "blancos prohibidos",
+        "premio": "blancos",
+        "acento": "impactos"
+      },
+      "variantes": {
+        "premio": {
+          "n": 3,
+          "paso": 35,
+          "nota": "uno por fila"
+        }
+      },
+      "reglas": ["Los blancos prohibidos tienen otra forma, no solo otro color.", "Cada acierto se nota: el blanco salta y queda una marca; la mira cambia sobre un blanco."],
+      "parecidos": []
+    },
+    {
+      "id": "corredor-que-salta",
+      "epoca": "8bit",
+      "epocas_historicas": ["8bit"],
+      "lienzo": [800, 450],
+      "paleta": "desierto-violeta",
+      "fondo": "escenario",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "suelo y montañas",
+        "jugador": "vehículo",
+        "enemigo": "obstáculos",
+        "premio": "puntos de control",
+        "acento": "disparos"
+      },
+      "reglas": ["Paralaje de 2 o 3 capas: lo lejano más oscuro y frío, lo cercano más saturado.", "El suelo con borde claro arriba, para que los pozos se lean como huecos."],
+      "parecidos": []
+    },
+    {
+      "id": "laberinto",
+      "epoca": "8bit",
+      "epocas_historicas": ["8bit"],
+      "lienzo": [504, 560],
+      "paleta": "biblioteca",
+      "fondo": "liso",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "paredes",
+        "jugador": "jugador",
+        "enemigo": "perseguidores",
+        "premio": "lo que se recoge",
+        "acento": "objeto de poder"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 3,
+          "paso": 60,
+          "nota": "uno por perseguidor"
+        }
+      },
+      "reglas": [
+        "Paredes de un solo color y pasillos oscuros; el objeto de poder, más grande y con pulso.",
+        "Cada perseguidor con silueta propia; vulnerables, cambian de aspecto y avisan antes de volver.",
+        "Las figuras muestran el tema (p. ej. ratón y polillas): nada de bolas que comen ni fantasmas."
+      ],
+      "parecidos": [
+        {
+          "colores": {
+            "fondo": "negro",
+            "escenario": "azul",
+            "jugador": "amarillo"
+          },
+          "nota": "Pasillos negros, paredes azules y un jugador amarillo es el aspecto del laberinto más conocido: cambia al menos dos de esos colores."
+        },
+        {
+          "texto": ["fantasma", "fantasmas", "fantasmita", "fantasmitas", "comecocos", "come cocos", "bola que come", "bolita que come", "boca que se abre", "borde ondulado"],
+          "nota": "Un jugador redondo que abre la boca y perseguidores con forma de fantasma son las figuras del laberinto más conocido. Usa figuras del tema, como el ratón y las polillas de la plantilla."
+        }
+      ]
+    },
+    {
+      "id": "cruza-el-camino",
+      "epoca": "8bit",
+      "epocas_historicas": ["8bit"],
+      "lienzo": [560, 640],
+      "paleta": "avenida",
+      "fondo": "liso",
+      "hud": "marquesina",
+      "efectos": "sobrio",
+      "roles": {
+        "fondo": "calzada",
+        "escenario": "canal",
+        "jugador": "jugador",
+        "enemigo": "vehículos",
+        "premio": "nidos",
+        "acento": "botes que flotan"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 4,
+          "paso": 70,
+          "nota": "uno por carril"
+        }
+      },
+      "reglas": ["Zonas horizontales que se leen por color: vereda, calzada, zona segura y agua.", "Un vehículo de largo y color propios por carril; el jugador, de un color que ninguno usa."],
+      "parecidos": [
+        {
+          "colores": {
+            "jugador": "verde"
+          },
+          "nota": "Un jugador verde que cruza carriles y agua es la imagen del original: elige otro color para el jugador."
+        },
+        {
+          "texto": ["rana", "ranas", "ranita", "ranitas", "sapo", "sapos"],
+          "bloquea": false,
+          "nota": "Una rana que cruza la calle y el agua recuerda mucho al original. ¿Y si cruza otro animal, como la pata de la plantilla?"
+        }
+      ]
+    },
+    {
+      "id": "serpiente",
+      "epoca": "8bit",
+      "epocas_historicas": ["mono", "8bit"],
+      "lienzo": [576, 576],
+      "paleta": "juguetes",
+      "fondo": "mosaico",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "bordes",
+        "jugador": "cabeza",
+        "enemigo": "obstáculos",
+        "premio": "lo que se come",
+        "acento": "cuerpo"
+      },
+      "celofan": [
+        [0, 0.1, "premio"],
+        [0.1, 0.9, "acento"],
+        [0.9, 1, "jugador"]
+      ],
+      "reglas": ["Todo en la cuadrícula; la cabeza distinta y el cuerpo en dos tonos alternados.", "Lo que se come late o parpadea para encontrarlo de un vistazo."],
+      "parecidos": []
+    },
+    {
+      "id": "plataformas",
+      "epoca": "16bit",
+      "epocas_historicas": ["8bit", "16bit"],
+      "lienzo": [720, 540],
+      "paleta": "arbol",
+      "fondo": "escenario",
+      "hud": "marquesina",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "plataformas",
+        "jugador": "jugador",
+        "enemigo": "peligros",
+        "premio": "lo que se recoge",
+        "acento": "ramas que se mueven"
+      },
+      "reglas": ["Donde se pisa, borde claro arriba; las ramas que se mueven o se quiebran, de otro tono.", "Los peligros que ruedan o giran se animan con 2 a 4 cuadros."],
+      "parecidos": [
+        {
+          "colores": {
+            "escenario": "rojo"
+          },
+          "texto": ["escalera", "escaleras", "escalerilla", "escalerillas"],
+          "nota": "Plataformas rojas con escaleras es el aspecto del original, más aún con un antagonista grande arriba: cambia el color de las plataformas o quita las escaleras."
+        },
+        {
+          "texto": ["gorila", "gorilas", "simio", "simios", "chimpance", "chimpances", "barril", "barriles"],
+          "bloquea": false,
+          "nota": "Un gorila que lanza barriles desde arriba recuerda mucho al original. ¿Y si el peligro es del tema, como las hojas secas de la plantilla?"
+        }
+      ]
+    },
+    {
+      "id": "bloques-que-caen",
+      "epoca": "16bit",
+      "epocas_historicas": ["16bit"],
+      "lienzo": [480, 560],
+      "paleta": "alquimia",
+      "fondo": "mosaico",
+      "hud": "panel",
+      "efectos": "clasico",
+      "roles": {
+        "escenario": "pozo",
+        "jugador": "pieza en juego",
+        "enemigo": "piezas",
+        "premio": "combos",
+        "acento": "destellos"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 5,
+          "paso": 72,
+          "nota": "uno por tipo de pieza"
+        }
+      },
+      "reglas": [
+        "Cada tipo de pieza con color y marca propios, siempre los mismos; luz arriba, sombra abajo.",
+        "Pozo con borde marcado y la próxima pieza a la vista; destello corto al borrar."
+      ],
+      "parecidos": [
+        {
+          "texto": ["4 bloques", "cuatro bloques", "4 cuadrados", "cuatro cuadrados", "4 casillas", "cuatro casillas", "tetromino", "tetrominos", "tetrimino", "tetriminos"],
+          "nota": "Piezas de 4 bloques con un color fijo por forma, en un pozo alto y angosto, es el aspecto protegido del original. Vuelve a las piezas de 3 frascos en L de la plantilla."
+        },
+        {
+          "epoca": "16bit",
+          "texto": [
+            ["gema", "gemas", "joya", "joyas", "piedra preciosa", "piedras preciosas"],
+            ["columna de 3", "columnas de 3", "columna de tres", "columnas de tres", "3 en columna", "tres en columna", "3 en vertical", "tres en vertical", "vertical de 3", "vertical de tres"]
+          ],
+          "nota": "En 16 bits, gemas con brillo que caen en columnas de 3 es el aspecto de otro clásico: usa las piezas en L de la plantilla o prueba otra época."
+        }
+      ]
+    },
+    {
+      "id": "carretera",
+      "epoca": "8bit",
+      "epocas_historicas": ["8bit"],
+      "lienzo": [480, 720],
+      "paleta": "ciudad",
+      "fondo": "liso",
+      "hud": "esquinas",
+      "efectos": "clasico",
+      "roles": {
+        "fondo": "asfalto",
+        "escenario": "bordes",
+        "jugador": "vehículo",
+        "enemigo": "tráfico",
+        "premio": "recargas",
+        "acento": "barra de energía"
+      },
+      "variantes": {
+        "enemigo": {
+          "n": 3,
+          "paso": 50,
+          "nota": "para variar el tráfico"
+        }
+      },
+      "reglas": ["Bordes de color fuerte y líneas de carril que se mueven para dar velocidad.", "El jugador, de un color que el tráfico no usa; las recargas, con forma propia."],
+      "parecidos": []
+    },
+    {
+      "id": "aterrizaje",
+      "epoca": "8bit",
+      "epocas_historicas": ["vector"],
+      "lienzo": [800, 600],
+      "paleta": "luna-helada",
+      "fondo": "estrellas",
+      "hud": "esquinas",
+      "efectos": "sobrio",
+      "roles": {
+        "escenario": "terreno",
+        "jugador": "nave",
+        "enemigo": "alertas",
+        "premio": "zonas de aterrizaje",
+        "acento": "llama del motor"
+      },
+      "reglas": ["Zonas de aterrizaje resaltadas, con sus puntos escritos encima.", "Velocidad en verde, amarillo o rojo según si es seguro posarse; la llama parpadea al empujar."],
+      "parecidos": [
+        {
+          "epoca": "vector",
+          "nota": "Líneas vectoriales sobre negro con un terreno de líneas es el aspecto del original: prueba relleno y color."
+        }
+      ]
+    }
+  ]
+}

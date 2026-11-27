@@ -8,6 +8,14 @@ planner + game designer → developer → tester → reviewer
                               ↑__________|__________|     máximo 3 vueltas
 ```
 
+Hay dos maneras de empezar (ver [Dos modos de crear](#dos-modos-de-crear)):
+1. **Libertad creativa:** escribes tu propio prompt y eliges qué agentes extra se suman al equipo.
+2. **Crea un clásico:** eliges uno de 14 tipos de arcade clásico y editas su plantilla, que ya trae
+   tema, reglas y números.
+
+Se pueden sumar agentes en cualquier punto del flujo desde `config/unit.json` (ver
+[Agregar agentes](#agregar-agentes)).
+
 Esta es la **Fase 0**: antes del MVP con la API de Anthropic, se prueba el flujo con APIs gratuitas.
 El objetivo es medir cómo se coordinan los agentes:
 - cuántos juegos corren sin errores;
@@ -18,7 +26,8 @@ El objetivo es medir cómo se coordinan los agentes:
 No busca validar costos ni la calidad final.
 
 La interfaz muestra un panel por agente con su log en vivo (pasos, resultados, diffs, tokens y tiempo).
-También muestra la vista previa del juego y las métricas de todas las corridas.
+También muestra la vista previa del juego y las métricas de todas las corridas. Tiene modo día y modo
+noche (**☀ día** / **☾ noche**, arriba a la derecha): sigue al sistema hasta que eliges uno.
 
 ## Por qué juegos: el software más difícil de supervisar
 
@@ -74,6 +83,20 @@ en vez de esperar a que el azar llegue a ese estado.
 
 Las cifras son las que reportan los autores. Conviene leer cada paper antes de usarlas en una decisión.
 
+### Fuentes de la tipificación
+
+La clasificación de [Crea un clásico](#2--crea-un-clásico) sale de:
+- **`catver.ini` 0.289 y `bestgames.ini` 0.280**, de AntoPISA (progetto-SNAPS), en
+  [AntoPISA/MAME_SupportFiles](https://github.com/AntoPISA/MAME_SupportFiles). `catver.ini` es la lista
+  de categorías que usan los frontends de MAME; `bestgames.ini` pone nota a 3.531 juegos.
+- **Wikipedia**, para la definición y las mecánicas de cada género:
+  [Shoot 'em up](https://en.wikipedia.org/wiki/Shoot_%27em_up),
+  [Maze game](https://en.wikipedia.org/wiki/Maze_game),
+  [Platformer](https://en.wikipedia.org/wiki/Platformer),
+  [Snake (video game genre)](https://en.wikipedia.org/wiki/Snake_(video_game_genre)),
+  [Breakout](https://en.wikipedia.org/wiki/Breakout_(video_game)) y
+  [Tile-matching video game](https://en.wikipedia.org/wiki/Tile-matching_video_game).
+
 ## Cómo correrlo
 
 Requisitos:
@@ -94,9 +117,12 @@ Luego abre http://127.0.0.1:8000.
 1. Completa al menos una clave en `.env` y pulsa **↻** en la interfaz. No hace falta reiniciar.
 2. Los modelos de cada rol vienen elegidos (`default_model` en `config/unit.json`). Se cambian en el pie
    de cada panel, o uno para todos arriba.
-3. Escribe la idea y pulsa **▶ crear juego** (o Ctrl+Enter).
+3. Elige un modo. En **1 · Libertad creativa** escribe al menos la idea y marca los agentes extra que
+   quieras. En **2 · Crea un clásico** elige un tipo y edita las secciones que quieras. Pulsa **?** en
+   cualquier sección para ver qué cambia en el juego.
+4. Pulsa **▶ crear juego** (o Ctrl+Enter).
 
-Idea de prueba, sencilla y fácil de verificar:
+Idea de prueba para Libertad creativa, sencilla y fácil de verificar:
 
 ```
 Un arcade donde controlas una canasta con las flechas izquierda y derecha y atrapas manzanas que caen
@@ -107,6 +133,297 @@ un poco más rápido. Pantalla de inicio, puntaje visible arriba y pantalla de f
 Sin clave puedes elegir el modelo **Demo (simulado)**: corre el flujo completo con respuestas fijas.
 La versión 1 trae un error que el tester detecta en el navegador y la versión 2 lo corrige.
 Las corridas demo salen en la tabla, pero no cuentan en las métricas.
+
+## Dos modos de crear
+
+El menú principal tiene dos opciones. Lo que escribes en cada una se guarda en el navegador, también
+por plantilla, así que puedes cambiar de modo sin perderlo.
+
+### El editor: por secciones o texto completo
+
+En los dos modos, lo primero que ves es el prompt dividido en secciones, como opciones para editar.
+Cada sección tiene un botón **?** que explica tres cosas: qué va ahí, qué impacto tiene en el juego
+(qué agente la usa y cómo) y qué cuidar.
+
+| Sección | Impacto en el juego |
+|---|---|
+| Idea | Es lo primero que lee el planner: de aquí salen el bucle central, el título y el tipo de reglas. |
+| Tema | Cambia el título, los nombres, los dibujos y los textos; no las reglas. Lo más seguro de editar. |
+| Objetivo | Se vuelve la condición para ganar o avanzar y un criterio de aceptación. |
+| Controles | El developer programa esas teclas; la prueba automática solo presiona flechas, WASD, Espacio, Enter y clics. |
+| Reglas | El corazón del spec y lo que más código genera; cada regla con números se puede comprobar. |
+| Puntaje | El tester revisa que suba por eventos y el playtester que haya puntos tras 60 s. |
+| Vidas y fin | Sin una forma clara de perder, el juego no se aprueba. |
+| Dificultad | Va a la sección Balance del spec; si es imposible desde el inicio, el playtester lo rechaza. |
+| Pantallas | La prueba empieza con Enter, Espacio o clic: si el inicio pide otra cosa, no arranca. |
+| Estilo | Solo cambia cómo se ve; todo se dibuja con Canvas, sin imágenes. |
+| Algo más | Un pedido extra que el planner ubica en el spec; suma código y riesgo. |
+
+Con **✎ texto completo** editas el texto base, que es exactamente lo que recibe la unidad. Al volver a
+**☰ por secciones** el texto se reparte otra vez: cada línea `Prefijo: …` abre su sección y lo que no
+reconoce queda en la sección donde estaba, así que no se pierde nada. También entiende `Vidas:` y
+`Fin:` (van a Vidas y fin) y `Nivel:` (va a Dificultad). Cada modo recuerda la vista que elegiste.
+
+En Libertad creativa solo la idea es obligatoria: lo que dejes vacío lo decide el planner. En Crea un
+clásico, las secciones que cambiaste se marcan con **•**.
+
+Las secciones, sus prefijos, los ejemplos y los textos del **?** están en `config/secciones.json`.
+
+### 1 · Libertad creativa
+
+Diseñas tu propio prompt y eliges el equipo. Los cuatro roles base siempre están; los agentes extra de
+`config/unit.json` aparecen como casillas (**sonido**, **dificultad**, **artista**, **playtester**…).
+Cada agente marcado suma su panel, con su modelo, y una solicitud por vuelta. Si quieres un rol que no
+existe, se crea en `config/unit.json` sin tocar el código (ver [Agregar agentes](#agregar-agentes)).
+
+### 2 · Crea un clásico
+
+Eliges un tipo de arcade clásico y liviano, y su plantilla aparece repartida en las secciones del
+editor. La plantilla ya genera un juego tal cual; la idea es que cambies el tema, las reglas o los
+números en vez de escribir desde cero. Al lado se ve la ficha del tipo: características del género y
+equipo. Con **↺ volver a la plantilla** recuperas el texto original. La interfaz no muestra juegos de
+ejemplo ni marcas (ver [Propiedad intelectual](#propiedad-intelectual)). Con **◑ diseño visual** eliges
+el aspecto del juego con épocas, paletas y reglas arcade (ver [Diseño visual](#diseño-visual)).
+
+En este modo la unidad agrega dos cosas:
+- **los agentes de la plantilla:** por ahora todas traen el **playtester**, que juzga si el juego se
+  puede jugar;
+- **los ganchos de prueba:** le pide al planner que el juego exponga `window.advanceTime(ms)` y
+  `window.render_game_to_text()`. Así el tester simula 60 s de juego y el playtester lee el estado. Lo
+  controla `test_hooks` en `config/unit.json`: con `auto` se piden en este modo y cuando algún agente
+  marcado lee el estado.
+
+#### Cómo se armó la tipificación
+
+No se inventó una clasificación. Se usó la más extendida entre quienes juegan arcades clásicos:
+**`catver.ini`**, la lista de categorías que mantiene AntoPISA (progetto-SNAPS) y que usan los
+frontends de MAME. La versión 0.289 (agosto de 2026) clasifica 50.368 sets con etiquetas
+`Familia / Subtipo`, como `Maze / Collect` o `Shooter / Gallery`.
+
+Para saber qué juegos son famosos en cada categoría se cruzó con **`bestgames.ini`**, del mismo autor,
+que pone nota a 3.531 juegos. Por familia, esos juegos se reparten así:
+
+| Familia | Juegos con nota |
+|---|---:|
+| Disparos (Shooter) | 1.024 |
+| Deportes (Sports) | 443 |
+| Peleas (Fighter) | 392 |
+| Plataformas (Platform) | 351 |
+| Puzzle | 303 |
+| Laberintos (Maze) | 277 |
+| Conducción (Driving) | 204 |
+| Preguntas (Quiz) | 143 |
+| Pelota y paleta (Ball & Paddle) | 77 |
+
+Dentro de esas familias se eligieron los subtipos **livianos**: caben en un solo archivo HTML con
+Canvas 2D, se juegan con teclado o mouse y las partidas duran minutos. Las características de cada tipo
+se contrastaron con los artículos de Wikipedia sobre cada género (ver
+[Fuentes de la tipificación](#fuentes-de-la-tipificación)).
+
+#### Los 14 tipos
+
+> Los nombres de juegos y empresas de esta documentación son marcas de sus dueños. Se citan solo como
+> referencia del género, sin afiliación ni respaldo. La interfaz no los muestra y las plantillas no los
+> usan.
+
+| Tipo | Categoría en catver.ini | Clásicos de referencia | Complejidad |
+|---|---|---|---|
+| Rompe-ladrillos | Ball & Paddle / Breakout | Breakout (Atari, 1976), Super Breakout (Atari, 1978), Arkanoid (Taito, 1986) | baja |
+| Invasores en formación | Shooter / Gallery | Space Invaders (Taito, 1978), Galaxian (Namco, 1979), Galaga (Namco, 1981) | media |
+| Asteroides con inercia | Shooter / Field | Asteroids (Atari, 1979), Omega Race (Midway, 1981), Robotron: 2084 (Williams, 1982) | media |
+| Nave con scroll vertical | Shooter / Flying Vertical | Xevious (Namco, 1983), 1942 (Capcom, 1984), TwinBee (Konami, 1985) | alta |
+| Defensa antimisiles | Shooter / Command | Missile Command (Atari, 1980), Liberator (Atari, 1982) | media |
+| Tiro al blanco | Shooter / Gun | Duck Hunt (Nintendo, 1984), Operation Wolf (Taito, 1987), Point Blank (Namco, 1994) | baja |
+| Corredor que salta | Shooter / Driving Horizontal | Jump Bug (Alpha Denshi, 1981), Moon Patrol (Irem, 1982) | baja |
+| Laberinto con persecución | Maze / Collect | Pac-Man (Namco, 1980), Lady Bug (Universal, 1981), Mouse Trap (Exidy, 1981) | alta |
+| Cruza el camino | Maze / Cross | Frogger (Konami, 1981) | media |
+| Serpiente | Maze / Surround | Blockade (Gremlin, 1976), Dominos (Atari, 1977), Nibbler (Rock-Ola, 1982) | baja |
+| Plataformas de una pantalla | Platform / Run Jump | Donkey Kong (Nintendo, 1981), Mario Bros. (Nintendo, 1983), Bubble Bobble (Taito, 1986) | alta |
+| Bloques que caen | Puzzle / Drop | Tetris (Atari Games, 1988), Columns (Sega, 1990), Puyo Puyo (Compile, 1991) | media |
+| Carretera con tráfico | Driving / Race y Shooter / Driving Vertical | Bump 'n' Jump (Data East, 1982), Spy Hunter (Bally Midway, 1983), Road Fighter (Konami, 1984) | baja |
+| Aterrizaje con física | Driving / Landing | Lunar Lander (Atari, 1979) | baja |
+
+La complejidad es para la unidad, no para el jugador: cuántos sistemas tiene que programar bien el
+developer (inteligencia de los perseguidores, física, jefes, cadenas). Ojo con un detalle de catver:
+llama `Shooter / Gallery` a los disparos fijos como Space Invaders, y `Shooter / Gun` a las galerías
+de tiro con pistola.
+
+**Qué quedó fuera y por qué:**
+- **Peleas** uno contra uno (`Fighter / Versus`) y **beat 'em ups** (`Fighter / 2.5D`): muchas
+  animaciones, golpes con zonas de impacto y dos jugadores. No caben bien en 500 líneas.
+- **Carreras en tercera o primera persona** (`Driving / Race (chase view)`, `Driving / 1st Person`) y
+  **disparos en primera persona**: piden pseudo-3D.
+- **Run and gun** (`Platform / Shooter Scrolling`) y **plataformas con scroll largo**: niveles grandes y
+  mucho arte.
+- **Deportes** y **preguntas** (`Quiz`): reglas largas o mucho contenido escrito.
+- **Para las próximas plantillas:** excavar (`Maze / Digging`: Dig Dug, Mr. Do!), conquistar territorio
+  (`Puzzle / Outline`: Qix) y lanzar burbujas (`Puzzle / Toss`: Puzzle Bobble). Son livianos, pero
+  piden deformar el terreno, rellenar áreas o una grilla hexagonal.
+
+#### Cómo están escritas las plantillas
+
+- **Las mismas secciones en todas:** idea, tema, objetivo, controles, reglas, puntaje, vidas y fin,
+  dificultad, pantallas y estilo. Así el usuario aprende dónde cambiar cada cosa.
+- **Números concretos:** tamaño del canvas, velocidades en px/s, tiempos y cómo sube la dificultad.
+  El planner los pasa al spec y el tester los puede comprobar.
+- **Temas originales:** toman el género y sus mecánicas, no el nombre, los personajes ni el aspecto
+  de un juego. Por ejemplo, el laberinto es un ratón de biblioteca que recoge letras perseguido por
+  polillas.
+- **Sin números firma ni disposiciones icónicas:** puntajes, cantidades, tamaño del área de juego y
+  umbrales de vida extra son propios, y los niveles no copian la distribución del original. Por ejemplo,
+  en el laberinto los perseguidores siguen el rastro, patrullan una zona o van entre dos lámparas, y
+  quedan aturdidos donde están en vez de volver a una caja.
+- **Teclas que la prueba automática usa:** flechas, WASD, Espacio, Enter y clics. La pausa va en P
+  para que las teclas al azar no detengan el juego.
+- **Todas cierran el ciclo:** pantalla de inicio, fin con el puntaje y reintento con Enter o clic.
+
+Las 14 miden entre 1.194 y 1.805 caracteres. El tope del prompt es 3.000, así que queda espacio para
+editarlas.
+
+#### Editar o agregar plantillas
+
+Están en `config/clasicos.json`, una por tipo:
+- `id`, `nombre`, `familia`, `resumen` y `caracteristicas`: lo que muestra la ficha;
+- `catver` y `ejemplos`: documentación interna. No salen en la API ni en la interfaz porque nombran
+  marcas; de `catver` solo se muestra la familia genérica (`Ball & Paddle`, `Maze`…);
+- `complejidad`: 1 a 3;
+- `agentes`: los agentes extra que corren con la plantilla (si falta, `agentes_por_defecto`);
+- `plantilla`: el valor de cada sección de `config/secciones.json`; `reglas` es una lista. El texto
+  completo se arma con esas secciones, en el mismo orden en el servidor y en el navegador, así una
+  plantilla sin tocar llega igual y cuenta como «sin editar».
+
+Si una plantilla está mal escrita se omite, y el aviso sale en la interfaz. También hay aviso si su
+nombre, resumen, características o texto nombran una marca de `config/marcas.json`.
+
+**Estado:** el catálogo, la API y la interfaz están probados, pero con el modelo demo. Las plantillas
+todavía no se corrieron con Groq ni Gemini. La tabla **por plantilla** de las métricas irá diciendo
+qué tipos le cuestan más a la unidad.
+
+## Diseño visual
+
+En **Crea un clásico** el editor tiene una tercera vista, **◑ diseño visual**. También se abre con el
+enlace de la fila **Estilo** en la vista por secciones. Sirve para elegir el aspecto del juego en alto
+nivel, sin escribirlo: lo que eliges se escribe en la sección **Estilo** del prompt y el resto de la
+plantilla no cambia.
+
+| Ajuste | Opciones | Qué cambia en el juego |
+|---|---|---|
+| Época | blanco y negro con franjas · monitor vectorial · 8 bits · 16 bits · neón moderno | La estética general. Cada época limita las técnicas de dibujo y los fondos, y trae sus valores por defecto. |
+| Paleta | la de la plantilla y 11 generales; cada color se cambia con un selector | 7 colores con un papel fijo: fondo, escenario, jugador, peligros, premios, disparos y chispas, y textos. Pasan al spec en hex. |
+| Dibujo | pixel art · formas · líneas | La técnica con la que el developer dibuja todo. |
+| Píxel | 2× · 3× · 4× | El tamaño del bloque del pixel art. |
+| Fondo | liso · estrellas · bandas · mosaico · escenario · grilla | La capa de atrás, precalculada. |
+| Pantalla | limpia · líneas de barrido · monitor de tubo | Una capa precalculada encima del juego. |
+| Efectos | sobrios · clásicos · explosivos | Partículas, «+puntos», sacudidas y pausas cortas. |
+| HUD | marquesina · esquinas · panel lateral | Dónde van el puntaje, el récord y las vidas. |
+| Letras | arcade · limpias | Mayúsculas monoespaciadas con sombra dura, o sans-serif con contorno. |
+
+Cada tipo trae su perfil: época, paleta, fondo, HUD y efectos que van con su plantilla, y los nombres
+de los colores según su mecánica. En el rompe-ladrillos, por ejemplo, los colores se llaman paleta,
+ladrillos, cápsulas y pelota. Cada ajuste tiene su **?**, como las secciones.
+
+**Vista previa.** Una escena aproximada del tipo, animada y dibujada con Canvas con lo elegido:
+- el pixel art se dibuja en baja resolución, se reduce a los colores de la paleta y se amplía sin
+  suavizado;
+- en blanco y negro, las franjas tiñen la pantalla según la altura;
+- el monitor vectorial dibuja solo contornos con halo.
+
+Toma el tamaño del canvas y algunas cantidades de las reglas del prompt («Canvas de 800×600», «19×15
+casillas de 28 px», «4 filas × 9 medusas», «entre 3 y 6 carriles»). Las escenas siguen nuestras
+plantillas, no los clásicos: por ejemplo, 2 rocas en vez de 4 refugios, piezas de 3 frascos en L y ramas
+sin escaleras. Muestra el estilo; no es el juego.
+
+### Reglas de diseño arcade
+
+Salen de tres lugares, y las tres van al prompt:
+- **La época:** son las estéticas del hardware de los arcades: monitores en blanco y negro con franjas
+  de celofán (1976–79), vectoriales (1979–83), 8 bits con pocos colores por figura (1980–85), 16 bits
+  con sombreado (1986–92) y los homenajes modernos con neón. Cada una trae 3 reglas y, como el
+  hardware, limita lo que se puede hacer: un monitor vectorial no tiene rellenos.
+- **El tipo:** 2 reglas del género por tipo. Por ejemplo, en el rompe-ladrillos «la pelota es lo más
+  brillante», y en la nave con scroll «las balas enemigas son lo de más contraste».
+- **Las de siempre**, tomadas de las skills `arte-con-codigo` y `ui-hud-y-accesibilidad`:
+  - el jugador resalta;
+  - peligros y premios se distinguen también por la forma;
+  - el fondo no compite;
+  - nunca más de 3 destellos por segundo;
+  - figuras propias.
+
+La paleta se revisa en vivo, y con **arreglar** se corrige el color:
+
+| Chequeo | Cómo se mide | Mínimo |
+|---|---|---|
+| Jugador, peligros, premios y disparos se ven | contraste WCAG 2 contra el fondo | 3:1 |
+| Los textos se leen | contraste WCAG 2 contra el fondo | 4,5:1 |
+| El fondo no compite | luminosidad ≤ 30 %, o saturación ≤ 35 % con luminosidad ≤ 55 % | — |
+| El jugador tiene un color propio | distancia RGB a peligros y premios | 70 |
+| Peligros y premios no se confunden | distancia RGB, también simulando deuteranopía y protanopía (Machado y otros, 2009) | 60 |
+| Fondo negro (vectorial) o casi negro (neón) | luminosidad ≤ 6 % o ≤ 12 % | — |
+
+Los umbrales están en `chequeos` de `config/diseno.json`.
+
+**Parecidos.** Algunas combinaciones acercan el juego al aspecto de un clásico concreto. Hay de dos
+clases:
+
+| Clase | Ejemplos | Dónde avisa | Arreglar |
+|---|---|---|---|
+| De diseño: época, colores, o colores con palabras | asteroides o aterrizaje en vectorial · rompe-ladrillos o invasores en blanco y negro · laberinto con pasillos negros, paredes azules y jugador amarillo · cruzar el camino con jugador verde · plataformas rojas con escaleras · bloques en 16 bits con gemas en columnas de 3 | en rojo, en los chequeos del diseño | pasa a la siguiente época sin parecidos, o cambia hasta 2 de los colores señalados (el fondo, al final) |
+| De lo escrito: palabras del tema o las reglas | perseguidores con forma de fantasma o un jugador que es una bola que come · piezas de 4 bloques | debajo del editor, en todas las vistas | cambiar el texto |
+
+Si el usuario deja un parecido activo, **el juego se puede jugar en privado, pero no publicar**:
+- el servidor los vuelve a calcular con lo que de verdad se envía (`app/diseno.py` → `parecidos`) y los
+  guarda en `request.json`;
+- el reviewer los recibe en su mensaje: no reprueba solo por eso, pero revisa con más cuidado figuras,
+  colores y disposición;
+- `metrics.json` marca `propiedad_intelectual.publicable: false`, con el motivo, y la galería, cuando
+  exista, solo debe aceptar juegos con `true`. Una marca en el juego final también lo deja en `false`
+  (ver [Propiedad intelectual](#propiedad-intelectual)).
+
+Los **avisos por tema** son más suaves y no bloquean: una rana en cruzar el camino, o un gorila con
+barriles en plataformas. Salen debajo del editor y el reviewer también los ve. En el laberinto, además,
+una regla del tipo pide figuras del tema y nada de bolas que comen ni fantasmas.
+
+Ni la interfaz ni el texto del prompt nombran juegos: los de referencia de cada época están en
+`referencias`, que es documentación y no sale por la API (ver [Propiedad intelectual](#propiedad-intelectual)).
+
+### Cómo llega a la unidad
+
+- Al cambiar un ajuste se reescribe la sección Estilo, con unos 900 a 1.100 caracteres. Abajo se ve el
+  texto y cómo queda el prompt contra el tope de 3.000. El laberinto, la plantilla más larga, queda en
+  unos 2.760.
+- Si escribes Estilo a mano, el diseño avisa y no lo pisa hasta que cambies algo o pulses **aplicar**.
+- **↺ volver a la plantilla** también olvida el diseño de ese tipo.
+- El diseño se guarda en el navegador, uno por tipo.
+- Si la sección Estilo es exactamente la que armó el diseño, la corrida guarda los ajustes en
+  `request.json` (`diseno`). Así se podrá comparar más adelante qué épocas le cuestan más a la unidad.
+  Si queda un parecido de diseño activo, `diseno.parecido_activo` es `true`; la lista de parecidos,
+  también los de lo escrito, va en `parecidos`.
+
+### Editar el diseño
+
+Todo está en `config/diseno.json`, sin tocar el código:
+- `epocas`: texto para el prompt, reglas, técnicas y fondos permitidos, y valores por defecto.
+- `paletas`: 7 colores `#rrggbb`. Las que tienen `tipo` son las de esa plantilla.
+- `opciones`: cada ajuste con su ayuda y el texto de cada valor para el prompt.
+- `tipos`: el perfil de cada tipo:
+  - época y paleta por defecto;
+  - `lienzo`, el canvas de la vista previa si las reglas no lo dicen;
+  - nombres de los colores y variantes de tono, por ejemplo un color por fila de ladrillos;
+  - franjas para la época en blanco y negro;
+  - reglas;
+  - parecidos: `epoca`, `colores` (papel → familia de color) y `texto` (palabras; basta una, o una de
+    cada grupo si es una lista de listas). Se cumplen si se cumplen todas las condiciones que tiene.
+    Con `"bloquea": false` es un aviso amable que no impide publicar.
+
+`app/diseno.py` lo valida igual que las plantillas: lo mal escrito se corrige o se omite, y el aviso
+sale en la interfaz. Un tipo nuevo de `config/clasicos.json` sin perfil usa uno genérico y una escena
+genérica.
+
+**Estado:** probado en la interfaz con Edge sin ventana: los 14 tipos y las 5 épocas, sin errores de
+consola, y el **arreglar** de los parecidos de época, de colores y de colores con palabras. Una corrida
+con el proveedor demo guardó los parecidos en `request.json`, los pasó al reviewer y marcó
+`publicable: false`. Todavía no se corrió con un modelo real. Falta ver si el planner pasa la paleta y
+las reglas al spec, y si el developer las respeta.
 
 ## Proveedores y modelos
 
@@ -162,6 +479,60 @@ Límites de los planes gratis:
 
 Los prompts de cada rol están en `app/prompts/*.md` y se pueden editar sin reiniciar.
 
+## Agregar agentes
+
+Se agregan roles nuevos en `agents` de `config/unit.json`, sin tocar el código. Cada agente tiene su
+panel en la interfaz, su modelo y sus skills. Corre en el punto del flujo que elijas y puede ser de dos
+tipos:
+
+| `kind` | Qué hace |
+|---|---|
+| `notes` | Escribe notas. Las reciben los roles siguientes de la vuelta y, si hay otra vuelta, el developer. |
+| `gate` | Aprueba o no, con puntaje. Si no aprueba, el juego vuelve al developer con sus instrucciones, como con el reviewer. |
+
+```json
+"agents": [
+  {
+    "id": "playtester",
+    "label": "juega y opina",
+    "description": "Lee el estado del juego tras 60 s simulados y decide si se puede jugar.",
+    "enabled": false,
+    "after": "tester",
+    "kind": "gate",
+    "inputs": ["spec", "reporte", "estado"],
+    "default_model": "groq:openai/gpt-oss-20b",
+    "skills": []
+  }
+]
+```
+
+- **`after`** puede ser `planner`, `developer`, `tester` o `reviewer`. Tras `tester` y `reviewer`, el
+  agente corre solo si ese paso aprobó. Tras `planner` solo vale `notes`, porque todavía no hay juego.
+- **`enabled`** dice si la casilla viene marcada en Libertad creativa. Cada usuario elige los suyos en
+  la interfaz, y las plantillas de Crea un clásico traen los suyos. `description` es el texto de ayuda.
+- **`inputs`** define qué lee el agente: `idea`, `spec`, `codigo`, `reporte`, `estado`
+  (`render_game_to_text`) y `revision`. Cada punto del flujo tiene un valor por defecto. Sin `codigo` la
+  solicitud es mucho más chica, lo que importa con el límite de Groq.
+- **Prompt:** se toma de `app/prompts/<id>.md`. Si ese archivo no existe, se arma uno con `label` y
+  `goal`. El formato de respuesta (viñetas o JSON) lo agrega el orquestador según `kind`.
+- **Opcionales:** `max_tokens`, `temperature`, `reasoning_effort`, `approval_score` (por defecto el
+  global) y `claude_reference`, que se usa para el costo estimado con Claude.
+- **Errores de configuración:** si un agente está mal configurado, se ignora o se corrige, y el aviso
+  sale en la interfaz y en el panel del orquestador.
+- **Métricas:** los tokens de cada agente, sus rechazos y el orden del flujo quedan en `metrics.json`.
+
+Vienen cuatro, sin marcar:
+- **playtester:** filtro tras el tester. Lee el estado del juego tras 60 s simulados y juzga si se puede
+  jugar. Su prompt está en `app/prompts/playtester.md`.
+- **artista:** notas tras el planner. Propone paleta, formas y efectos baratos.
+- **sonido:** notas tras el planner. Diseña de 4 a 6 efectos con Web Audio, sin archivos, con la tecla
+  M para silenciar.
+- **dificultad:** notas tras el planner. Revisa los números del spec para que el juego empiece fácil y
+  suba de a poco, con un tope jugable.
+
+Los tres últimos no tienen archivo de prompt: usan su `goal`. Leen solo la idea o el spec, así que
+gastan poco.
+
 ## Métricas
 
 Cada corrida queda en `runs/<id>/`, carpeta que no se sube a git:
@@ -180,7 +551,16 @@ La sección **corridas** de la interfaz resume:
   (planner en Opus 5.5, developer en Sonnet 5.5, tester y reviewer en Haiku 5.5). Es una estimación:
   otro modelo usaría otra cantidad de tokens;
 - **skills**: qué skills recibió cada rol y cuántos tokens de entrada suman. También hay una tabla
-  **con / sin skills** con aprobadas, vueltas, problemas del tester, errores de consola y tokens.
+  **con / sin skills** con aprobadas, vueltas, problemas del tester, errores de consola y tokens. Solo
+  cuenta prompts libres a los que la unidad no les agregó ganchos, para que la única diferencia entre
+  los grupos sean las skills;
+- **por modo:** Libertad creativa contra Crea un clásico, con las mismas medidas;
+- **por plantilla:** corridas, aprobadas, vueltas y tokens de cada tipo de clásico, y cuántas veces se
+  editó la plantilla.
+
+`metrics.json` guarda además el modo, la plantilla, si se editó y si se pidieron los ganchos de prueba.
+En `propiedad_intelectual` anota las marcas que nombró la idea, el cambio que hizo el planner y las
+marcas que el tester encontró en la versión final. Entre las trabas aparece `tester·marca`.
 
 ## Skills
 
@@ -228,11 +608,58 @@ Son pocas corridas (una por condición), así que son señales, no conclusiones.
 - **La estimación de tokens** (caracteres ÷ 4) queda cerca de lo real en texto, unos 3 % por debajo.
   Groq calcula sus límites con su propia cuenta, más alta.
 
+## Propiedad intelectual
+
+El derecho de autor no protege las mecánicas, pero sí la expresión: personajes, arte, sonido, diseño
+de niveles y la combinación de elementos. Los nombres de los juegos son marcas, y el nombre y la imagen
+de una persona real no se usan sin su permiso. Por eso la unidad toma de los clásicos la mecánica y
+nada más:
+
+- **Plantillas:** tema, personajes, paleta, textos y niveles propios, y ningún número firma del
+  original (puntajes, cantidades, tamaño del área de juego, umbral de vida extra). Si la mecánica firma
+  viene de un juego de menos de 20 años, hay que revisar si tiene patentes.
+- **Interfaz:** no muestra juegos de ejemplo ni marcas. Si el prompt nombra una de la lista, avisa que
+  la unidad tomará solo la mecánica. Las ayudas **?** de idea, tema y estilo lo recuerdan.
+- **Planner:** si la idea nombra un juego, una marca, un personaje o una persona real, toma solo el
+  género y la mecánica, e inventa el nombre, los personajes y el arte. Lo que cambió lo anota bajo el
+  título del spec (`> Propiedad intelectual: …`), y la interfaz lo muestra en su panel.
+- **Reviewer:** reprueba si el juego muestra una marca, un personaje conocido o una persona real, o si
+  copia un sprite, una melodía o un nivel reconocible. La rúbrica de revisión dice lo mismo.
+- **Tester:** compara lo que ve el jugador (el título, los textos y las cadenas del código; no los
+  nombres de variables ni los comentarios) con `config/marcas.json`, una lista simple de juegos,
+  personajes y empresas. Si encuentra una, la anota como **ADVERTENCIA DE MARCAS** en el reporte y la
+  decide el reviewer. La lista deja fuera nombres que también son palabras comunes (Defender, Contra,
+  Celeste…) para no dar falsas alarmas.
+- **Diseño visual:** avisa cuando la época, los colores o lo escrito acercan el juego a un clásico
+  concreto, y ofrece **arreglar**. Si el usuario lo deja así, el juego queda para jugar en privado
+  y el reviewer lo sabe (ver [Diseño visual](#diseño-visual)).
+- **Publicable:** al cerrar la corrida, el orquestador decide si el juego final se puede publicar en la
+  galería, en los dos modos. Queda en `publicable: false` si hay un parecido activo que bloquea o si
+  el tester encontró una marca en esa versión. Aunque el reviewer apruebe, una marca en el juego lo
+  deja en privado. Los motivos van en `metrics.json` (`propiedad_intelectual.motivos_no_publicable`),
+  y la corrida termina con el aviso «solo para jugar en privado» y el motivo.
+
+Probado con el modelo real: con la idea «Telebolito pero con futbolistas», el planner hizo un juego de
+paletas con jugadores inventados y anotó el cambio.
+
+**Antes de abrir una galería de la comunidad** falta:
+- términos de uso en los que quien publica declare que no infringe derechos de terceros;
+- un canal de reclamos y de retiro de contenido;
+- un filtro de marcas en títulos y descripciones antes de publicar (`app/marcas.py` ya sirve para eso);
+- rechazar los juegos con `propiedad_intelectual.publicable: false` en `metrics.json` (un parecido
+  activo con un clásico o una marca en el juego).
+
+Esto reduce los riesgos evidentes, pero no es asesoría legal: antes de lanzar hay que consultar con un
+abogado de propiedad intelectual.
+
 ## Estructura
 
 ```
 app/
   main.py                 API, eventos en vivo (SSE) y archivos estáticos
+  clasicos.py             secciones del prompt y catálogo de Crea un clásico (config/secciones.json y clasicos.json)
+  marcas.py               busca juegos, marcas y personajes conocidos (config/marcas.json) para avisar
+  diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
@@ -240,15 +667,19 @@ app/
     registry.py           arma los clientes desde config/providers.json
   unit/
     orchestrator.py       el grafo de roles, reglas de paso, presupuesto, respaldo y métricas
+    agents.py             lee y valida los agentes extra de config/unit.json
     run.py                estado de la corrida y flujo de eventos
     skills.py             carga las skills de cada rol y las agrega a su prompt
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
     metrics.py            métricas agregadas
   prompts/                un prompt por rol
-config/                   unit.json (unidad) y providers.json (proveedores)
+config/                   unit.json (unidad), providers.json (proveedores), secciones.json (secciones
+                          del prompt y su ayuda), clasicos.json (plantillas), diseno.json (épocas,
+                          paletas y reglas del diseño visual) y marcas.json (lista simple de marcas
+                          para avisar)
 skills/                   skills por capa (usuario, plataforma, comunidad)
-web/                      interfaz (HTML, CSS y JS sin build)
+web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

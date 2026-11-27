@@ -1,10 +1,10 @@
 ---
 name: rubrica-de-revision-de-juegos
-description: Rúbrica para decidir si un juego está listo para compartirse - puntaje de 0 a 10 por fidelidad al spec, jugabilidad, claridad y código, prueba de los 5 segundos, señales de un juego que se siente bien y cómo escribir instrucciones concretas y priorizadas para el developer. Úsala en el rol de reviewer.
+description: Rúbrica para decidir si un juego está listo para compartirse - puntaje de 0 a 10 por fidelidad al spec, jugabilidad, claridad y código, prueba de los 5 segundos, propiedad intelectual (marcas, personajes y personas reales), señales de un juego que se siente bien y cómo escribir instrucciones concretas y priorizadas para el developer. Úsala en el rol de reviewer.
 metadata:
   capa: plataforma
   estado: activa
-  version: "1"
+  version: "2"
   roles: "reviewer"
   generos: "todos"
   motores: "canvas2d"
@@ -24,6 +24,18 @@ metadata:
 
 **Aprobar con 7 o más** y sin problemas graves. Un problema grave es algo que impide jugar o que
 contradice el spec, aunque el puntaje sume 7.
+
+## Propiedad intelectual: siempre es problema grave
+Reprueba, sin importar el puntaje, si el juego:
+- muestra el nombre de un juego comercial, una marca o un personaje conocido (en el título, los textos
+  en pantalla o los nombres que ve el jugador);
+- usa el nombre o la apariencia de una persona real (deportistas, artistas, políticos…);
+- copia un sprite, una melodía o una disposición de nivel reconocible.
+
+Si el reporte del tester trae una **ADVERTENCIA DE MARCAS**, revísala: la lista es simple y puede dar
+falsas alarmas, pero si de verdad es una marca, un juego o una persona real, reprueba. Pide reemplazarlo
+por un nombre y una figura propios, con el lugar exacto: "el título y la pantalla de inicio usan el
+nombre de un juego comercial: cámbialo por uno inventado en `CONFIG.titulo` y en el menú".
 
 ## Prueba de los 5 segundos
 Imagina a alguien que nunca vio el juego: ¿en 5 segundos entiende qué controla, qué evitar y qué buscar?

@@ -44,7 +44,7 @@ class DemoClient:
         role: str = "",
     ) -> ChatResult:
         prompt = "".join(str(m.get("content", "")) for m in messages)
-        text = self._answer(role, prompt)
+        text = self._answer(role, prompt, system)
         await asyncio.sleep(0.8)  # "pensando"
         step = 60 if role == "developer" else 25
         for i in range(0, len(text), step):
@@ -55,7 +55,7 @@ class DemoClient:
         return ChatResult(text=text, usage=usage, finish_reason="stop", model=model)
 
     @staticmethod
-    def _answer(role: str, prompt: str) -> str:
+    def _answer(role: str, prompt: str, system: str = "") -> str:
         if role == "planner":
             return (DATA / "spec.md").read_text(encoding="utf-8")
         if role == "developer":
@@ -76,4 +76,16 @@ class DemoClient:
                 "problemas": ["La dificultad sube lento en los primeros 20 segundos."],
                 "instrucciones": "Opcional: acelerar la aparición de meteoritos al inicio.",
             }, ensure_ascii=False)
-        return "ok"
+        # Agentes extra de config/unit.json: un filtro aprueba y uno de notas devuelve viñetas.
+        if '"aprobado"' in system:
+            return json.dumps({
+                "aprobado": True,
+                "puntaje": 8,
+                "problemas": ["Al perder la última vida no hay una pausa antes de la pantalla de fin."],
+                "instrucciones": "Opcional: esperar medio segundo antes de mostrar la pantalla de fin.",
+            }, ensure_ascii=False)
+        return (
+            "- Que la nave parpadee mientras es invulnerable, para que el jugador entienda por qué no muere.\n"
+            "- Un sonido corto al perder una vida ayuda a notarlo sin mirar el HUD.\n"
+            "- Los meteoritos grandes podrían caer más lento que los chicos."
+        )
