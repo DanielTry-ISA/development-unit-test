@@ -412,6 +412,11 @@ encendido.
 - **Probadas:** las 13 skills que usan las plantillas pasan `python -m pruebas.probar_skills`. Seis son
   nuevas y siete pasaron de borrador a activas.
 - **Medir los tokens:** con `skills.block_tokens` (ver `resources/opciones-y-criterios.md`).
+- **¿Ayudan?** Las métricas tienen la tabla **crea un clásico · con y sin skills**, con aprobadas, vueltas,
+  % de criterios automáticos cumplidos, tokens y tiempo. Solo cuenta las corridas medidas con los criterios
+  actuales. El primer experimento (27 de noviembre de 2026) alcanzó 5 de 12 corridas antes del límite diario
+  de Groq. Es una señal favorable pero no concluyente, y en el plan gratis las skills empujan los pedidos
+  por encima de 8.000 tokens por minuto, hacia el modelo de respaldo. `use_skills` sigue apagado por defecto.
 
 **Estado:** el 27 de noviembre de 2026 se corrieron con Groq laberinto, bloques e invasores en Normal con
 un tema nuevo, y el laberinto en Difícil. Las cuatro se aprobaron con el 100 % de los criterios de la

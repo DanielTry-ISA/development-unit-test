@@ -85,6 +85,7 @@ def summarize(items: list[dict]) -> dict:
         "by_mode": compare_modes(finished),
         "by_clasico": compare_classics(finished),
         "by_opciones": compare_options(finished),
+        "by_skills_clasico": compare_skills_classics(finished),
     }
 
 
@@ -147,6 +148,38 @@ def criteria_pct(rows: list[dict]) -> float | None:
     values = [(m.get("criterios") or {}).get("pct") for m in rows]
     values = [v for v in values if v is not None]
     return round(sum(values) / len(values), 1) if values else None
+
+
+def compare_skills_classics(finished: list[dict]) -> dict:
+    """«Crea un clásico» con y sin skills: las plantillas traen sus skills por rol, así que estas corridas
+    no entran en compare_skills (solo libre). Por grupo: aprobadas, vueltas, % de criterios automáticos
+    cumplidos en la versión final, tokens y tiempo."""
+    groups = {}
+    # Solo corridas medidas con los criterios actuales (las que guardan qué % es automático): las
+    # anteriores tenían menos criterios automáticos y no se comparan con estas.
+    rows = [m for m in finished if m.get("mode") == "clasico" and m.get("use_skills") is not None
+            and (m.get("criterios") or {}).get("automaticos") is not None]
+    for key, flag in (("con", True), ("sin", False)):
+        group = [m for m in rows if m.get("use_skills") is flag]
+        if not group:
+            continue
+        n = len(group)
+
+        def avg(values: list[float], digits: int = 1) -> float | None:
+            values = [v for v in values if v is not None]
+            return round(sum(values) / len(values), digits) if values else None
+
+        groups[key] = {
+            "runs": n,
+            "approved_pct": round(100 * sum(1 for m in group if m.get("approved")) / n, 1),
+            "avg_rounds": avg([m.get("rounds", 0) for m in group]),
+            "criterios_auto_pct": avg([(m.get("criterios") or {}).get("pct_auto") for m in group]),
+            "criterios_pct": avg([(m.get("criterios") or {}).get("pct") for m in group]),
+            "avg_tokens": avg([m.get("tokens_total", 0) for m in group], 0),
+            "avg_skills_tokens": avg([m.get("skills_tokens_total", 0) for m in group], 0),
+            "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
+        }
+    return groups
 
 
 def compare_skills(finished: list[dict]) -> dict:

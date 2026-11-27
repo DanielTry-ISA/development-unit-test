@@ -1092,6 +1092,20 @@ function renderCompare(s) {
     parts.push(groupTable("promedio por corrida", sk.map((k) => [`${k} skills`, skills[k]]), rows,
       "solo prompts libres sin ganchos pedidos por la unidad; sin demo ni corridas anteriores a las skills (usaban el tester de 4 s)"));
   }
+  const sc = s.by_skills_clasico || {};
+  const skc = ["con", "sin"].filter((k) => sc[k]);
+  if (skc.length) {
+    parts.push(groupTable("crea un clásico", skc.map((k) => [`${k} skills`, sc[k]]), [
+      ["corridas", (g) => String(g.runs)],
+      ["aprobadas", (g) => pctOf(g.approved_pct)],
+      ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+      ["criterios automáticos cumplidos", (g) => pctOf(g.criterios_auto_pct)],
+      ["criterios cumplidos", (g) => pctOf(g.criterios_pct)],
+      ["tokens", (g) => fmtTok(g.avg_tokens)],
+      ["de ellos, skills", (g) => (g.avg_skills_tokens ? `≈${fmtTok(g.avg_skills_tokens)}` : "—")],
+      ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
+    ], "plantillas con sus skills por rol contra las mismas plantillas sin skills; sin demo"));
+  }
   const modes = s.by_mode || {};
   if (modes.clasico) {
     const cols = [["libertad creativa", modes.libre], ["crea un clásico", modes.clasico]].filter(([, g]) => g);
