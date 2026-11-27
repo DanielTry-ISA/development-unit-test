@@ -18,17 +18,20 @@ import re
 
 from .. import config
 
-POINTS = ("planner", "developer", "tester", "reviewer")
+# «inicio» es antes del planner: ahí va el lorista, que solo corre si el usuario sube textos de lore.
+POINTS = ("inicio", "planner", "developer", "tester", "reviewer")
 KINDS = ("notes", "gate")
-INPUTS = ("idea", "spec", "codigo", "reporte", "estado", "criterios", "revision")
+INPUTS = ("idea", "lore", "spec", "codigo", "reporte", "estado", "criterios", "revision")
 # Qué hay disponible en cada punto del flujo, y qué lee por defecto un agente ahí.
 AVAILABLE = {
+    "inicio": ("idea", "lore"),
     "planner": ("idea", "spec"),
     "developer": ("idea", "spec", "codigo"),
     "tester": ("idea", "spec", "codigo", "reporte", "estado", "criterios"),
     "reviewer": ("idea", "spec", "codigo", "reporte", "estado", "criterios", "revision"),
 }
 DEFAULT_INPUTS = {
+    "inicio": ("lore",),
     "planner": ("idea", "spec"),
     "developer": ("spec", "codigo"),
     "tester": ("spec", "reporte", "estado", "codigo"),
@@ -89,7 +92,7 @@ def load(cfg: dict) -> tuple[list[dict], list[str]]:
         if kind not in KINDS:
             warnings.append(f"{where}: kind debe ser notes o gate; se usa notes")
             kind = "notes"
-        if kind == "gate" and after == "planner":
+        if kind == "gate" and after in ("inicio", "planner"):
             warnings.append(f"{where}: después del planner todavía no hay juego que aprobar; se usa notes")
             kind = "notes"
         inputs = raw.get("inputs")
@@ -132,6 +135,8 @@ def load(cfg: dict) -> tuple[list[dict], list[str]]:
 
 def system_prompt(agent: dict) -> str:
     base = config.load_prompt(agent["id"]) if agent.get("prompt_file") else generic_prompt(agent)
+    if agent["after"] == "inicio" and agent.get("prompt_file"):
+        return base  # el lorista trae su propio formato (la biblia de lore)
     return base + (GATE_FORMAT if agent["kind"] == "gate" else NOTES_FORMAT)
 
 
@@ -139,6 +144,7 @@ def flow_order(agents: list[dict]) -> list[str]:
     """Todos los roles en el orden en que corren: los base y, tras cada uno, sus agentes extra."""
     order: list[str] = []
     for point in POINTS:
-        order.append(point)
+        if point != "inicio":
+            order.append(point)
         order += [a["id"] for a in agents if a["after"] == point]
     return order

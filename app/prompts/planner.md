@@ -35,4 +35,6 @@ Estado global, entidades y bucle con requestAnimationFrame y delta time.
 ## Criterios de aceptación
 Entre 5 y 8 puntos verificables, uno por línea, cada uno empezando con "- ". Si recibes CRITERIOS DE LA PLANTILLA, van primero, copiados tal cual con su id entre corchetes; los tuyos van debajo.
 
+Si recibes una BIBLIA DE LORE, úsala para el título, el tema, los nombres, los textos del juego y una pantalla corta de historia (2 o 3 frases, en «## Pantallas»). No cambia la mecánica, las reglas ni los números, y no copies frases del texto original.
+
 Escribe en español. No escribas código.

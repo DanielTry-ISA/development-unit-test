@@ -63,8 +63,25 @@
       ]
     }
   },
-  "_agents_info": "Agentes extra: roles nuevos sin tocar el código. Cada uno tiene panel propio en la interfaz. id: nombre del agente y de su prompt (app/prompts/<id>.md; si no existe, se arma uno con label y goal). after: planner | developer | tester | reviewer (corre después de ese paso; tras tester o reviewer, solo si ese paso aprobó). kind: notes (sus notas llegan a los roles siguientes y, si hay otra vuelta, al developer) o gate (aprueba o devuelve el juego al developer; no vale tras el planner). inputs: qué lee: idea, spec, codigo, reporte, estado (render_game_to_text), criterios (los de la plantilla con su resultado automático; el agente reporta pasa o falla por cada uno), revision. enabled: si viene marcado en «Libertad creativa» (ahí cada usuario elige los suyos; las plantillas de «Crea un clásico» traen los suyos en config/clasicos.json). description: una frase para la interfaz. Opcionales: default_model, skills, max_tokens, temperature, reasoning_effort, approval_score (por defecto el global), claude_reference.",
+  "_agents_info": "Agentes extra: roles nuevos sin tocar el código. Cada uno tiene panel propio en la interfaz. id: nombre del agente y de su prompt (app/prompts/<id>.md; si no existe, se arma uno con label y goal). after: inicio | planner | developer | tester | reviewer (inicio = antes del planner; corre después de ese paso; tras tester o reviewer, solo si ese paso aprobó). kind: notes (sus notas llegan a los roles siguientes y, si hay otra vuelta, al developer) o gate (aprueba o devuelve el juego al developer; no vale tras el planner). inputs: qué lee: idea, lore (los textos que subió el usuario), spec, codigo, reporte, estado (render_game_to_text), criterios (los de la plantilla con su resultado automático; el agente reporta pasa o falla por cada uno), revision. enabled: si viene marcado en «Libertad creativa» (ahí cada usuario elige los suyos; las plantillas de «Crea un clásico» traen los suyos en config/clasicos.json). description: una frase para la interfaz. Opcionales: default_model, skills, max_tokens, temperature, reasoning_effort, approval_score (por defecto el global), claude_reference.",
   "agents": [
+    {
+      "id": "lorista",
+      "label": "lore",
+      "description": "Lee los cuentos o historias que subiste y escribe una biblia de lore de 1.500 caracteres para el planner. Solo corre si subes textos.",
+      "enabled": false,
+      "after": "inicio",
+      "kind": "notes",
+      "inputs": [
+        "lore"
+      ],
+      "default_model": "groq:openai/gpt-oss-120b",
+      "skills": [],
+      "max_tokens": 4096,
+      "temperature": 0.5,
+      "reasoning_effort": "low",
+      "claude_reference": "claude-haiku-5-5"
+    },
     {
       "id": "playtester",
       "label": "juega y opina",

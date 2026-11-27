@@ -22,7 +22,7 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import config, marcas
+from .. import config, lore, marcas
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
@@ -98,6 +98,15 @@ class Unit:
         # (publish_blockers): un parecido que bloquea o una marca en el juego lo dejan para jugar en privado.
         self.publishable = True
         self.publish_reasons: list[str] = []
+        # Lore: los textos que subió el usuario (solo en la carpeta de la corrida) y la biblia que llega
+        # al planner. A los demás agentes no les llega el texto completo.
+        self.lore: dict = request.get("lore") or {}
+        lore_dir = run.folder / "lore"
+        self.lore_texts: list[str] = ([f.read_text(encoding="utf-8") for f in sorted(lore_dir.glob("*.txt"))]
+                                      if self.lore and lore_dir.is_dir() else [])
+        self.bible: str = self.lore.get("biblia") or ""
+        self.lore_index = lore.index(self.lore_texts) if self.lore_texts else set()
+        self.game_copies: dict[int, list[str]] = {}  # fragmentos copiados del texto subido, por versión
         self.order = extra_agents.flow_order(self.extra)
         self.all_roles = list(config.ROLES) + [a["id"] for a in self.extra]
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
@@ -179,6 +188,10 @@ class Unit:
         brands = self.game_brands.get(self.final_version) or []
         if brands:
             reasons.append(f"marca en el juego ({', '.join(brands)})")
+        if self.lore_texts and not self.lore.get("derechos"):
+            reasons.append("lore subido sin confirmar derechos")
+        if self.game_copies.get(self.final_version):
+            reasons.append("el juego copia frases del texto subido")
         return reasons
 
     def issue(self, role: str, kind: str, detail: str) -> None:
@@ -391,6 +404,8 @@ class Unit:
 
     async def flow(self) -> bool:
         run = self.run
+        if self.lore_texts:
+            await self.phase_lore()
         spec = await self.phase_planner()
         await self.run_extras("planner", 0, {"spec": spec})
         code, version, feedback = "", 0, None
@@ -474,7 +489,8 @@ class Unit:
         run.out(step, short_model(self.models[role]))
         self.begin(role)
         text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
-                               + criterios.planner_block(self.criteria, self.state_fields))
+                               + criterios.planner_block(self.criteria, self.state_fields)
+                               + lore.planner_block(self.bible))
         spec = clean_markdown(text)
         if self.criteria:
             # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla.
@@ -505,6 +521,37 @@ class Unit:
             run.text(role, clip(self.ip_note, 130), tone="warn")
         self.end(role)
         return spec
+
+    async def phase_lore(self) -> None:
+        """La biblia de lore: la que el usuario ya revisó o, si no la hay, la escribe el lorista ahora."""
+        run, role = self.run, "lorista"
+        step = run.step(O, "Read", "textos de lore")
+        run.out(step, f"{len(self.lore_texts)} texto(s) · {self.lore.get('caracteres', 0):,} caracteres · solo en la carpeta de la corrida".replace(",", "."))
+        if not self.lore.get("derechos"):
+            run.text(O, "sin confirmar los derechos del texto: el juego queda para jugar en privado", tone="warn")
+        self.begin(role)
+        if self.bible:
+            before = self.lore.get("tokens_previos") or {}
+            agent = run.agents[role]
+            agent.tokens_in += int(before.get("entrada") or 0)
+            agent.tokens_out += int(before.get("salida") or 0)
+            agent.calls += int(before.get("llamadas") or 0)
+            step = run.step(role, "Read", "biblia revisada por el usuario")
+            run.out(step, f"{len(self.bible)} caracteres · la escribió antes de crear el juego"
+                    + (f" (≈{fmt_tokens(int(before.get('entrada') or 0) + int(before.get('salida') or 0))} tokens)" if before else ""))
+        else:
+            texts = [{"nombre": f"texto {i}", "texto": t} for i, t in enumerate(self.lore_texts, 1)]
+            result = await lore.make_bible(lambda user: self.call(role, user), texts)
+            self.bible = result["biblia"]
+            step = run.step(role, "Write", "biblia.md")
+            run.out(step, f"{len(self.bible)} caracteres · {result['partes']} parte(s)" + (" · recortada" if result["recortada"] else ""),
+                    ok=bool(self.bible))
+            if result["marcas"]:
+                run.text(role, f"la biblia nombra {', '.join(result['marcas'])}: el planner los cambia", tone="warn")
+        (run.folder / "biblia.md").write_text(self.bible, encoding="utf-8")
+        for line in self.bible.splitlines()[:3]:
+            run.text(role, clip(line, 120), tone="muted")
+        self.end(role)
 
     async def phase_developer(self, rnd: int, spec: str, prev_code: str, prev_version: int, feedback: str | None) -> str:
         run, role = self.run, "developer"
@@ -565,6 +612,17 @@ class Unit:
             run.out(step, "canvas · sin assets externos · html completo", ok=True)
         brands = static.get("brands") or []
         self.game_brands[rnd] = brands
+        if self.lore_index:
+            found = lore.copies(marcas.visible_text(code), self.lore_index)
+            self.game_copies[rnd] = found
+            step = run.step(role, "Grep", "copia del texto subido")
+            if found:
+                run.out(step, f"{len(found)} fragmento(s) de 10 o más palabras seguidas · el juego no se puede publicar", ok=False)
+                for frag in found:
+                    run.text(role, clip(f"«{frag}»", 120), tone="error")
+                self.issue(role, "copia_lore", " | ".join(found))
+            else:
+                run.out(step, "ningún fragmento de 10 palabras seguidas", ok=True)
         if brands:
             step = run.step(role, "Grep", "marcas")
             run.out(step, f"advertencia: los textos nombran {', '.join(brands)} · lo decide el reviewer")
@@ -611,6 +669,10 @@ class Unit:
 
         problems = static["problems"] + b_problems
         report = checks.report_text(static, browser)
+        if self.game_copies.get(rnd):
+            report += ("\n- ADVERTENCIA DE COPIA: los textos del juego repiten 10 o más palabras seguidas del texto que "
+                       "subió el usuario: " + "; ".join(f"«{f}»" for f in self.game_copies[rnd])
+                       + ". Hay que reescribirlos con otras palabras.")
         auto = criterios.evaluate(self.criteria, (browser.get("state_text") or {}).get("snapshots") or []) if self.criteria else {}
         self.crit[rnd] = {"auto": auto, "tester": {}, "agents": {}}
         if self.criteria:
@@ -921,6 +983,10 @@ class Unit:
             "clasico_editado": self.run.request.get("clasico_editado"),
             "test_hooks": self.test_hooks,
             "opciones": self.run.request.get("opciones"),
+            # Lore: sin los textos (quedan solo en runs/<id>/lore/).
+            "lore": ({**{k: v for k, v in self.lore.items() if k != "biblia"},
+                      "biblia_caracteres": len(self.bible),
+                      "copia_literal": self.game_copies.get(self.final_version, [])} if self.lore else None),
             "criterios_omitidos": self.run.request.get("criterios_omitidos") or [],
             # % de criterios de la plantilla cumplidos en la versión final (y en cada versión probada).
             "criterios": self.criteria_summary(self.final_version) if self.criteria else None,

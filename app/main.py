@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import clasicos, config, diseno
+from . import clasicos, config, diseno, lore, marcas
 from .models import ModelError, Registry
 from .unit import agents as extra_agents
 from .unit import metrics
@@ -38,6 +38,18 @@ class RunRequest(BaseModel):
     # Opciones de la vista «Rápido» (tema, dificultad, ritmo, controles). Qué secciones se escribieron a
     # mano lo vuelve a calcular el servidor.
     opciones: dict | None = None
+    # Lore (en los dos modos): textos que subió el usuario, la biblia que escribió el lorista y revisó el
+    # usuario, si confirmó los derechos y los tokens que gastó el lorista antes de crear el juego.
+    lore: dict | None = None
+
+
+class LoreRequest(BaseModel):
+    textos: list[dict] = Field(default_factory=list, max_length=20)
+    model: str = ""
+
+
+class LoreEstimate(BaseModel):
+    caracteres: list[int] = Field(default_factory=list, max_length=20)
 
 
 @app.middleware("http")
@@ -77,6 +89,59 @@ async def get_diseno():
     return {**data, "warnings": warnings}
 
 
+@app.post("/api/lore/estimar")
+async def lore_estimate(req: LoreEstimate):
+    """Cuántos tokens extra gastará el lorista con textos de estos largos."""
+    return {**lore.estimate(req.caracteres), "limite": lore.MAX_CHARS}
+
+
+def lorista_agent() -> dict | None:
+    extra, _ = extra_agents.load(config.load_json("unit.json"))
+    return next((a for a in extra if a["id"] == "lorista"), None)
+
+
+@app.post("/api/lore")
+async def lore_bible(req: LoreRequest):
+    """Escribe la biblia de lore antes de crear el juego, para que el usuario la vea y la edite.
+    Los textos no se guardan: se guardan solo si después se crea el juego, en la carpeta de la corrida."""
+    config.reload_env()
+    texts, error = lore.clean(req.textos)
+    if error:
+        raise HTTPException(400, error)
+    if not texts:
+        raise HTTPException(400, "no hay texto para leer: sube un .txt o .md, o pega el texto")
+    agent = lorista_agent()
+    if not agent:
+        raise HTTPException(400, "el agente lorista no está en config/unit.json")
+    model_id = req.model or agent["default_model"]
+    try:
+        client, model = registry.resolve(model_id)
+    except ModelError as err:
+        raise HTTPException(400, f"lorista: {err}")
+    system = extra_agents.system_prompt(agent)
+    used = {"entrada": 0, "salida": 0, "llamadas": 0}
+
+    async def ask(user: str) -> str:
+        for attempt in range(3):
+            try:
+                res = await client.chat(model, system, [{"role": "user", "content": user}],
+                                        max_tokens=agent["max_tokens"], temperature=agent["temperature"],
+                                        reasoning_effort=agent["reasoning_effort"], role="lorista")
+            except ModelError as err:
+                if err.retryable and attempt < 2:
+                    await asyncio.sleep(min(30, err.retry_after or 10))
+                    continue
+                raise HTTPException(502, f"el lorista no pudo leer el texto: {err}")
+            used["entrada"] += res.usage.input_tokens
+            used["salida"] += res.usage.output_tokens
+            used["llamadas"] += 1
+            return res.text
+        raise HTTPException(502, "el lorista no respondió")
+
+    result = await lore.make_bible(ask, texts)
+    return {**result, "tokens": used, "modelo": model_id, "caracteres": sum(len(t["texto"]) for t in texts)}
+
+
 @app.get("/api/clasicos")
 async def get_clasicos():
     catalog, warnings = clasicos.load()
@@ -107,9 +172,18 @@ async def create_run(req: RunRequest):
         chosen = [a for a in defined if a in tipo["agentes"]]
     else:
         chosen = [a["id"] for a in extra if a["enabled"]]
+    # El lorista corre solo si hay textos de lore, y entonces corre siempre.
+    lore_texts, lore_error = lore.clean((req.lore or {}).get("textos"))
+    if lore_error:
+        raise HTTPException(400, lore_error)
+    chosen = [a for a in chosen if a != "lorista"]
+    if lore_texts and "lorista" in defined:
+        chosen = ["lorista"] + chosen
     models = {}
     for role in list(config.ROLES) + chosen:
         model_id = req.models.get(role, "")
+        if role == "lorista" and not model_id:
+            model_id = req.models.get("planner", "")
         try:
             registry.resolve(model_id)
         except ModelError as err:
@@ -146,7 +220,25 @@ async def create_run(req: RunRequest):
             request["diseno"] = design
         if found:
             request["parecidos"] = found
+    if lore_texts:
+        # En la solicitud va todo menos los textos: esos se guardan aparte, en la carpeta de la corrida.
+        raw = req.lore or {}
+        bible, _ = lore.tidy(str(raw.get("biblia") or ""))
+        tokens = raw.get("tokens_previos") if isinstance(raw.get("tokens_previos"), dict) else {}
+        request["lore"] = {
+            "archivos": [{"nombre": t["nombre"], "caracteres": len(t["texto"])} for t in lore_texts],
+            "caracteres": sum(len(t["texto"]) for t in lore_texts),
+            "biblia": bible or None,
+            "derechos": raw.get("derechos") is True,
+            "tokens_previos": {k: int(tokens.get(k) or 0) for k in ("entrada", "salida", "llamadas")} if bible else None,
+            "marcas_biblia": marcas.find(bible) if bible else [],
+        }
     run = manager.create(request)
+    if lore_texts:
+        folder = run.folder / "lore"
+        folder.mkdir()
+        for i, t in enumerate(lore_texts, 1):
+            (folder / f"{i:02d}.txt").write_text(t["texto"], encoding="utf-8")
     run.task = asyncio.create_task(Unit(run, registry).execute())
     return {"run_id": run.id}
 

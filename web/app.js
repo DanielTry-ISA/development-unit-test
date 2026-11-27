@@ -13,7 +13,7 @@ function panelDefs() {
   for (const id of ROLES) {
     const r = state.config.roles[id] || {};
     const extra = !!r.extra || !BASE_ROLES.includes(id);
-    const role = r.extra ? `${r.label} · ${KIND_TEXT[r.kind] || r.kind} tras ${r.after}` : undefined;
+    const role = r.extra ? `${r.label} · ${KIND_TEXT[r.kind] || r.kind} ${r.after === "inicio" ? "antes del planner" : `tras ${r.after}`}` : undefined;
     defs.push({ id, name: id, role, extra, empty: "sin actividad" });
   }
   defs.push({ id: "game", name: "juego", role: "vista previa", empty: "El juego aparece aquí cuando el developer escribe la primera versión." });
@@ -213,6 +213,11 @@ function extraIds() {
   return (state.config.order || []).filter((r) => state.config.roles[r]?.extra);
 }
 
+// Los que se pueden marcar: el lorista (after «inicio») no, porque corre solo si hay textos de lore.
+function selectableIds() {
+  return extraIds().filter((r) => state.config.roles[r]?.after !== "inicio");
+}
+
 function currentTipo() {
   return state.catalog.tipos.find((t) => t.id === state.tipoId) || null;
 }
@@ -221,6 +226,7 @@ function currentTipo() {
 // o los que trae la plantilla en Crea un clásico.
 function teamExtras() {
   const wanted = state.mode === "clasico" ? (currentTipo()?.agentes || []) : [...state.selected];
+  if (window.Lore?.active()) wanted.push("lorista");
   return extraIds().filter((id) => wanted.includes(id));
 }
 
@@ -283,7 +289,7 @@ function renderAgents() {
     chip.title = `${state.config.roles[r]?.label || r} · siempre está`;
     box.append(chip);
   }
-  const ids = extraIds();
+  const ids = selectableIds();
   for (const id of ids) {
     const r = state.config.roles[id];
     const label = h("label", "agent-chip");
@@ -951,6 +957,13 @@ async function startRun() {
     const options = window.Opciones?.choice(state.tipoId);
     if (options) body.opciones = options;
   }
+  // Lore (en los dos modos): textos, biblia revisada y si se confirmaron los derechos.
+  const lore = window.Lore?.payload();
+  if (lore?.error) {
+    notice(lore.error, "error");
+    return;
+  }
+  if (lore) body.lore = lore;
   $("#start").disabled = true;
   try {
     const res = await fetch("/api/runs", {
@@ -1340,6 +1353,11 @@ async function init() {
   if (design?.warnings?.length) warnings.push(`config/diseno.json: ${design.warnings.join(" · ")}`);
   if (warnings.length) notice(warnings.join(" — "), "error");
   // Diseño visual: lee y escribe la sección Estilo del prompt a través de estas funciones.
+  window.Lore?.init({
+    model: () => state.panels.lorista?.select?.value || state.panels.planner?.select?.value || "",
+    onChange: () => syncPanels(),
+    notice: (msg) => notice(msg, "error"),
+  });
   window.Opciones?.init({
     tipo: (id) => state.catalog.tipos.find((t) => t.id === id) || null,
     values: () => parsePrompt($("#prompt").value),

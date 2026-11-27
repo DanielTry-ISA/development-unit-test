@@ -513,6 +513,37 @@ con el proveedor demo guardó los parecidos en `request.json`, los pasó al revi
 `publicable: false`. Todavía no se corrió con un modelo real. Falta ver si el planner pasa la paleta y
 las reglas al spec, y si el developer las respeta.
 
+## Lore desde tus historias
+
+En los dos modos, debajo del editor, el panel **📖 Lore desde tus cuentos o historias** permite subir
+textos `.txt` o `.md`, o pegarlos, hasta unos 60.000 caracteres en total (unas 25 páginas). Si se pasa,
+se rechaza con un mensaje claro. Los `.pdf` y `.docx` todavía no se leen porque no hay instalada una
+librería para eso; el mensaje pide copiar y pegar el texto.
+
+- **El lorista** (`lorista` en `config/unit.json`, agente extra de tipo notas con `after: "inicio"`,
+  antes del planner) lee los textos y escribe una **biblia de lore** de hasta 1.500 caracteres: mundo,
+  tono, lugares, personajes, objetos, conflicto, nombres propios inventados y una historia corta.
+  - Si el texto es largo, lo resume por partes de 12.000 caracteres y después junta las notas.
+  - Su prompt está en `app/prompts/lorista.md` y la lógica, en `app/lore.py`.
+- **Antes de crear el juego:**
+  - el panel muestra cuántos tokens extra gastará el lorista (lo calcula `POST /api/lore/estimar`);
+  - **✦ crear la biblia de lore** la escribe con `POST /api/lore`;
+  - el usuario la lee y la puede editar. Si no la crea, el lorista la escribe al empezar la corrida.
+- **En la corrida:** la biblia llega al planner como sección aparte, fuera del tope de 3.000
+  caracteres del prompt. Cambia el título, el tema, los nombres, los textos y una pantalla corta de
+  historia; no cambia la mecánica ni los números de la plantilla. Queda en `runs/<id>/biblia.md`.
+- **Privacidad:** los textos se guardan solo en `runs/<id>/lore/` (runs/ no va a git) y no entran en
+  `request.json` ni en `metrics.json`. A los demás agentes les llega solo la biblia.
+- **Propiedad intelectual:** es el riesgo más grande, porque alguien puede subir un libro con derechos.
+  - Una casilla dice «el texto es mío, es de dominio público o tengo permiso». Sin ella, el juego
+    queda para jugar en privado (motivo `lore subido sin confirmar derechos`).
+  - Al subir sale el aviso: «Si el texto no es tuyo, el juego se puede jugar en privado, pero no
+    publicar».
+  - El lorista resume con sus palabras e inventa los nombres, y la biblia pasa por el filtro de marcas.
+  - El tester compara el texto visible del juego con los textos subidos. Si comparten **10 o más
+    palabras seguidas**, lo anota como **ADVERTENCIA DE COPIA** para el reviewer y el juego no es
+    publicable (motivo `el juego copia frases del texto subido`).
+
 ## Proveedores y modelos
 
 | Variable en `.env` | Proveedor | Nota |
@@ -722,8 +753,9 @@ nada más:
   concreto, y ofrece **arreglar**. Si el usuario lo deja así, el juego queda para jugar en privado
   y el reviewer lo sabe (ver [Diseño visual](#diseño-visual)).
 - **Publicable:** al cerrar la corrida, el orquestador decide si el juego final se puede publicar en la
-  galería, en los dos modos. Queda en `publicable: false` si hay un parecido activo que bloquea o si
-  el tester encontró una marca en esa versión. Aunque el reviewer apruebe, una marca en el juego lo
+  galería, en los dos modos. Queda en `publicable: false` si hay un parecido activo que bloquea, si
+  el tester encontró una marca en esa versión, si se subió lore sin confirmar los derechos o si el juego
+  copia 10 o más palabras seguidas del texto subido (ver [Lore desde tus historias](#lore-desde-tus-historias)). Aunque el reviewer apruebe, una marca en el juego lo
   deja en privado. Los motivos van en `metrics.json` (`propiedad_intelectual.motivos_no_publicable`),
   y la corrida termina con el aviso «solo para jugar en privado» y el motivo.
 
@@ -748,6 +780,7 @@ app/
   clasicos.py             secciones del prompt y catálogo de Crea un clásico (config/secciones.json y clasicos.json)
   marcas.py               busca juegos, marcas y personajes conocidos (config/marcas.json) para avisar
   diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
+  lore.py                 lore desde textos del usuario: partes, biblia, costo y chequeo de copia
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
@@ -769,7 +802,7 @@ config/                   unit.json (unidad), providers.json (proveedores), secc
                           para avisar)
 skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
-                          opciones.js y opciones.css la vista «Rápido»
+                          opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore
 pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones) y los prompts
                           de referencia
 runs/                     resultados de cada corrida (no se sube a git)
