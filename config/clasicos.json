@@ -157,7 +157,8 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "game-feel-y-jugo"
+          "game-feel-y-jugo",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -419,7 +420,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "game-feel-y-jugo"
+          "game-feel-y-jugo",
+          "formaciones-y-oleadas",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -745,7 +748,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "game-feel-y-jugo"
+          "game-feel-y-jugo",
+          "fisica-de-naves",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -1007,7 +1012,10 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "rendimiento-en-canvas"
+          "rendimiento-en-canvas",
+          "formaciones-y-oleadas",
+          "scroll-y-paralaje",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -1268,7 +1276,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "entrada-teclado-tactil-gamepad"
+          "entrada-teclado-tactil-gamepad",
+          "formaciones-y-oleadas",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -1508,7 +1518,8 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "entrada-teclado-tactil-gamepad",
-          "game-feel-y-jugo"
+          "game-feel-y-jugo",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -1753,7 +1764,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "movimiento-y-salto-que-se-sienten-bien",
-          "azar-justo-y-procedural"
+          "azar-justo-y-procedural",
+          "scroll-y-paralaje",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -2023,7 +2036,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad"
+          "entrada-teclado-tactil-gamepad",
+          "laberintos-y-cuadricula",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -2373,7 +2388,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad"
+          "entrada-teclado-tactil-gamepad",
+          "laberintos-y-cuadricula",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -2650,7 +2667,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "entrada-teclado-tactil-gamepad",
-          "azar-justo-y-procedural"
+          "azar-justo-y-procedural",
+          "laberintos-y-cuadricula",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -2907,7 +2926,8 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "movimiento-y-salto-que-se-sienten-bien",
-          "colisiones-y-fisica-arcade"
+          "colisiones-y-fisica-arcade",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -3149,7 +3169,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad"
+          "entrada-teclado-tactil-gamepad",
+          "puzzles-de-caida",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -3402,7 +3424,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "azar-justo-y-procedural"
+          "azar-justo-y-procedural",
+          "scroll-y-paralaje",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"
@@ -3646,7 +3670,9 @@
           "estructura-juego-canvas-un-archivo",
           "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
-          "azar-justo-y-procedural"
+          "azar-justo-y-procedural",
+          "fisica-de-naves",
+          "estado-para-pruebas"
         ],
         "tester": [
           "pruebas-automaticas-de-juegos"

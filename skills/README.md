@@ -80,6 +80,21 @@ borrador hasta que se revisen.
 | `python-pygame-y-pyxel` | borrador | planner, developer | juegos en Python y cómo llevarlos a la web |
 | `godot-4-buenas-practicas` | borrador | planner, developer | GDScript, escenas, señales y exportación |
 | `exportar-y-publicar` | borrador | planner, curador | itch.io, Steam, licencias y lista previa |
+| `laberintos-y-cuadricula` | activa · plantillas | developer, tester | laberinto generado, movimiento por casillas, perseguidores, un paso por pulsación |
+| `formaciones-y-oleadas` | activa · plantillas | developer, tester | formación que baja al tocar el borde, picadas en curva, oleadas y jefe |
+| `puzzles-de-caida` | activa · plantillas | developer, tester | pieza en L, gravedad por celda, líneas y cadenas |
+| `fisica-de-naves` | activa · plantillas | developer, tester | inercia, roce sin depender de los FPS, envoltura, rocas que se parten, aterrizaje |
+| `scroll-y-paralaje` | activa · plantillas | developer, tester | mundo que se desplaza, paralaje sin costuras, aparición por distancia |
+| `estado-para-pruebas` | activa · plantillas | developer, tester | render_game_to_text, advanceTime y window.__pruebas para los criterios |
+
+**Probadas:** `python -m pruebas.probar_skills [nombre…]` revisa cada skill:
+- frontmatter, 150 líneas como máximo y la sección «Cómo se verifica»;
+- que no nombre marcas de `config/marcas.json`;
+- `node --check` de cada bloque de JavaScript;
+- en el navegador sin interfaz, los bloques junto con las comprobaciones de `pruebas/skills/<nombre>.js`.
+
+Lo que se prueba es el código del `SKILL.md`, no una copia. Un patrón que no se pudo probar se quita o se
+marca ```` ```js sin-probar ````.
 
 ## Cómo se usan hoy (Fase 0)
 
@@ -91,6 +106,9 @@ Cada rol recibe una lista fija de skills, definida en `config/unit.json` (`roles
 | developer | `estructura-juego-canvas-un-archivo`, `bucle-de-juego-paso-fijo` |
 | tester | `pruebas-automaticas-de-juegos` |
 | reviewer | `rubrica-de-revision-de-juegos` |
+
+En «Crea un clásico», las plantillas traen sus propias skills por rol (`skills` en
+`config/clasicos.json`) y reemplazan esta lista.
 
 `app/unit/skills.py` las busca por capa (usuario > plataforma > comunidad), descarta las que no están
 activas y agrega su contenido al final del prompt de sistema del rol, dentro de `<skill nombre="…">`.
