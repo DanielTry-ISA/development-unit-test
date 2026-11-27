@@ -84,6 +84,7 @@ def summarize(items: list[dict]) -> dict:
         "by_skills": compare_skills(finished),
         "by_mode": compare_modes(finished),
         "by_clasico": compare_classics(finished),
+        "by_opciones": compare_options(finished),
     }
 
 
@@ -124,6 +125,21 @@ def compare_classics(finished: list[dict]) -> dict:
     return {key: group_stats(group) | {"edited": sum(1 for m in group if m.get("clasico_editado")),
                                        "criterios_pct": criteria_pct(group)}
             for key, group in rows.items()}
+
+
+def compare_options(finished: list[dict]) -> dict:
+    """Corridas de «Crea un clásico» por dificultad, ritmo y tema elegidos en la vista «Rápido»."""
+    out: dict[str, dict] = {}
+    for key in ("dificultad", "ritmo", "tema"):
+        rows: dict[str, list[dict]] = {}
+        for m in finished:
+            value = (m.get("opciones") or {}).get(key)
+            if m.get("mode") == "clasico" and value:
+                label = f"{m.get('clasico')} · {value}" if key == "tema" else value
+                rows.setdefault(label, []).append(m)
+        if rows:
+            out[key] = {k: group_stats(g) | {"criterios_pct": criteria_pct(g)} for k, g in rows.items()}
+    return out
 
 
 def criteria_pct(rows: list[dict]) -> float | None:

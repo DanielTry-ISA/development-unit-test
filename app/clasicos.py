@@ -8,6 +8,7 @@ categorías que usan los frontends de MAME.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -132,12 +133,16 @@ def load() -> tuple[dict, list[str]]:
             warnings.append(f"{where}: id inválido o repetido, se omite")
             continue
         values = raw.get("plantilla")
+        options = {"parametros": [], "controles": [], "temas": []}
         if isinstance(values, dict):
             unknown = [k for k in values if k not in known]
             if unknown:
                 warnings.append(f"{where}: secciones que no están en config/secciones.json: {', '.join(unknown)}; se omiten")
-            prompt = to_text(values, sections)
+            values = {k: v for k, v in values.items() if k in known}
+            options = _options(raw.get("opciones"), values, where, warnings)
+            prompt = to_text(render_sections(values, options, default_options(options)), sections)
         else:  # formato viejo: el prompt como lista de líneas
+            values = None
             prompt = "\n".join(_text_list(raw.get("prompt"))).strip()
         if len(prompt) < 3:
             warnings.append(f"{where}: la plantilla está vacía, se omite")
@@ -172,8 +177,12 @@ def load() -> tuple[dict, list[str]]:
             "caracteristicas": _text_list(raw.get("caracteristicas")),
             "agentes": [a for a in agents if a in defined],
             "prompt": prompt,
+            # La plantilla con sus espacios {parametro} y las opciones que los llenan (vista «Rápido»).
+            "plantilla": values,
+            "opciones": options,
             "estado": _state(raw.get("estado"), where, warnings),
-            "criterios": _criteria(raw.get("criterios"), where, warnings),
+            "criterios": _criteria(raw.get("criterios"), where, warnings,
+                                   option_values(options, default_options(options))),
             "skills": _skills(raw.get("skills"), where, warnings),
         })
     return {"tipos": tipos, "secciones": sections, "marcas": brands}, warnings
@@ -197,8 +206,10 @@ def _state(raw, where: str, warnings: list[str]) -> dict:
     return {str(k): str(v) for k, v in raw.items() if FIELD_RE.match(str(k))}
 
 
-def _criteria(raw, where: str, warnings: list[str]) -> list[dict]:
+def _criteria(raw, where: str, warnings: list[str], defaults: dict | None = None) -> list[dict]:
+    """Valida los criterios con los valores por defecto puestos; se guardan con sus espacios {…}."""
     from .unit import criterios  # import tardío: criterios no depende de clasicos
+    defaults = defaults or {}
     out, seen = [], set()
     for i, item in enumerate(raw or [] if isinstance(raw, list) else []):
         cid = str((item or {}).get("id") or "") if isinstance(item, dict) else ""
@@ -210,7 +221,10 @@ def _criteria(raw, where: str, warnings: list[str]) -> list[dict]:
         checks = [checks] if isinstance(checks, dict) else checks if isinstance(checks, list) else []
         good = []
         for c in checks:
-            problem = criterios.check_problem(c)
+            filled = {**c, "espera": fill(str(c["espera"]), defaults)} if isinstance(c, dict) and "espera" in c else c
+            problem = criterios.check_problem(filled)
+            if not problem and isinstance(c, dict) and PLACEHOLDER_RE.search(fill(str(c.get("espera") or ""), defaults)):
+                problem = f"espera «{c['espera']}» tiene espacios sin llenar"
             if problem:
                 warnings.append(f"{where}: criterio {cid}: {problem}")
             else:
@@ -250,3 +264,200 @@ def get(tipo_id: str | None) -> dict | None:
         return None
     catalog, _ = load()
     return next((t for t in catalog["tipos"] if t["id"] == tipo_id), None)
+
+
+# ── opciones en vez de texto (vista «Rápido») ─────────────────────────
+# La plantilla trae espacios {parametro}. Las opciones los llenan:
+# - parametros: números con un valor por dificultad (facil, normal, dificil) y, si dependen del ritmo,
+#   un multiplicador por ritmo (tranquilo, clasico = 1, frenetico);
+# - controles: el texto completo de la sección Controles, según cómo se juega;
+# - temas (laberinto, bloques e invasores): el texto de Tema y Estilo y las palabras del tema
+#   ({jugador}, {perseguidores}…). Todos los temas de una plantilla usan las mismas palabras con el
+#   mismo género y número, para que las reglas sigan bien escritas.
+# Normal + Clásico + los primeros controles y tema dan exactamente el prompt de siempre.
+# web/opciones.js hace lo mismo en el navegador: fmt_number y fill tienen que dar el mismo texto.
+PLACEHOLDER_RE = re.compile(r"\{([a-z_][a-z0-9_]*)\}")
+LEVELS = ("facil", "normal", "dificil")
+PACES = ("tranquilo", "clasico", "frenetico")
+SECTION_SLOTS = ("tema", "estilo", "controles")  # espacios que llenan una sección entera
+OWN_THEME = "propio"
+
+
+def fmt_number(value: float, decimals: int) -> str:
+    """Redondeo hacia arriba en el medio, sin ceros de más y con coma decimal: 4.5 → «4,5», 300.0 → «300»."""
+    p = 10 ** decimals
+    rounded = math.floor(value * p + 0.5 + 1e-9) / p
+    text = f"{rounded:.{decimals}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text.replace(".", ",")
+
+
+def fill(text: str, values: dict[str, str]) -> str:
+    """Llena los espacios {…} (también los que traen los textos de controles y temas)."""
+    for _ in range(3):
+        new = PLACEHOLDER_RE.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+        if new == text:
+            break
+        text = new
+    return text
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _options(raw, plantilla: dict, where: str, warnings: list[str]) -> dict:
+    out = {"parametros": [], "controles": [], "temas": []}
+    if raw is None:
+        return out
+    if not isinstance(raw, dict):
+        warnings.append(f"{where}: opciones debe ser un objeto")
+        return out
+    for i, p in enumerate(raw.get("parametros") or []):
+        pid = str((p or {}).get("id") or "") if isinstance(p, dict) else ""
+        dif = p.get("dificultad") if isinstance(p, dict) else None
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", pid) or not isinstance(dif, dict) \
+                or any(_number(dif.get(k)) is None for k in LEVELS):
+            warnings.append(f"{where}: opciones.parametros[{i}] necesita id y dificultad con facil, normal y dificil")
+            continue
+        pace = p.get("ritmo")
+        if pace is not None and (not isinstance(pace, dict) or any(_number(pace.get(k)) is None for k in PACES)
+                                 or pace.get("clasico") != 1):
+            warnings.append(f"{where}: el ritmo de {pid} necesita tranquilo, clasico (= 1) y frenetico; se ignora")
+            pace = None
+        out["parametros"].append({
+            "id": pid, "nombre": str(p.get("nombre") or pid), "unidad": str(p.get("unidad") or ""),
+            "decimales": max(0, min(3, int(p.get("decimales") or 0))),
+            "dificultad": {k: float(dif[k]) for k in LEVELS},
+            **({"ritmo": {k: float(pace[k]) for k in PACES}} if pace else {}),
+        })
+    if not 3 <= len(out["parametros"]) <= 5:
+        warnings.append(f"{where}: tiene {len(out['parametros'])} parámetros (se esperan de 3 a 5)")
+    for c in raw.get("controles") or []:
+        if isinstance(c, dict) and c.get("id") and str(c.get("texto") or "").strip():
+            out["controles"].append({"id": str(c["id"]), "nombre": str(c.get("nombre") or c["id"]),
+                                     "texto": str(c["texto"]).strip()})
+    for t in raw.get("temas") or []:
+        if isinstance(t, dict) and t.get("id") and t.get("id") != OWN_THEME and isinstance(t.get("valores"), dict):
+            out["temas"].append({"id": str(t["id"]), "nombre": str(t.get("nombre") or t["id"]),
+                                 "resumen": str(t.get("resumen") or ""),
+                                 "valores": {str(k): str(v) for k, v in t["valores"].items()}})
+    if out["temas"]:
+        slots = set(out["temas"][0]["valores"])
+        for t in out["temas"][1:]:
+            if set(t["valores"]) != slots:
+                warnings.append(f"{where}: el tema {t['id']} no llena las mismas palabras que {out['temas'][0]['id']}")
+    # Todo espacio de la plantilla tiene que poder llenarse con cada control y cada tema.
+    combos = [default_options(out)]
+    combos += [{**combos[0], "controles": c["id"]} for c in out["controles"][1:]]
+    combos += [{**combos[0], "tema": t["id"]} for t in out["temas"][1:]]
+    for opts in combos:
+        rendered = render_sections(plantilla, out, opts)
+        left = sorted({m for v in rendered.values() for x in (v if isinstance(v, list) else [v])
+                       for m in PLACEHOLDER_RE.findall(x)})
+        if left:
+            warnings.append(f"{where}: espacios sin llenar con {opts}: {', '.join(left)}")
+            break
+    return out
+
+
+def default_options(options: dict) -> dict:
+    return {"tema": options["temas"][0]["id"] if options.get("temas") else "",
+            "dificultad": "normal", "ritmo": "clasico",
+            "controles": options["controles"][0]["id"] if options.get("controles") else ""}
+
+
+def option_values(options: dict, opts: dict) -> dict[str, str]:
+    """Valor de cada espacio {…} con las opciones elegidas. Con el tema propio, las palabras son las
+    del primer tema (la sección Tema la escribe el usuario)."""
+    values: dict[str, str] = {}
+    level = opts.get("dificultad") if opts.get("dificultad") in LEVELS else "normal"
+    pace = opts.get("ritmo") if opts.get("ritmo") in PACES else "clasico"
+    for p in options.get("parametros") or []:
+        value = p["dificultad"][level] * (p.get("ritmo") or {}).get(pace, 1)
+        values[p["id"]] = fmt_number(value, p["decimales"])
+    controls = options.get("controles") or []
+    if controls:
+        values["controles"] = next((c for c in controls if c["id"] == opts.get("controles")), controls[0])["texto"]
+    themes = options.get("temas") or []
+    if themes:
+        values.update(themes[0]["valores"])
+        values.update(next((t for t in themes if t["id"] == opts.get("tema")), themes[0])["valores"])
+    return values
+
+
+def render_sections(plantilla: dict, options: dict, opts: dict) -> dict:
+    """Las secciones de la plantilla con los espacios llenos."""
+    values = option_values(options, opts)
+    return {sid: [fill(str(x), values) for x in v] if isinstance(v, list) else fill(str(v), values)
+            for sid, v in plantilla.items()}
+
+
+def normalize_choice(tipo: dict, raw) -> dict:
+    """Las opciones que manda la interfaz, con ids conocidos (si no, los de por defecto)."""
+    options = tipo.get("opciones") or {}
+    out = default_options(options)
+    raw = raw if isinstance(raw, dict) else {}
+    if raw.get("dificultad") in LEVELS:
+        out["dificultad"] = raw["dificultad"]
+    if raw.get("ritmo") in PACES:
+        out["ritmo"] = raw["ritmo"]
+    if raw.get("controles") in {c["id"] for c in options.get("controles") or []}:
+        out["controles"] = raw["controles"]
+    themes = {t["id"] for t in options.get("temas") or []}
+    if themes and raw.get("tema") in themes | {OWN_THEME}:
+        out["tema"] = raw["tema"]
+    return out
+
+
+def _squash(value) -> str:
+    return " ".join((" ".join(value) if isinstance(value, list) else str(value or "")).split())
+
+
+def personalized_sections(tipo: dict, opts: dict, prompt: str) -> list[str]:
+    """Secciones del prompt que no son las que arman las opciones: el usuario las escribió a mano.
+    No cuenta Estilo, que también escribe el editor de diseño. Lo calcula el servidor; no se le cree
+    a la interfaz."""
+    if not tipo.get("plantilla"):
+        return []
+    sections, _ = load_sections()
+    current = from_text(prompt, sections)
+    expected = render_sections(tipo["plantilla"], tipo["opciones"], opts)
+    return [s["id"] for s in sections
+            if s["id"] != "estilo" and _squash(current.get(s["id"])) != _squash(expected.get(s["id"]))]
+
+
+def param_sections(tipo: dict, opts: dict) -> dict[str, set[str]]:
+    """En qué secciones aparece cada parámetro (también dentro del texto de controles)."""
+    options, plantilla = tipo.get("opciones") or {}, tipo.get("plantilla") or {}
+    slot_text = {k: v for k, v in option_values(options, opts).items() if k in SECTION_SLOTS}
+    params = {p["id"] for p in options.get("parametros") or []}
+    out: dict[str, set[str]] = {p: set() for p in params}
+    for sid, v in plantilla.items():
+        text = " ".join(v) if isinstance(v, list) else str(v)
+        text = PLACEHOLDER_RE.sub(lambda m: slot_text.get(m.group(1), m.group(0)), text)
+        for name in PLACEHOLDER_RE.findall(text):
+            if name in params:
+                out[name].add(sid)
+    return out
+
+
+def criteria_for(tipo: dict, opts: dict, personalized: list[str]) -> tuple[list[dict], list[str]]:
+    """Los criterios de la plantilla con los números de las opciones. Se omiten los que usan un
+    parámetro de una sección escrita a mano: ese número ya no es el de las opciones."""
+    values = option_values(tipo.get("opciones") or {}, opts)
+    where = param_sections(tipo, opts)
+    manual = set(personalized)
+    out, omitted = [], []
+    for c in tipo.get("criterios") or []:
+        raw = c["texto"] + " " + " ".join(str(x.get("espera") or "") for x in c["como_verificar"])
+        if any(where.get(name, set()) & manual for name in PLACEHOLDER_RE.findall(raw)):
+            omitted.append(c["id"])
+            continue
+        out.append({"id": c["id"], "texto": fill(c["texto"], values),
+                    "como_verificar": [{**x, "espera": fill(str(x["espera"]), values)} if "espera" in x else dict(x)
+                                       for x in c["como_verificar"]]})
+    return out, omitted

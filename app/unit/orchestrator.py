@@ -341,6 +341,14 @@ class Unit:
         if self.mode == "clasico":
             step = run.step(O, "Template", self.run.request.get("clasico_nombre") or self.clasico or "clásico")
             run.out(step, "plantilla editada" if self.run.request.get("clasico_editado") else "plantilla sin cambios")
+            opts = self.run.request.get("opciones")
+            if opts:
+                step = run.step(O, "Options", " · ".join(x for x in (opts.get("dificultad"), opts.get("ritmo"),
+                                                                     opts.get("controles"), opts.get("tema")) if x))
+                manual = opts.get("personalizado") or []
+                omitted = self.run.request.get("criterios_omitidos") or []
+                run.out(step, (f"escrito a mano: {', '.join(manual)}" if manual else "todas las secciones de las opciones")
+                        + (f" · {len(omitted)} criterio(s) omitido(s)" if omitted else ""))
             for item in self.lookalikes[:3]:
                 run.text(O, clip(("parecido activo · solo para jugar en privado: " if item.get("bloquea") else "aviso: ")
                                  + str(item.get("nota") or ""), 160), tone="warn")
@@ -912,6 +920,8 @@ class Unit:
             "clasico_nombre": self.run.request.get("clasico_nombre"),
             "clasico_editado": self.run.request.get("clasico_editado"),
             "test_hooks": self.test_hooks,
+            "opciones": self.run.request.get("opciones"),
+            "criterios_omitidos": self.run.request.get("criterios_omitidos") or [],
             # % de criterios de la plantilla cumplidos en la versión final (y en cada versión probada).
             "criterios": self.criteria_summary(self.final_version) if self.criteria else None,
             "criterios_por_version": {str(v): self.criteria_summary(v)["pct"] for v in sorted(self.crit)} if self.criteria else None,

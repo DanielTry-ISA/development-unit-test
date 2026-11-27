@@ -35,6 +35,9 @@ class RunRequest(BaseModel):
     # Diseño visual elegido (config/diseno.json), solo si la sección Estilo es la que armó el editor.
     # Los parecidos con un clásico no se reciben: el servidor los calcula (diseno.parecidos).
     diseno: dict | None = None
+    # Opciones de la vista «Rápido» (tema, dificultad, ritmo, controles). Qué secciones se escribieron a
+    # mano lo vuelve a calcular el servidor.
+    opciones: dict | None = None
 
 
 @app.middleware("http")
@@ -116,12 +119,22 @@ async def create_run(req: RunRequest):
     request = {"prompt": prompt, "models": models, "max_rounds": req.max_rounds,
                "use_skills": req.use_skills, "agents": chosen, "mode": req.mode}
     if tipo:
+        # Opciones elegidas: el prompt «sin editar» es el que arman esas opciones.
+        opts = clasicos.normalize_choice(tipo, req.opciones)
+        personal = clasicos.personalized_sections(tipo, opts, prompt)
+        expected = clasicos.to_text(clasicos.render_sections(tipo["plantilla"], tipo["opciones"], opts),
+                                    clasicos.load_sections()[0]) if tipo.get("plantilla") else tipo["prompt"]
         request |= {"clasico": tipo["id"], "clasico_nombre": tipo["nombre"],
-                    "clasico_editado": " ".join(prompt.split()) != " ".join(tipo["prompt"].split())}
-        # Criterios de aceptación, estado para las pruebas y skills de la plantilla: quedan en la
-        # solicitud para que la corrida no dependa de cambios futuros de config/clasicos.json.
+                    "clasico_editado": " ".join(prompt.split()) != " ".join(expected.split())}
+        if tipo.get("plantilla"):
+            request["opciones"] = {**opts, "personalizado": personal}
+        # Criterios de aceptación (con los números de las opciones), estado para las pruebas y skills de
+        # la plantilla: quedan en la solicitud para que la corrida no dependa de cambios futuros.
         if tipo.get("criterios"):
-            request |= {"criterios": tipo["criterios"], "estado": tipo.get("estado") or {}}
+            criteria, omitted = clasicos.criteria_for(tipo, opts, personal)
+            request |= {"criterios": criteria, "estado": tipo.get("estado") or {}}
+            if omitted:
+                request["criterios_omitidos"] = omitted
         if tipo.get("skills"):
             request["skills_plantilla"] = tipo["skills"]
         design = diseno.normalize_choice(req.diseno)

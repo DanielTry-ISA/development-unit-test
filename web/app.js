@@ -76,7 +76,7 @@ const state = {
   tipoId: null,               // plantilla elegida en Crea un clásico
   drafts: { libre: "", clasico: {}, tipo: null },
   schema: [],                 // secciones del prompt (config/secciones.json)
-  view: { libre: "secciones", clasico: "secciones" },  // cómo se edita en cada modo
+  view: { libre: "secciones", clasico: "rapido" },  // cómo se edita en cada modo
   runsById: new Map(),
 };
 
@@ -398,7 +398,7 @@ function renderDetail() {
   if (t.criterios?.length) {
     box.append(h("div", "dlabel", `qué se verifica (${t.criterios.length} criterios)`));
     const crit = h("ul", "dcrit");
-    for (const c of t.criterios) crit.append(h("li", null, c.texto));
+    for (const c of window.Opciones?.criterios(t.id) || t.criterios) crit.append(h("li", null, c.texto));
     box.append(crit);
   }
 }
@@ -481,25 +481,31 @@ function resetTemplate() {
   const t = currentTipo();
   if (!t) return;
   window.Diseno?.reset(t.id);
+  window.Opciones?.reset(t.id);
   loadEditor(t.prompt);
   saveDraft();
   const view = currentView();
-  if (view !== "diseno") (view === "secciones" ? $("#sections .sfield") : $("#prompt"))?.focus();
+  if (view !== "rapido") (view === "secciones" ? $("#sections .sfield") : $("#prompt"))?.focus();
 }
 
 // ── editor del prompt: por secciones o texto completo ─────────────
 // El texto completo (#prompt) es siempre lo que se guarda y se envía. La vista por secciones lo
 // reparte en campos y, con cada cambio, lo vuelve a armar en el mismo orden que el servidor
 // (app/clasicos.py → to_text): una plantilla sin cambios da exactamente el mismo texto.
-// En «Crea un clásico» hay una tercera vista, el diseño visual (web/diseno.js), que escribe la
-// sección Estilo con ajustes de alto nivel.
+// En «Crea un clásico» la vista por defecto es «Rápido»: opciones (web/opciones.js) que escriben las
+// secciones —tema, dificultad, ritmo y controles— y el diseño visual (web/diseno.js), que escribe la
+// sección Estilo. «Ver o editar el prompt completo» lleva a las secciones.
 function designAvailable() {
   return state.mode === "clasico" && !!currentTipo() && !!window.Diseno?.available();
 }
 
+function quickAvailable() {
+  return state.mode === "clasico" && !!currentTipo() && (!!window.Opciones?.available(currentTipo()) || designAvailable());
+}
+
 function currentView() {
   const view = state.view[state.mode];
-  if (view === "diseno" && designAvailable()) return "diseno";
+  if ((view === "rapido" || view === "diseno") && quickAvailable()) return "rapido";
   return state.schema.length && view !== "texto" ? "secciones" : "texto";
 }
 
@@ -599,7 +605,7 @@ function renderSections(values) {
     if (s.id === "estilo" && designAvailable()) {
       const go = h("button", "linkish sec-link", "◑ diseñar el estilo con épocas y paletas arcade");
       go.type = "button";
-      go.addEventListener("click", () => setView("diseno"));
+      go.addEventListener("click", () => { setView("rapido"); $("#studio")?.scrollIntoView({ block: "start" }); });
       row.append(go);
     }
     box.append(row);
@@ -639,16 +645,18 @@ function applyView() {
   $("#sections").hidden = !sections;
   $("#prompt").hidden = view !== "texto";
   $("#composer").dataset.editorView = view;
-  const designBtn = $('.view-toggle [data-view="diseno"]');
-  if (designBtn) designBtn.hidden = !designAvailable();
+  const quickBtn = $('.view-toggle [data-view="rapido"]');
+  if (quickBtn) quickBtn.hidden = !quickAvailable();
   for (const b of document.querySelectorAll("[data-view]")) {
     b.setAttribute("aria-pressed", String(b.dataset.view === view));
   }
   if (sections) renderSections(parsePrompt($("#prompt").value));
-  if (view === "diseno") window.Diseno.show(currentTipo());
+  if (view === "rapido" && window.Opciones?.available(currentTipo())) window.Opciones.show(currentTipo());
+  else window.Opciones?.hide();
+  if (view === "rapido" && designAvailable()) window.Diseno.show(currentTipo());
   else window.Diseno?.hide();
-  $("#editor-lead").textContent = view === "diseno"
-    ? "Elige una época arcade, una paleta y los ajustes: el diseño se escribe en la sección Estilo. La vista previa es aproximada."
+  $("#editor-lead").textContent = view === "rapido"
+    ? "Elige el tema, la dificultad, el ritmo y los controles, y abajo el estilo visual: todo se escribe en las secciones del prompt."
     : view === "texto"
     ? "Es el texto completo que recibe la unidad. Edítalo libremente: al volver a «por secciones» se reparte en sus partes."
     : state.mode === "clasico"
@@ -683,7 +691,10 @@ function restorePrefs() {
   state.mode = mode === "clasico" && tipos.length ? "clasico" : "libre";
   const view = readJSON(VIEW_KEY, {}) || {};
   for (const key of ["libre", "clasico"]) {
-    state.view[key] = view[key] === "texto" || (key === "clasico" && view[key] === "diseno") ? view[key] : "secciones";
+    // En «Crea un clásico» la vista por defecto es «Rápido» (la vieja «diseño visual» quedó dentro de ella).
+    const v = view[key] === "diseno" ? "rapido" : view[key];
+    state.view[key] = v === "texto" || v === "secciones" || (key === "clasico" && v === "rapido") ? v
+      : key === "clasico" ? "rapido" : "secciones";
   }
 }
 
@@ -937,6 +948,8 @@ async function startRun() {
     // Si la sección Estilo es la que armó el diseño visual, el diseño queda en request.json.
     const design = window.Diseno?.choice(state.tipoId, parsePrompt(prompt).estilo);
     if (design) body.diseno = design;
+    const options = window.Opciones?.choice(state.tipoId);
+    if (options) body.opciones = options;
   }
   $("#start").disabled = true;
   try {
@@ -1092,6 +1105,20 @@ function renderCompare(s) {
     const wrap = h("div");
     wrap.append(table);
     parts.push(wrap);
+  }
+  // Opciones de la vista «Rápido»: dificultad, ritmo y tema.
+  const byOpt = s.by_opciones || {};
+  const OPT_ROWS = [
+    ["corridas", (g) => String(g.runs)],
+    ["aprobadas", (g) => pctOf(g.approved_pct)],
+    ["criterios cumplidos", (g) => pctOf(g.criterios_pct)],
+    ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+    ["tokens", (g) => fmtTok(g.avg_tokens)],
+  ];
+  const ORDER = { facil: 0, normal: 1, dificil: 2, tranquilo: 0, clasico: 1, frenetico: 2 };
+  for (const [key, title] of [["dificultad", "por dificultad"], ["ritmo", "por ritmo"], ["tema", "por tema"]]) {
+    const groups = Object.entries(byOpt[key] || {}).sort((a, b) => (ORDER[a[0]] ?? 9) - (ORDER[b[0]] ?? 9) || a[0].localeCompare(b[0]));
+    if (groups.length) parts.push(groupTable(title, groups, OPT_ROWS));
   }
   box.hidden = !parts.length;
   box.append(...parts);
@@ -1313,10 +1340,23 @@ async function init() {
   if (design?.warnings?.length) warnings.push(`config/diseno.json: ${design.warnings.join(" · ")}`);
   if (warnings.length) notice(warnings.join(" — "), "error");
   // Diseño visual: lee y escribe la sección Estilo del prompt a través de estas funciones.
+  window.Opciones?.init({
+    tipo: (id) => state.catalog.tipos.find((t) => t.id === id) || null,
+    values: () => parsePrompt($("#prompt").value),
+    serialize: (values) => serializeSections(values),
+    label: (sid) => state.schema.find((s) => s.id === sid)?.etiqueta || sid,
+    setValues: (values) => {
+      $("#prompt").value = serializeSections(values);
+      updateEditor();
+      saveDraft();
+      window.Diseno?.refresh?.();
+    },
+    showFull: () => setView("secciones"),
+  });
   window.Diseno?.init(design, {
     ok: () => state.schema.some((s) => s.id === "estilo" && !s.lista),
     estilo: () => parsePrompt($("#prompt").value).estilo || "",
-    plantilla: () => (currentTipo() ? parsePrompt(currentTipo().prompt).estilo || "" : ""),
+    plantilla: () => (currentTipo() ? window.Opciones?.estilo(currentTipo()) ?? parsePrompt(currentTipo().prompt).estilo ?? "" : ""),
     reglas: () => parsePrompt($("#prompt").value).reglas || [],
     textos: () => parsePrompt($("#prompt").value),
     promptLength: (text) => serializeSections({ ...parsePrompt($("#prompt").value), estilo: text }).length,

@@ -295,6 +295,57 @@ Están en `config/clasicos.json`, una por tipo:
 Si una plantilla está mal escrita se omite, y el aviso sale en la interfaz. También hay aviso si su
 nombre, resumen, características o texto nombran una marca de `config/marcas.json`.
 
+#### Opciones en vez de texto: la vista «Rápido»
+
+En «Crea un clásico» la vista por defecto es **⚡ rápido**:
+- **Tarjetas de tema:** solo en el laberinto, los bloques y los invasores. Hay 3 temas y la opción
+  **Propio**, para escribirlo con tus palabras.
+- **Tres selectores:** dificultad (fácil, normal, difícil), ritmo (tranquilo, clásico, frenético) y
+  controles.
+- **El editor de estilo de siempre** (ver [Diseño visual](#diseño-visual)).
+
+**Ver o editar el prompt completo** abre las 11 secciones. Las opciones escriben las secciones, igual
+que el diseño escribe Estilo. Debajo de los selectores se ven los números que salen de la elección.
+
+- **Cómo está hecho:** la plantilla (`plantilla` en `config/clasicos.json`) trae espacios `{parametro}`,
+  y `opciones` los llena:
+  - `parametros`: de 3 a 5 números (vidas, velocidades, intervalos, aumentos). Cada uno tiene un valor
+    por dificultad y, si el ritmo lo afecta, un multiplicador por ritmo (clásico = 1). Por ejemplo, la
+    velocidad inicial de las polillas es 3,5, 4,5 o 5,5 casillas/s, y se multiplica por 0,8 en
+    tranquilo y por 1,2 en frenético.
+  - `controles`: el texto completo de la sección Controles para cada forma de jugar que tenga sentido
+    (teclado, mouse, táctil).
+  - `temas`: el texto de Tema y de Estilo, y las palabras del tema (`{jugador}`, `{perseguidores}`,
+    `{poder}`…). Todos los temas de una plantilla usan esas palabras con el mismo género y número,
+    así las reglas siguen bien escritas.
+- **Por defecto no cambia nada:** con Normal + Clásico y los primeros controles y tema, el prompt es
+  idéntico al de antes. `pruebas/prompts_de_referencia.json` guarda esos 14 textos y la prueba los
+  compara letra por letra. Las opciones reemplazan texto de la plantilla, no lo agregan.
+- **Edición a mano:** si escribes una sección a mano, las opciones que dependen de ella se marcan
+  **personalizado** y ya no la pisan. Nunca se lee el texto de vuelta para reconstruir las opciones:
+  solo se compara cada sección con la que arman las opciones elegidas. **↺ volver a las opciones**
+  reescribe esas secciones; Estilo queda como está porque es del editor de diseño.
+- **Al crear el juego:** la interfaz manda las opciones (`opciones`) y el servidor vuelve a calcular
+  qué secciones son a mano. Llena los criterios con los números elegidos y omite los que usan un número
+  de una sección escrita a mano (`criterios_omitidos`). Todo queda en `request.json` y en
+  `metrics.json`, y las métricas comparan **por dificultad**, **por ritmo** y **por tema**.
+- **Propiedad intelectual de los temas:** son propios (por ejemplo, un conejo que recoge zanahorias
+  perseguido por comadrejas, o un espantapájaros contra una plaga de langostas). Evitan las figuras ya
+  marcadas: bola que come, fantasmas, piezas de 4 bloques, gemas en columnas, plataformas rojas con
+  escaleras. La prueba pasa cada combinación por `config/marcas.json` y por los parecidos del diseño.
+  El tema propio es texto libre y usa los avisos que ya existen.
+
+**Prueba:** `python -m pruebas.probar_plantillas --navegador` recorre las 405 combinaciones de las 14
+plantillas (dificultad × ritmo × controles × tema) y verifica:
+- que no queden espacios `{…}` sin llenar;
+- que el prompt no pase de 3.000 caracteres, también con el Estilo del editor de diseño (el más largo
+  mide 2.789);
+- que no haya marcas ni parecidos con el diseño de fábrica, y que los números tengan sentido;
+- que Normal + Clásico dé el prompt de antes;
+- que el navegador arme exactamente el mismo prompt que Python.
+
+Sin `--navegador` hace solo la parte de Python.
+
 #### Criterios de aceptación por plantilla
 
 Cada plantilla trae de 6 a 10 **criterios verificables** (`criterios`, 116 en total) y el **estado**
@@ -717,7 +768,10 @@ config/                   unit.json (unidad), providers.json (proveedores), secc
                           paletas y reglas del diseño visual) y marcas.json (lista simple de marcas
                           para avisar)
 skills/                   skills por capa (usuario, plataforma, comunidad)
-web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual
+web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
+                          opciones.js y opciones.css la vista «Rápido»
+pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones) y los prompts
+                          de referencia
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

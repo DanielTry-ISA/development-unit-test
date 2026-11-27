@@ -1717,6 +1717,10 @@ window.Diseno = (() => {
       return { epoca: x.epoca, paleta: x.paleta, dibujo: x.dibujo, pixel: String(x.pixel), fondo: x.fondo,
         pantalla: x.pantalla, efectos: x.efectos, hud: x.hud, letras: x.letras, colores: { ...x.colores } };
     },
+    // Cuando otra parte (las opciones) cambia el prompt: el estado y el largo del texto.
+    refresh() { if (root && !root.hidden && d && prof) status(); },
+    // El texto de Estilo que arma el diseño guardado (o el de fábrica) de un tipo.
+    texto(id) { return D && id ? textFor(designFor(id), profileOf(id)) : null; },
     // Parecidos que salen solo de lo escrito (tema, reglas…): los muestra el aviso bajo el editor.
     // Los de época y colores van en los chequeos del diseño, con su «arreglar».
     avisos(id, values) {

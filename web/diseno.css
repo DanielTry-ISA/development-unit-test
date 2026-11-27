@@ -1,6 +1,6 @@
 /* Diseño visual de «Crea un clásico» (web/diseno.js). Usa las variables de styles.css. */
-.composer[data-editor-view="diseno"] .workbench { grid-template-columns: minmax(0, 1fr); }
-.composer[data-editor-view="diseno"] #detail { display: none; }
+.composer[data-editor-view="rapido"] .workbench { grid-template-columns: minmax(0, 1fr); }
+.composer[data-editor-view="rapido"] #detail { display: none; }
 
 .studio { display: flex; flex-direction: column; gap: 10px; }
 .st-head { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; }

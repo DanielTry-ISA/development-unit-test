@@ -18,6 +18,7 @@
 </script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="diseno.css">
+<link rel="stylesheet" href="opciones.css">
 </head>
 <body>
 <header class="top">
@@ -56,13 +57,14 @@
     <div class="editor">
       <div class="editor-head">
         <div class="seg view-toggle" role="group" aria-label="Cómo editar el prompt">
+          <button type="button" data-view="rapido" aria-pressed="false" title="Elegir tema, dificultad, ritmo, controles y estilo visual con opciones" hidden>⚡ rápido</button>
           <button type="button" data-view="secciones" aria-pressed="true" title="Editar el prompt por partes, con ayuda en cada una">☰ por secciones</button>
           <button type="button" data-view="texto" aria-pressed="false" title="Editar el texto completo que recibe la unidad">✎ texto completo</button>
-          <button type="button" data-view="diseno" aria-pressed="false" title="Diseñar el aspecto del juego con épocas, paletas y reglas arcade" hidden>◑ diseño visual</button>
         </div>
         <span id="editor-lead" class="editor-lead"></span>
       </div>
       <div id="sections" class="sections" hidden></div>
+      <div id="quick" class="quick" hidden></div>
       <div id="studio" class="studio" hidden></div>
       <textarea id="prompt" rows="6" maxlength="3000" placeholder="Describe tu juego con tus palabras… p. ej. un arcade donde un gato esquiva pepinos que caen del cielo"></textarea>
       <div class="tbar">
@@ -117,6 +119,7 @@
 </section>
 
 <script src="diseno.js"></script>
+<script src="opciones.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

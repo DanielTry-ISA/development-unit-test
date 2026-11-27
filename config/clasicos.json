@@ -31,17 +31,17 @@
         "idea": "Juego tipo rompe-ladrillos (pelota y paleta), arcade clásico de partidas cortas.",
         "tema": "un taller de vitrales; una paleta de cobre devuelve una chispa de luz contra paneles de vidrio de colores.",
         "objetivo": "romper todos los paneles de cada nivel sin dejar caer la chispa.",
-        "controles": "← → o A D mueven la paleta (también sigue al mouse); Espacio o clic lanza la chispa.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 480×640. Arriba, un muro de 6 filas × 10 columnas de paneles.",
           "La chispa rebota en las paredes y el techo; si cae por debajo de la paleta, se pierde una vida.",
           "El ángulo de rebote depende de dónde toca la paleta: al centro sale recta y en los bordes sale inclinada (máximo 60°).",
           "Las 2 filas de arriba son de vidrio grueso: necesitan 2 golpes y se agrietan con el primero.",
-          "Al romper un panel hay 10 % de probabilidad de que caiga una cápsula que alarga la paleta durante 10 s."
+          "Al romper un panel hay {prob_capsula} % de probabilidad de que caiga una cápsula que alarga la paleta durante {capsula_s} s."
         ],
         "puntaje": "10 por panel y 30 por panel grueso.",
-        "vidas": "3. Al perder la última, pantalla de fin con el puntaje.",
-        "dificultad": "la chispa empieza a 300 px/s, sube 4 % cada 10 golpes y su tope es 600 px/s. Cada nivel agrega una fila.",
+        "vidas": "{vidas}. Al perder la última, pantalla de fin con el puntaje.",
+        "dificultad": "la chispa empieza a {vel_chispa} px/s, sube 4 % cada 10 golpes y su tope es {vel_tope} px/s. Cada nivel agrega una fila.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y nivel; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "fondo azul noche, paneles de colores con borde claro y partículas de vidrio al romperse."
       },
@@ -58,12 +58,12 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
@@ -80,23 +80,23 @@
         },
         {
           "id": "vel-inicial",
-          "texto": "La chispa sale a 300 px/s.",
+          "texto": "La chispa sale a {vel_chispa} px/s.",
           "como_verificar": [
             {
               "campo": "vel_chispa",
               "ms": 0,
-              "espera": "= 300"
+              "espera": "= {vel_chispa}"
             }
           ]
         },
         {
           "id": "vel-tope",
-          "texto": "La chispa nunca pasa de 600 px/s.",
+          "texto": "La chispa nunca pasa de {vel_tope} px/s.",
           "como_verificar": [
             {
               "campo": "vel_chispa",
               "ms": "siempre",
-              "espera": "<= 600"
+              "espera": "<= {vel_tope}"
             }
           ]
         },
@@ -107,7 +107,7 @@
             {
               "campo": "vidas",
               "ms": "siempre",
-              "espera": "entre 0 y 3"
+              "espera": "entre 0 y {vidas}"
             }
           ]
         },
@@ -159,6 +159,92 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_chispa",
+            "nombre": "velocidad inicial de la chispa",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 240,
+              "normal": 300,
+              "dificil": 360
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "vel_tope",
+            "nombre": "velocidad máxima de la chispa",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 480,
+              "normal": 600,
+              "dificil": 720
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "prob_capsula",
+            "nombre": "probabilidad de cápsula",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 20,
+              "normal": 10,
+              "dificil": 5
+            }
+          },
+          {
+            "id": "capsula_s",
+            "nombre": "duración de la cápsula",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 15,
+              "normal": 10,
+              "dificil": 7
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado y mouse",
+            "texto": "← → o A D mueven la paleta (también sigue al mouse); Espacio o clic lanza la chispa."
+          },
+          {
+            "id": "mouse",
+            "nombre": "solo mouse",
+            "texto": "el mouse mueve la paleta y el clic lanza la chispa."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "arrastrar el dedo mueve la paleta; tocar la pantalla lanza la chispa."
+          }
+        ]
       }
     },
     {
@@ -182,20 +268,20 @@
       ],
       "plantilla": {
         "idea": "Juego tipo disparos fijos (formación de invasores), arcade clásico.",
-        "tema": "un faro en la costa defiende el puerto de una flota de medusas luminosas que baja del cielo nocturno.",
+        "tema": "{tema}",
         "objetivo": "aguantar oleada tras oleada y sumar el mayor puntaje.",
-        "controles": "← → o A D mueven el faro por la franja de abajo; Espacio o clic dispara un rayo hacia arriba (máximo 2 rayos en pantalla).",
+        "controles": "{controles}",
         "reglas": [
-          "Canvas de 640×480. Formación de 4 filas × 9 medusas que va de lado a lado y baja 16 px cada vez que toca un borde.",
-          "Las medusas de la fila más baja sueltan gotas hacia el faro de vez en cuando.",
-          "Cada 8 s una medusa deja la formación y baja en picada, en curva, hacia el faro.",
-          "2 rocas protegen el faro: pierden un trozo con cada impacto, de los dos lados, y se regeneran un poco al empezar cada oleada."
+          "Canvas de 640×480. Formación de 4 filas × 9 {enemigos} que va de lado a lado y baja {bajada_px} px cada vez que toca un borde.",
+          "Las {enemigos} de la fila más baja sueltan {proyectiles} hacia {el_jugador} de vez en cuando.",
+          "Cada {picada_s} s una {enemigo} deja la formación y baja en picada, en curva, hacia {el_jugador}.",
+          "2 {protecciones} protegen {el_jugador}: pierden un trozo con cada impacto, de los dos lados, y se regeneran un poco al empezar cada oleada."
         ],
-        "puntaje": "según el color de la medusa: 15 la celeste, 25 la rosada y 40 la dorada; 120 por una medusa en picada.",
-        "vidas": "3. Cada gota o choque quita una; si la formación llega a la altura del faro, la partida termina.",
-        "dificultad": "la formación se acelera a medida que quedan menos medusas; cada oleada nueva empieza 10 % más rápida y un poco más abajo.",
+        "puntaje": "según el color de la {enemigo}: 15 la {c1}, 25 la {c2} y 40 la {c3}; 120 por una {enemigo} en picada.",
+        "vidas": "{vidas}. Cada {proyectil} o choque quita una; si la formación llega a la altura {del_jugador}, la partida termina.",
+        "dificultad": "la formación se acelera a medida que quedan menos {enemigos}; cada oleada nueva empieza {aceleracion} % más rápida y un poco más abajo.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y oleada; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "cielo azul oscuro con estrellas, medusas celestes, rosadas y doradas que laten, rayo amarillo."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -212,18 +298,18 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
         {
           "id": "formacion-inicial",
-          "texto": "La primera oleada trae 4 filas × 9 enemigos: 36.",
+          "texto": "La primera oleada trae 4 filas × 9 {enemigos}: 36.",
           "como_verificar": [
             {
               "campo": "enemigos",
@@ -234,7 +320,7 @@
         },
         {
           "id": "protecciones",
-          "texto": "Al empezar hay 2 rocas que protegen al jugador.",
+          "texto": "Al empezar hay 2 {protecciones} que protegen al jugador.",
           "como_verificar": [
             {
               "campo": "protecciones",
@@ -261,7 +347,7 @@
             {
               "campo": "vidas",
               "ms": "siempre",
-              "espera": "entre 0 y 3"
+              "espera": "entre 0 y {vidas}"
             }
           ]
         },
@@ -278,7 +364,7 @@
         },
         {
           "id": "bajada",
-          "texto": "La formación baja 16 px cada vez que toca un borde.",
+          "texto": "La formación baja {bajada_px} px cada vez que toca un borde.",
           "como_verificar": [
             {
               "campo": "formacion_y",
@@ -288,7 +374,7 @@
         },
         {
           "id": "picada",
-          "texto": "Cada 8 s un enemigo deja la formación y baja en picada, en curva.",
+          "texto": "Cada {picada_s} s una {enemigo} deja la formación y baja en picada, en curva.",
           "como_verificar": [
             {
               "campo": "en_picada",
@@ -324,6 +410,146 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "bajada_px",
+            "nombre": "lo que baja la formación",
+            "unidad": "px",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 12,
+              "normal": 16,
+              "dificil": 20
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "picada_s",
+            "nombre": "cada cuánto baja uno en picada",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 12,
+              "normal": 8,
+              "dificil": 5
+            },
+            "ritmo": {
+              "tranquilo": 1.25,
+              "clasico": 1,
+              "frenetico": 0.75
+            }
+          },
+          {
+            "id": "aceleracion",
+            "nombre": "aceleración por oleada",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 10,
+              "dificil": 15
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado y clic",
+            "texto": "← → o A D mueven {el_jugador} por la franja de abajo; Espacio o clic dispara {un_disparo} hacia arriba (máximo 2 {disparos} en pantalla)."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "tocar a la izquierda o a la derecha {del_jugador} lo mueve; tocar arriba dispara {un_disparo} (máximo 2 {disparos} en pantalla)."
+          }
+        ],
+        "temas": [
+          {
+            "id": "puerto",
+            "nombre": "Faro del puerto",
+            "resumen": "un faro contra medusas luminosas",
+            "valores": {
+              "tema": "un faro en la costa defiende el puerto de una flota de medusas luminosas que baja del cielo nocturno.",
+              "estilo": "cielo azul oscuro con estrellas, medusas celestes, rosadas y doradas que laten, rayo amarillo.",
+              "el_jugador": "el faro",
+              "del_jugador": "del faro",
+              "enemigos": "medusas",
+              "enemigo": "medusa",
+              "proyectiles": "gotas",
+              "proyectil": "gota",
+              "protecciones": "rocas",
+              "un_disparo": "un rayo",
+              "disparos": "rayos",
+              "c1": "celeste",
+              "c2": "rosada",
+              "c3": "dorada"
+            }
+          },
+          {
+            "id": "huerto",
+            "nombre": "Huerto al amanecer",
+            "resumen": "un espantapájaros contra una plaga de langostas",
+            "valores": {
+              "tema": "un espantapájaros sobre rieles defiende el huerto de una plaga de langostas que baja del cielo al amanecer.",
+              "estilo": "cielo naranja del amanecer, langostas verdes, pardas y doradas que aletean, calabazas grandes y chorros de agua celeste.",
+              "el_jugador": "el espantapájaros",
+              "del_jugador": "del espantapájaros",
+              "enemigos": "langostas",
+              "enemigo": "langosta",
+              "proyectiles": "semillas",
+              "proyectil": "semilla",
+              "protecciones": "calabazas",
+              "un_disparo": "un chorro de agua",
+              "disparos": "chorros",
+              "c1": "verde",
+              "c2": "parda",
+              "c3": "dorada"
+            }
+          },
+          {
+            "id": "nevada",
+            "nombre": "Aldea nevada",
+            "resumen": "un trineo contra nubes de tormenta",
+            "valores": {
+              "tema": "un trineo defiende una aldea de la montaña de una bandada de nubes de tormenta que baja del cielo.",
+              "estilo": "noche nevada, nubes grises, violetas y blancas con cara de enojo, torres de nieve y bolas de nieve con estela.",
+              "el_jugador": "el trineo",
+              "del_jugador": "del trineo",
+              "enemigos": "nubes",
+              "enemigo": "nube",
+              "proyectiles": "piedras de granizo",
+              "proyectil": "piedra de granizo",
+              "protecciones": "torres de nieve",
+              "un_disparo": "una bola de nieve",
+              "disparos": "bolas de nieve",
+              "c1": "gris",
+              "c2": "violeta",
+              "c3": "blanca"
+            }
+          }
+        ]
       }
     },
     {
@@ -349,17 +575,17 @@
         "idea": "Juego tipo disparos multidireccionales con inercia, arcade clásico.",
         "tema": "un dron de limpieza orbital destruye chatarra espacial que flota alrededor de un planeta.",
         "objetivo": "limpiar cada oleada de chatarra sin chocar.",
-        "controles": "← → o A D giran el dron; ↑ o W acelera; Espacio o clic dispara; ↓ o S activa un escudo de 2 s que se recarga en 8 s.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 800×600. Lo que sale por un borde entra por el opuesto (dron, disparos y chatarra).",
           "El dron tiene inercia: acelera a 300 px/s², pierde un 1 % de velocidad por cuadro y no pasa de 400 px/s.",
-          "Cada oleada empieza con 3 chatarras grandes. Una grande se parte en 2 medianas y una mediana en 3 pequeñas, más rápidas.",
-          "Cada disparo dura 1 s y hay como máximo 4 a la vez.",
-          "Desde la oleada 3, cada 20 s aparece un imán que flota despacio y durante 4 s atrae hacia el dron la chatarra cercana; se destruye con 3 disparos."
+          "Cada oleada empieza con {chatarra_inicial} chatarras grandes. Una grande se parte en 2 medianas y una mediana en 3 pequeñas, más rápidas.",
+          "Cada disparo dura 1 s y hay como máximo {max_disparos} a la vez.",
+          "Desde la oleada 3, cada {iman_s} s aparece un imán que flota despacio y durante 4 s atrae hacia el dron la chatarra cercana; se destruye con 3 disparos."
         ],
         "puntaje": "15 por chatarra grande, 40 por mediana, 90 por pequeña y 250 por imán. Vida extra al completar cada 4 oleadas.",
-        "vidas": "3. Tras perder una, el dron reaparece en el centro con 2 s de invulnerabilidad.",
-        "dificultad": "cada oleada suma una chatarra grande y la chatarra va un 8 % más rápido.",
+        "vidas": "{vidas}. Tras perder una, el dron reaparece en el centro con 2 s de invulnerabilidad.",
+        "dificultad": "cada oleada suma una chatarra grande y la chatarra va un {aumento} % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y oleada; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "formas rellenas de color: dron blanco y celeste, chatarra gris y óxido con bordes claros, fondo azul muy oscuro con un planeta grande a un costado."
       },
@@ -376,23 +602,23 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
         {
           "id": "oleada-inicial",
-          "texto": "La primera oleada empieza con 3 chatarras grandes.",
+          "texto": "La primera oleada empieza con {chatarra_inicial} chatarras grandes.",
           "como_verificar": [
             {
               "campo": "chatarra.grandes",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {chatarra_inicial}"
             }
           ]
         },
@@ -409,12 +635,12 @@
         },
         {
           "id": "max-disparos",
-          "texto": "Nunca hay más de 4 disparos a la vez.",
+          "texto": "Nunca hay más de {max_disparos} disparos a la vez.",
           "como_verificar": [
             {
               "campo": "disparos",
               "ms": "siempre",
-              "espera": "<= 4"
+              "espera": "<= {max_disparos}"
             }
           ]
         },
@@ -483,6 +709,87 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "chatarra_inicial",
+            "nombre": "chatarras grandes al empezar",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 2,
+              "normal": 3,
+              "dificil": 4
+            }
+          },
+          {
+            "id": "max_disparos",
+            "nombre": "disparos a la vez",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 6,
+              "normal": 4,
+              "dificil": 3
+            }
+          },
+          {
+            "id": "iman_s",
+            "nombre": "cada cuánto aparece el imán",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 30,
+              "normal": 20,
+              "dificil": 14
+            },
+            "ritmo": {
+              "tranquilo": 1.25,
+              "clasico": 1,
+              "frenetico": 0.75
+            }
+          },
+          {
+            "id": "aumento",
+            "nombre": "aumento de velocidad por oleada",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 8,
+              "dificil": 12
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "← → o A D giran el dron; ↑ o W acelera; Espacio o clic dispara; ↓ o S activa un escudo de 2 s que se recarga en 8 s."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "botones en pantalla para girar a cada lado, acelerar, disparar y un escudo de 2 s que se recarga en 8 s."
+          }
+        ]
       }
     },
     {
@@ -508,16 +815,16 @@
         "idea": "Juego tipo nave con scroll vertical (shoot 'em up), arcade clásico.",
         "tema": "una libélula mecánica sobrevuela un bosque y enfrenta enjambres de avispas robot.",
         "objetivo": "llegar al final del tramo y derrotar al jefe, una colmena blindada.",
-        "controles": "flechas o WASD mueven la libélula por toda la pantalla; Espacio (sostenido) dispara; Enter lanza una bomba que borra los disparos enemigos (3 por vida).",
+        "controles": "{controles}",
         "reglas": [
-          "Canvas de 480×720. El bosque se desplaza hacia abajo a 60 px/s.",
+          "Canvas de 480×720. El bosque se desplaza hacia abajo a {vel_scroll} px/s.",
           "Oleadas de 5 a 8 avispas con 3 patrones: fila recta, zigzag y círculo.",
           "Las avispas rojas sueltan una mejora: el disparo pasa de 1 a 2 y luego a 3 rayos en abanico.",
-          "A los 90 s aparece el jefe: 60 puntos de vida, va de lado a lado y dispara ráfagas en abanico.",
+          "A los {jefe_s} s aparece el jefe: {jefe_pv} puntos de vida, va de lado a lado y dispara ráfagas en abanico.",
           "Un impacto quita una vida y un nivel de mejora, y da 2 s de invulnerabilidad (la libélula parpadea)."
         ],
         "puntaje": "50 por avispa, 500 por oleada completa y 5000 por el jefe.",
-        "vidas": "3. Tras el jefe, el tramo vuelve a empezar más difícil.",
+        "vidas": "{vidas}. Tras el jefe, el tramo vuelve a empezar más difícil.",
         "dificultad": "en cada vuelta las avispas disparan un 25 % más seguido y el jefe tiene 20 puntos de vida más.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, bombas y la vida del jefe; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "bosque verde oscuro con copas de árboles redondas, avispas amarillas y negras, disparos brillantes."
@@ -537,34 +844,34 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
         {
           "id": "bombas-iniciales",
-          "texto": "Al empezar hay 3 bombas.",
+          "texto": "Al empezar hay {bombas} bombas.",
           "como_verificar": [
             {
               "campo": "bombas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {bombas}"
             }
           ]
         },
         {
           "id": "scroll",
-          "texto": "El bosque se desplaza a 60 px/s.",
+          "texto": "El bosque se desplaza a {vel_scroll} px/s.",
           "como_verificar": [
             {
               "campo": "vel_scroll",
               "ms": 0,
-              "espera": "= 60"
+              "espera": "= {vel_scroll}"
             }
           ]
         },
@@ -597,7 +904,7 @@
         },
         {
           "id": "jefe",
-          "texto": "A los 90 s aparece el jefe con 60 puntos de vida.",
+          "texto": "A los {jefe_s} s aparece el jefe con {jefe_pv} puntos de vida.",
           "como_verificar": [
             {
               "campo": "jefe",
@@ -643,6 +950,92 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "bombas",
+            "nombre": "bombas por vida",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_scroll",
+            "nombre": "velocidad del bosque",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 60,
+              "normal": 60,
+              "dificil": 60
+            },
+            "ritmo": {
+              "tranquilo": 0.75,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          },
+          {
+            "id": "jefe_s",
+            "nombre": "cuándo aparece el jefe",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 90,
+              "normal": 90,
+              "dificil": 90
+            },
+            "ritmo": {
+              "tranquilo": 1.33,
+              "clasico": 1,
+              "frenetico": 0.67
+            }
+          },
+          {
+            "id": "jefe_pv",
+            "nombre": "vida del jefe",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 40,
+              "normal": 60,
+              "dificil": 90
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "flechas o WASD mueven la libélula por toda la pantalla; Espacio (sostenido) dispara; Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+          },
+          {
+            "id": "mouse",
+            "nombre": "mouse",
+            "texto": "la libélula sigue al mouse; el clic sostenido dispara y Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "la libélula sigue al dedo y dispara sola; tocar con dos dedos lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+          }
+        ]
       }
     },
     {
@@ -667,17 +1060,17 @@
         "idea": "Juego tipo defensa antimisiles, arcade clásico.",
         "tema": "un arrecife de coral se defiende de erizos que bajan desde la superficie; dos torres de burbujas los revientan.",
         "objetivo": "proteger los 4 corales del fondo durante el mayor número de oleadas.",
-        "controles": "el mouse mueve la mira y el clic dispara desde la torre en servicio más cercana. Con teclado, flechas o WASD mueven la mira a 400 px/s y Espacio dispara.",
+        "controles": "{controles}",
         "reglas": [
-          "Canvas de 800×600. Abajo hay 4 corales y 2 torres que comparten una reserva de 12 burbujas; la reserva recupera 1 burbuja cada 1,5 s, hasta 12.",
-          "La burbuja viaja hasta el punto apuntado y explota en un círculo que crece hasta 36 px de radio en 0,4 s y luego se achica.",
+          "Canvas de 800×600. Abajo hay 4 corales y 2 torres que comparten una reserva de {reserva} burbujas; la reserva recupera 1 burbuja cada {recarga_s} s, hasta {reserva}.",
+          "La burbuja viaja hasta el punto apuntado y explota en un círculo que crece hasta {radio} px de radio en 0,4 s y luego se achica.",
           "Todo erizo que toca el círculo revienta. Los erizos bajan con estela, en línea recta o en curva suave, hacia un coral o una torre.",
           "Un erizo que toca un coral lo destruye; una torre alcanzada queda fuera de servicio 5 s.",
           "Cada oleada trae entre 10 y 16 erizos; desde la oleada 3 algunos se dividen en 2 a mitad de camino."
         ],
         "puntaje": "15 por erizo, multiplicado por cuántos revienta la misma burbuja (×2, ×3…), y 60 por coral en pie al cerrar la oleada.",
         "vidas": "sin vidas; la partida termina cuando caen los 4 corales. Reventar 4 erizos con una sola burbuja recupera un coral perdido.",
-        "dificultad": "en cada oleada los erizos bajan un 8 % más rápido y llegan más juntos.",
+        "dificultad": "en cada oleada los erizos bajan un {aumento} % más rápido y llegan más juntos.",
         "pantallas": "inicio con los controles; juego con puntaje, oleada y reserva de burbujas; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "degradado de turquesa a azul profundo, corales de colores, explosiones de burbujas blancas."
       },
@@ -710,23 +1103,23 @@
         },
         {
           "id": "reserva-inicial",
-          "texto": "La reserva empieza con 12 burbujas.",
+          "texto": "La reserva empieza con {reserva} burbujas.",
           "como_verificar": [
             {
               "campo": "reserva",
               "ms": 0,
-              "espera": "= 12"
+              "espera": "= {reserva}"
             }
           ]
         },
         {
           "id": "reserva-valida",
-          "texto": "La reserva nunca pasa de 12 ni es negativa.",
+          "texto": "La reserva nunca pasa de {reserva} ni es negativa.",
           "como_verificar": [
             {
               "campo": "reserva",
               "ms": "siempre",
-              "espera": "entre 0 y 12"
+              "espera": "entre 0 y {reserva}"
             }
           ]
         },
@@ -759,7 +1152,7 @@
         },
         {
           "id": "explosion",
-          "texto": "La explosión crece hasta 36 px de radio en 0,4 s y luego se achica.",
+          "texto": "La explosión crece hasta {radio} px de radio en 0,4 s y luego se achica.",
           "como_verificar": [
             {
               "campo": "amenazas",
@@ -805,6 +1198,76 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "reserva",
+            "nombre": "burbujas en la reserva",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 16,
+              "normal": 12,
+              "dificil": 9
+            }
+          },
+          {
+            "id": "recarga_s",
+            "nombre": "cada cuánto se recupera una burbuja",
+            "unidad": "s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 1,
+              "normal": 1.5,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "radio",
+            "nombre": "radio de la explosión",
+            "unidad": "px",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 44,
+              "normal": 36,
+              "dificil": 30
+            }
+          },
+          {
+            "id": "aumento",
+            "nombre": "aumento de velocidad por oleada",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 8,
+              "dificil": 12
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "mouse",
+            "nombre": "mouse y teclado",
+            "texto": "el mouse mueve la mira y el clic dispara desde la torre en servicio más cercana. Con teclado, flechas o WASD mueven la mira a 400 px/s y Espacio dispara."
+          },
+          {
+            "id": "teclado",
+            "nombre": "solo teclado",
+            "texto": "flechas o WASD mueven la mira a 400 px/s y Espacio dispara desde la torre en servicio más cercana."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "tocar donde tiene que explotar la burbuja; sale de la torre en servicio más cercana."
+          }
+        ]
       }
     },
     {
@@ -830,16 +1293,16 @@
         "idea": "Juego tipo tiro al blanco (galería de tiro), arcade clásico.",
         "tema": "un puesto de feria donde una pistola de corcho derriba patos de lata, globos y estrellas.",
         "objetivo": "lograr los aciertos que pide cada ronda antes de que se acabe el tiempo.",
-        "controles": "el mouse (o el dedo) mueve la mira y el clic dispara. Con teclado, flechas o WASD mueven la mira a 450 px/s y Espacio dispara. R recarga.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 800×600 con 3 filas de blancos que cruzan de lado a lado a distinta velocidad.",
           "Patos: 10 puntos; globos que suben: 20; estrellas chicas y rápidas: 50. A veces pasa un gato de cartón que no hay que tocar: −50.",
-          "El cargador tiene 6 corchos; al vaciarse se recarga solo en 1 s, y R recarga antes.",
-          "Cada ronda dura 30 s y pide 10 aciertos; si se logran, empieza la siguiente."
+          "El cargador tiene {cargador} corchos; al vaciarse se recarga solo en 1 s, y R recarga antes.",
+          "Cada ronda dura {ronda_s} s y pide {aciertos} aciertos; si se logran, empieza la siguiente."
         ],
         "puntaje": "el valor de cada blanco, +5 por cada acierto seguido sin fallar y 100 por cada segundo que sobre al cumplir la ronda.",
         "vidas": "sin vidas; si una ronda termina sin los aciertos pedidos, la partida se acaba.",
-        "dificultad": "cada ronda los blancos van un 12 % más rápido, son un 5 % más chicos y se piden 2 aciertos más.",
+        "dificultad": "cada ronda los blancos van un {aumento} % más rápido, son un 5 % más chicos y se piden 2 aciertos más.",
         "pantallas": "inicio con los controles; juego con puntaje, tiempo, corchos y aciertos de la ronda; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "toldo a rayas rojas y blancas, fondo de madera, blancos de lata brillantes y un agujerito en cada acierto."
       },
@@ -857,39 +1320,39 @@
       "criterios": [
         {
           "id": "cargador",
-          "texto": "El cargador empieza con 6 corchos.",
+          "texto": "El cargador empieza con {cargador} corchos.",
           "como_verificar": [
             {
               "campo": "corchos",
               "ms": 0,
-              "espera": "= 6"
+              "espera": "= {cargador}"
             }
           ]
         },
         {
           "id": "corchos-validos",
-          "texto": "El cargador nunca tiene más de 6 corchos ni menos de 0.",
+          "texto": "El cargador nunca tiene más de {cargador} corchos ni menos de 0.",
           "como_verificar": [
             {
               "campo": "corchos",
               "ms": "siempre",
-              "espera": "entre 0 y 6"
+              "espera": "entre 0 y {cargador}"
             }
           ]
         },
         {
           "id": "ronda-inicial",
-          "texto": "La primera ronda dura 30 s y pide 10 aciertos.",
+          "texto": "La primera ronda dura {ronda_s} s y pide {aciertos} aciertos.",
           "como_verificar": [
             {
               "campo": "tiempo",
               "ms": 0,
-              "espera": "= 30"
+              "espera": "= {ronda_s}"
             },
             {
               "campo": "aciertos_pedidos",
               "ms": 0,
-              "espera": "= 10"
+              "espera": "= {aciertos}"
             }
           ]
         },
@@ -963,6 +1426,81 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "ronda_s",
+            "nombre": "duración de la ronda",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 40,
+              "normal": 30,
+              "dificil": 25
+            },
+            "ritmo": {
+              "tranquilo": 1.25,
+              "clasico": 1,
+              "frenetico": 0.8
+            }
+          },
+          {
+            "id": "aciertos",
+            "nombre": "aciertos por ronda",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 8,
+              "normal": 10,
+              "dificil": 12
+            }
+          },
+          {
+            "id": "cargador",
+            "nombre": "corchos en el cargador",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 8,
+              "normal": 6,
+              "dificil": 5
+            }
+          },
+          {
+            "id": "aumento",
+            "nombre": "aumento de velocidad por ronda",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 8,
+              "normal": 12,
+              "dificil": 16
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "mouse",
+            "nombre": "mouse, dedo o teclado",
+            "texto": "el mouse (o el dedo) mueve la mira y el clic dispara. Con teclado, flechas o WASD mueven la mira a 450 px/s y Espacio dispara. R recarga."
+          },
+          {
+            "id": "teclado",
+            "nombre": "solo teclado",
+            "texto": "flechas o WASD mueven la mira a 450 px/s, Espacio dispara y R recarga."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "tocar un blanco le dispara; tocar el cargador recarga."
+          }
+        ]
       }
     },
     {
@@ -986,16 +1524,16 @@
       "plantilla": {
         "idea": "Juego tipo corredor que salta y dispara (scroll lateral), arcade clásico.",
         "tema": "un mensajero en una tabla flotante cruza un pantano de noche, salta charcos y troncos y espanta murciélagos con bengalas.",
-        "objetivo": "llegar lo más lejos posible; cada 400 m hay un punto de control.",
-        "controles": "Espacio, ↑ o W saltan; ← → o A D frenan o aceleran un poco; Enter lanza una bengala hacia adelante y el clic, hacia arriba (una dirección por vez).",
+        "objetivo": "llegar lo más lejos posible; cada {control_m} m hay un punto de control.",
+        "controles": "{controles}",
         "reglas": [
-          "Canvas de 800×450. El pantano avanza hacia la izquierda a 220 px/s y la tabla va en el tercio izquierdo.",
+          "Canvas de 800×450. El pantano avanza hacia la izquierda a {vel_avance} px/s y la tabla va en el tercio izquierdo.",
           "Charcos de lodo que hay que saltar, troncos que se saltan o se rompen con 1 bengala y murciélagos que bajan en picada (solo la bengala hacia arriba los espanta).",
           "El salto dura 0,8 s, con gravedad de 1800 px/s²."
         ],
         "puntaje": "1 por metro, 40 por tronco roto, 80 por murciélago espantado y 300 por cada punto de control.",
-        "vidas": "3. Al perder una, se vuelve al último punto de control.",
-        "dificultad": "en cada punto de control la velocidad sube un 8 % y aparecen más obstáculos.",
+        "vidas": "{vidas}. Al perder una, se vuelve al último punto de control.",
+        "dificultad": "en cada punto de control la velocidad sube un {aumento} % y aparecen más obstáculos.",
         "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y próximo punto de control; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "pantano verde oscuro con niebla, dos capas de árboles retorcidos al fondo con paralaje, luciérnagas y una tabla con luces de colores."
       },
@@ -1012,23 +1550,23 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
         {
           "id": "vel-inicial",
-          "texto": "El pantano avanza a 220 px/s al empezar.",
+          "texto": "El pantano avanza a {vel_avance} px/s al empezar.",
           "como_verificar": [
             {
               "campo": "vel_avance",
               "ms": 0,
-              "espera": "= 220"
+              "espera": "= {vel_avance}"
             }
           ]
         },
@@ -1061,7 +1599,7 @@
             {
               "campo": "vidas",
               "ms": "siempre",
-              "espera": "entre 0 y 3"
+              "espera": "entre 0 y {vidas}"
             }
           ]
         },
@@ -1077,7 +1615,7 @@
         },
         {
           "id": "control",
-          "texto": "Cada 400 m hay un punto de control; al perder una vida se vuelve al último.",
+          "texto": "Cada {control_m} m hay un punto de control; al perder una vida se vuelve al último.",
           "como_verificar": [
             {
               "campo": "proximo_control",
@@ -1113,6 +1651,76 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_avance",
+            "nombre": "velocidad del pantano",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 180,
+              "normal": 220,
+              "dificil": 260
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "control_m",
+            "nombre": "distancia entre puntos de control",
+            "unidad": "m",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 300,
+              "normal": 400,
+              "dificil": 500
+            }
+          },
+          {
+            "id": "aumento",
+            "nombre": "aumento de velocidad por punto de control",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 8,
+              "dificil": 12
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado y clic",
+            "texto": "Espacio, ↑ o W saltan; ← → o A D frenan o aceleran un poco; Enter lanza una bengala hacia adelante y el clic, hacia arriba (una dirección por vez)."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "tocar la mitad izquierda salta; deslizar hacia adelante lanza una bengala hacia adelante y deslizar hacia arriba, hacia arriba (una dirección por vez)."
+          }
+        ]
       }
     },
     {
@@ -1136,22 +1744,22 @@
       ],
       "plantilla": {
         "idea": "Juego tipo laberinto con persecución, arcade clásico.",
-        "tema": "un ratón de biblioteca recorre de noche los pasillos entre estanterías y recoge letras doradas mientras lo persiguen 3 polillas.",
-        "objetivo": "recoger todas las letras del laberinto para pasar de nivel.",
-        "controles": "flechas o WASD. El ratón avanza por la cuadrícula; si se pulsa una dirección antes de un cruce, gira al llegar a él.",
+        "tema": "{tema}",
+        "objetivo": "recoger todas las {recogibles} del laberinto para pasar de nivel.",
+        "controles": "{controles}",
         "reglas": [
           "Laberinto de 19×15 casillas de 28 px, generado al azar en cada nivel: asimétrico, con pasillos de una casilla, varios caminos alternativos y sin túneles.",
-          "Las polillas aparecen en tres rincones distintos, lejos del ratón.",
-          "La polilla gris sigue el rastro del ratón: va hacia la casilla por donde él pasó hace 2 s.",
-          "La polilla blanca patrulla una zona fija del laberinto y solo persigue al ratón cuando él entra en esa zona.",
-          "La polilla parda va y viene entre dos lámparas fijas y cambia de lámpara cada 5 s.",
-          "Cada 15 s aparece una lupa en una casilla libre al azar y se va a los 6 s si nadie la toma. Con la lupa, durante 5 s, el ratón aturde a la polilla que toca: queda quieta 4 s donde está y después sigue."
+          "Las {perseguidores} aparecen en tres rincones distintos, lejos del {jugador}.",
+          "La {perseguidor} {p1} sigue el rastro del {jugador}: va hacia la casilla por donde él pasó hace 2 s.",
+          "La {perseguidor} {p2} patrulla una zona fija del laberinto y solo persigue al {jugador} cuando él entra en esa zona.",
+          "La {perseguidor} {p3} va y viene entre dos {faros} fijas y cambia de {faro} cada 5 s.",
+          "Cada 15 s aparece una {poder} en una casilla libre al azar y se va a los 6 s si nadie la toma. Con la {poder}, durante {poder_s} s, el {jugador} aturde a la {perseguidor} que toca: queda quieta 4 s donde está y después sigue."
         ],
-        "puntaje": "10 por letra y 150 por polilla aturdida, con combo: ×2 si aturdes otra antes de 3 s y ×3 la siguiente.",
-        "vidas": "3. Tocar una polilla sin la lupa quita una vida; el ratón vuelve a su punto de partida con 2 s de invulnerabilidad.",
-        "dificultad": "el ratón va a 6 casillas/s; las polillas empiezan a 4,5 y suben 0,4 por nivel hasta 6,5. El efecto de la lupa dura 0,5 s menos por nivel (mínimo 3 s).",
-        "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y el tiempo que le queda a la lupa; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "estanterías marrones como paredes, letras doradas, polillas gris, blanca y parda con alas que aletean, y una lupa que brilla."
+        "puntaje": "10 por {recogible} y 150 por {perseguidor} aturdida, con combo: ×2 si aturdes otra antes de 3 s y ×3 la siguiente.",
+        "vidas": "{vidas}. Tocar una {perseguidor} sin la {poder} quita una vida; el {jugador} vuelve a su punto de partida con 2 s de invulnerabilidad.",
+        "dificultad": "el {jugador} va a {vel_jugador} casillas/s; las {perseguidores} empiezan a {vel_perseguidores} y suben 0,4 por nivel hasta {tope_perseguidores}. El efecto de la {poder} dura 0,5 s menos por nivel (mínimo 3 s).",
+        "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y el tiempo que le queda a la {poder}; fin con el puntaje. Enter o clic para reintentar.",
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -1170,18 +1778,18 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
         {
           "id": "tres-perseguidores",
-          "texto": "Hay 3 polillas.",
+          "texto": "Hay 3 {perseguidores}.",
           "como_verificar": [
             {
               "campo": "#perseguidores",
@@ -1192,29 +1800,29 @@
         },
         {
           "id": "vel-jugador",
-          "texto": "El ratón va a 6 casillas/s.",
+          "texto": "El {jugador} va a {vel_jugador} casillas/s.",
           "como_verificar": [
             {
               "campo": "vel_jugador",
               "ms": 0,
-              "espera": "= 6"
+              "espera": "= {vel_jugador}"
             }
           ]
         },
         {
           "id": "vel-perseguidores",
-          "texto": "Las polillas empiezan a 4,5 casillas/s.",
+          "texto": "Las {perseguidores} empiezan a {vel_perseguidores} casillas/s.",
           "como_verificar": [
             {
               "campo": "vel_perseguidores",
               "ms": 0,
-              "espera": "= 4.5"
+              "espera": "= {vel_perseguidores}"
             }
           ]
         },
         {
           "id": "perseguidores-sin-pared",
-          "texto": "Las polillas nunca atraviesan una pared.",
+          "texto": "Las {perseguidores} nunca atraviesan una pared.",
           "como_verificar": [
             {
               "campo": "perseguidores_en_pared",
@@ -1225,7 +1833,7 @@
         },
         {
           "id": "jugador-sin-pared",
-          "texto": "El ratón nunca atraviesa una pared.",
+          "texto": "El {jugador} nunca atraviesa una pared.",
           "como_verificar": [
             {
               "campo": "jugador_en_pared",
@@ -1236,7 +1844,7 @@
         },
         {
           "id": "hay-que-recoger",
-          "texto": "Al empezar el nivel hay letras por recoger.",
+          "texto": "Al empezar el nivel hay {recogibles} por recoger.",
           "como_verificar": [
             {
               "campo": "recogibles_restantes",
@@ -1247,7 +1855,7 @@
         },
         {
           "id": "nivel-2",
-          "texto": "Al recoger todas las letras, el nivel pasa a 2.",
+          "texto": "Al recoger todas las {recogibles}, el nivel pasa a 2.",
           "como_verificar": [
             {
               "campo": "nivel",
@@ -1257,7 +1865,7 @@
         },
         {
           "id": "poder",
-          "texto": "Con la lupa, durante 5 s, el ratón aturde a la polilla que toca.",
+          "texto": "Con la {poder}, durante {poder_s} s, el {jugador} aturde a la {perseguidor} que toca.",
           "como_verificar": [
             {
               "campo": "poder",
@@ -1267,7 +1875,7 @@
         },
         {
           "id": "rastro",
-          "texto": "La polilla gris va hacia la casilla por donde el ratón pasó hace 2 s.",
+          "texto": "La {perseguidor} {p1} va hacia la casilla por donde el {jugador} pasó hace 2 s.",
           "como_verificar": [
             {
               "campo": "perseguidores",
@@ -1293,6 +1901,154 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_jugador",
+            "nombre": "velocidad del jugador",
+            "unidad": "casillas/s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 6,
+              "normal": 6,
+              "dificil": 6
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.2
+            }
+          },
+          {
+            "id": "vel_perseguidores",
+            "nombre": "velocidad inicial de los perseguidores",
+            "unidad": "casillas/s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 3.5,
+              "normal": 4.5,
+              "dificil": 5.5
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.2
+            }
+          },
+          {
+            "id": "tope_perseguidores",
+            "nombre": "velocidad máxima de los perseguidores",
+            "unidad": "casillas/s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 5.5,
+              "normal": 6.5,
+              "dificil": 7.5
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.2
+            }
+          },
+          {
+            "id": "poder_s",
+            "nombre": "duración del poder",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 7,
+              "normal": 5,
+              "dificil": 4
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "flechas o WASD. El {jugador} avanza por la cuadrícula; si se pulsa una dirección antes de un cruce, gira al llegar a él."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "deslizar el dedo hacia una dirección: el {jugador} avanza por la cuadrícula y gira al llegar al próximo cruce."
+          }
+        ],
+        "temas": [
+          {
+            "id": "biblioteca",
+            "nombre": "Biblioteca de noche",
+            "resumen": "un ratón recoge letras; lo persiguen polillas",
+            "valores": {
+              "tema": "un ratón de biblioteca recorre de noche los pasillos entre estanterías y recoge letras doradas mientras lo persiguen 3 polillas.",
+              "estilo": "estanterías marrones como paredes, letras doradas, polillas gris, blanca y parda con alas que aletean, y una lupa que brilla.",
+              "jugador": "ratón",
+              "perseguidores": "polillas",
+              "perseguidor": "polilla",
+              "p1": "gris",
+              "p2": "blanca",
+              "p3": "parda",
+              "faros": "lámparas",
+              "faro": "lámpara",
+              "poder": "lupa",
+              "recogible": "letra",
+              "recogibles": "letras"
+            }
+          },
+          {
+            "id": "jardin",
+            "nombre": "Jardín de setos",
+            "resumen": "un conejo recoge zanahorias; lo persiguen comadrejas",
+            "valores": {
+              "tema": "un conejo recorre de noche un laberinto de setos y recoge zanahorias mientras lo persiguen 3 comadrejas.",
+              "estilo": "setos verde oscuro como paredes, zanahorias naranjas, comadrejas gris, blanca y parda de cola larga, y una linterna que brilla.",
+              "jugador": "conejo",
+              "perseguidores": "comadrejas",
+              "perseguidor": "comadreja",
+              "p1": "gris",
+              "p2": "blanca",
+              "p3": "parda",
+              "faros": "fuentes",
+              "faro": "fuente",
+              "poder": "linterna",
+              "recogible": "zanahoria",
+              "recogibles": "zanahorias"
+            }
+          },
+          {
+            "id": "arrecife",
+            "nombre": "Arrecife",
+            "resumen": "un cangrejo recoge perlas; lo persiguen morenas",
+            "valores": {
+              "tema": "un cangrejo recorre de noche las grietas de un arrecife y recoge perlas mientras lo persiguen 3 morenas.",
+              "estilo": "corales rosados como paredes, perlas blancas, morenas verde, moteada y parda que ondulan, y una concha que brilla.",
+              "jugador": "cangrejo",
+              "perseguidores": "morenas",
+              "perseguidor": "morena",
+              "p1": "verde",
+              "p2": "moteada",
+              "p3": "parda",
+              "faros": "anémonas",
+              "faro": "anémona",
+              "poder": "concha",
+              "recogible": "perla",
+              "recogibles": "perlas"
+            }
+          }
+        ]
       }
     },
     {
@@ -1316,16 +2072,16 @@
         "idea": "Juego tipo cruzar el camino, arcade clásico.",
         "tema": "una pata lleva a sus patitos del parque al estanque cruzando una avenida y un canal.",
         "objetivo": "llevar 3 patitos, uno por vez, a los nidos de la orilla de arriba.",
-        "controles": "flechas o WASD; cada pulsación mueve una casilla (mantener apretado no repite). En pantallas táctiles, tocar arriba, abajo o a los lados de la pata.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 560×640 en filas de 40 px. Cada nivel se genera al azar: entre 3 y 6 carriles de autos, una vereda, entre 2 y 4 filas de canal y la orilla con 3 nidos en lugares al azar.",
-          "En cada carril los autos van en un sentido y a una velocidad propios (entre 60 y 160 px/s).",
-          "En el canal la pata nada, pero la corriente la arrastra de lado a 70 px/s; si la saca de la pantalla, pierde una vida.",
+          "En cada carril los autos van en un sentido y a una velocidad propios (entre {vel_min_autos} y {vel_max_autos} px/s).",
+          "En el canal la pata nada, pero la corriente la arrastra de lado a {corriente} px/s; si la saca de la pantalla, pierde una vida.",
           "Botes de papel cruzan el canal: sobre ellos no hay arrastre, pero se hunden 2 s después de que la pata se sube.",
-          "Cada intento tiene 25 s; al llegar a un nido, el patito se queda y la pata vuelve abajo."
+          "Cada intento tiene {tiempo_intento} s; al llegar a un nido, el patito se queda y la pata vuelve abajo."
         ],
         "puntaje": "5 por cada fila nueva, 120 por nido, 3 por segundo sobrante y 400 al llenar los 3 nidos.",
-        "vidas": "3. Un choque, ser arrastrada fuera de la pantalla, hundirse con un bote o quedarse sin tiempo quitan una vida.",
+        "vidas": "{vidas}. Un choque, ser arrastrada fuera de la pantalla, hundirse con un bote o quedarse sin tiempo quitan una vida.",
         "dificultad": "con los 3 nidos llenos empieza otro nivel generado de nuevo, con un carril más (hasta 6) y todo un 12 % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y barra de tiempo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "asfalto gris con líneas blancas, autos de colores, agua azul con remolinos que muestran la corriente y botes de papel."
@@ -1348,12 +2104,12 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
@@ -1391,39 +2147,39 @@
         },
         {
           "id": "vel-autos",
-          "texto": "Los autos van entre 60 y 160 px/s.",
+          "texto": "Los autos van entre {vel_min_autos} y {vel_max_autos} px/s.",
           "como_verificar": [
             {
               "campo": "vel_autos_min",
               "ms": 0,
-              "espera": ">= 60"
+              "espera": ">= {vel_min_autos}"
             },
             {
               "campo": "vel_autos_max",
               "ms": 0,
-              "espera": "<= 160"
+              "espera": "<= {vel_max_autos}"
             }
           ]
         },
         {
           "id": "corriente",
-          "texto": "La corriente del canal arrastra a 70 px/s.",
+          "texto": "La corriente del canal arrastra a {corriente} px/s.",
           "como_verificar": [
             {
               "campo": "corriente",
               "ms": 0,
-              "espera": "= 70"
+              "espera": "= {corriente}"
             }
           ]
         },
         {
           "id": "tiempo",
-          "texto": "Cada intento tiene 25 s.",
+          "texto": "Cada intento tiene {tiempo_intento} s.",
           "como_verificar": [
             {
               "campo": "tiempo",
               "ms": 0,
-              "espera": "= 25"
+              "espera": "= {tiempo_intento}"
             }
           ]
         },
@@ -1434,7 +2190,7 @@
             {
               "campo": "vidas",
               "ms": "siempre",
-              "espera": "entre 0 y 3"
+              "espera": "entre 0 y {vidas}"
             }
           ]
         },
@@ -1476,6 +2232,102 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_min_autos",
+            "nombre": "velocidad del carril más lento",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 45,
+              "normal": 60,
+              "dificil": 80
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "vel_max_autos",
+            "nombre": "velocidad del carril más rápido",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 120,
+              "normal": 160,
+              "dificil": 200
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "corriente",
+            "nombre": "arrastre del canal",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 50,
+              "normal": 70,
+              "dificil": 90
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "tiempo_intento",
+            "nombre": "tiempo por intento",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 35,
+              "normal": 25,
+              "dificil": 20
+            },
+            "ritmo": {
+              "tranquilo": 1.2,
+              "clasico": 1,
+              "frenetico": 0.8
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado y táctil",
+            "texto": "flechas o WASD; cada pulsación mueve una casilla (mantener apretado no repite). En pantallas táctiles, tocar arriba, abajo o a los lados de la pata."
+          },
+          {
+            "id": "solo-teclado",
+            "nombre": "solo teclado",
+            "texto": "flechas o WASD; cada pulsación mueve una casilla (mantener apretado no repite)."
+          },
+          {
+            "id": "tactil",
+            "nombre": "solo táctil",
+            "texto": "tocar arriba, abajo o a los lados de la pata la mueve una casilla."
+          }
+        ]
       }
     },
     {
@@ -1501,17 +2353,17 @@
         "idea": "Juego tipo serpiente, arcade clásico.",
         "tema": "un tren de juguete recorre la alfombra de un cuarto y suma vagones al recoger cajas de regalo.",
         "objetivo": "hacer el tren lo más largo posible sin chocar.",
-        "controles": "flechas o WASD cambian la dirección (no se puede dar media vuelta de golpe). P pausa.",
+        "controles": "{controles}",
         "reglas": [
           "Cuadrícula de 24×24 casillas de 24 px. El tren empieza en el centro con la locomotora y 2 vagones, hacia la derecha.",
           "Siempre hay 1 caja de regalo en una casilla libre al azar; al recogerla se suma un vagón al final.",
-          "Cada 5 cajas aparece por 6 s una estrella dorada que vale más y no suma vagón.",
+          "Cada 5 cajas aparece por {estrella_s} s una estrella dorada que vale más y no suma vagón.",
           "Desde las 10 cajas aparece un bloque de juguete cada 5 cajas, nunca justo delante de la locomotora.",
           "Chocar con el borde, con un bloque o con el propio tren termina la partida."
         ],
         "puntaje": "10 por caja y 50 por estrella.",
         "vidas": "1 (partidas rápidas); el fin muestra el puntaje y el largo del tren.",
-        "dificultad": "empieza a 6 casillas por segundo y sube 0,5 cada 5 cajas, hasta 14.",
+        "dificultad": "empieza a {vel_inicial} casillas por segundo y sube {aumento_vel} cada 5 cajas, hasta {vel_tope}.",
         "pantallas": "inicio con los controles; juego con puntaje y largo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "alfombra a cuadros suaves, locomotora roja con chimenea y vagones de colores alternados."
       },
@@ -1539,23 +2391,23 @@
         },
         {
           "id": "vel-inicial",
-          "texto": "Empieza a 6 casillas por segundo.",
+          "texto": "Empieza a {vel_inicial} casillas por segundo.",
           "como_verificar": [
             {
               "campo": "vel",
               "ms": 0,
-              "espera": "= 6"
+              "espera": "= {vel_inicial}"
             }
           ]
         },
         {
           "id": "vel-tope",
-          "texto": "La velocidad nunca pasa de 14 casillas por segundo.",
+          "texto": "La velocidad nunca pasa de {vel_tope} casillas por segundo.",
           "como_verificar": [
             {
               "campo": "vel",
               "ms": "siempre",
-              "espera": "<= 14"
+              "espera": "<= {vel_tope}"
             }
           ]
         },
@@ -1611,7 +2463,7 @@
         },
         {
           "id": "estrella",
-          "texto": "Cada 5 cajas aparece por 6 s una estrella dorada que no suma vagón.",
+          "texto": "Cada 5 cajas aparece por {estrella_s} s una estrella dorada que no suma vagón.",
           "como_verificar": [
             {
               "campo": "estrella",
@@ -1636,6 +2488,76 @@
         ],
         "reviewer": [
           "rubrica-de-revision-de-juegos"
+        ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vel_inicial",
+            "nombre": "velocidad inicial",
+            "unidad": "casillas/s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 5,
+              "normal": 6,
+              "dificil": 8
+            },
+            "ritmo": {
+              "tranquilo": 0.75,
+              "clasico": 1,
+              "frenetico": 1.33
+            }
+          },
+          {
+            "id": "aumento_vel",
+            "nombre": "aumento cada 5 cajas",
+            "unidad": "casillas/s",
+            "decimales": 2,
+            "dificultad": {
+              "facil": 0.4,
+              "normal": 0.5,
+              "dificil": 0.75
+            }
+          },
+          {
+            "id": "vel_tope",
+            "nombre": "velocidad máxima",
+            "unidad": "casillas/s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 11,
+              "normal": 14,
+              "dificil": 16
+            },
+            "ritmo": {
+              "tranquilo": 0.75,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "estrella_s",
+            "nombre": "duración de la estrella",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 8,
+              "normal": 6,
+              "dificil": 4
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "flechas o WASD cambian la dirección (no se puede dar media vuelta de golpe). P pausa."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "deslizar el dedo cambia la dirección (no se puede dar media vuelta de golpe); tocar con dos dedos pausa."
+          }
         ]
       }
     },
@@ -1662,18 +2584,18 @@
         "idea": "Juego tipo plataformas de una sola pantalla, arcade clásico.",
         "tema": "una ardilla recorre las ramas de un árbol gigante para juntar bellotas antes de que llegue el invierno.",
         "objetivo": "recoger las 5 bellotas repartidas por el árbol en cada nivel.",
-        "controles": "← → o A D corren; Espacio, ↑ o W saltan. En el aire se puede corregir la dirección.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 720×540. 6 ramas horizontales a distintas alturas y un suelo de musgo; caer al suelo no hace daño.",
-          "2 ramas se mueven de lado a lado y 1 es frágil: se quiebra 1 s después de pisarla y vuelve a crecer a los 5 s.",
+          "2 ramas se mueven de lado a lado y 1 es frágil: se quiebra {fragil_s} s después de pisarla y vuelve a crecer a los 5 s.",
           "Las 5 bellotas aparecen en lugares distintos en cada nivel, siempre alcanzables saltando.",
           "Hojas secas cruzan la pantalla de lado a lado, empujadas por el viento, a distintas alturas; tocar una quita una vida.",
           "Desde el nivel 2, una ardilla rival patrulla una rama de punta a punta; tocarla quita una vida, y se la puede saltar.",
           "Salto de 100 px de alto con gravedad de 1400 px/s² y control en el aire."
         ],
-        "puntaje": "25 por bellota y, al juntar las 5, 2 por cada segundo que sobre de 90.",
-        "vidas": "3. Al perder una, la ardilla vuelve al suelo con 2 s de invulnerabilidad; al perder la última, termina la partida.",
-        "dificultad": "en cada nivel las hojas pasan un 10 % más seguido y más rápido, y las ramas móviles se aceleran; desde el nivel 3 hay 2 ardillas rivales.",
+        "puntaje": "25 por bellota y, al juntar las 5, 2 por cada segundo que sobre de {tiempo_nivel}.",
+        "vidas": "{vidas}. Al perder una, la ardilla vuelve al suelo con 2 s de invulnerabilidad; al perder la última, termina la partida.",
+        "dificultad": "en cada nivel las hojas pasan un {aumento} % más seguido y más rápido, y las ramas móviles se aceleran; desde el nivel 3 hay 2 ardillas rivales.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel, bellotas juntadas y tiempo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "tronco marrón y hojas verdes al fondo, ardilla naranja de cola grande, bellotas doradas y hojas secas que giran."
       },
@@ -1693,12 +2615,12 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
@@ -1763,7 +2685,7 @@
             {
               "campo": "vidas",
               "ms": "siempre",
-              "espera": "entre 0 y 3"
+              "espera": "entre 0 y {vidas}"
             }
           ]
         },
@@ -1779,7 +2701,7 @@
         },
         {
           "id": "fragil",
-          "texto": "La rama frágil se quiebra 1 s después de pisarla y vuelve a crecer a los 5 s.",
+          "texto": "La rama frágil se quiebra {fragil_s} s después de pisarla y vuelve a crecer a los 5 s.",
           "como_verificar": [
             {
               "campo": "ramas_fragiles",
@@ -1805,6 +2727,76 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "tiempo_nivel",
+            "nombre": "segundos de referencia por nivel",
+            "unidad": "s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 120,
+              "normal": 90,
+              "dificil": 70
+            },
+            "ritmo": {
+              "tranquilo": 1.2,
+              "clasico": 1,
+              "frenetico": 0.8
+            }
+          },
+          {
+            "id": "fragil_s",
+            "nombre": "lo que tarda en quebrarse la rama frágil",
+            "unidad": "s",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 1.5,
+              "normal": 1,
+              "dificil": 0.7
+            }
+          },
+          {
+            "id": "aumento",
+            "nombre": "aumento de las hojas por nivel",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 10,
+              "dificil": 15
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "← → o A D corren; Espacio, ↑ o W saltan. En el aire se puede corregir la dirección."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "botones en pantalla: izquierda y derecha abajo a la izquierda, saltar abajo a la derecha. En el aire se puede corregir la dirección."
+          }
+        ]
       }
     },
     {
@@ -1828,19 +2820,19 @@
       ],
       "plantilla": {
         "idea": "Juego tipo bloques que caen (puzzle), arcade clásico.",
-        "tema": "un aprendiz de alquimista ordena frascos de pociones que caen en una estantería.",
-        "objetivo": "juntar 3 o más frascos del mismo color en línea recta, horizontal o vertical, para que desaparezcan, y aguantar lo más posible.",
-        "controles": "← → o A D mueven la pieza; ↑ o W la giran; ↓ o S la bajan más rápido; Espacio la deja caer de golpe.",
+        "tema": "{tema}",
+        "objetivo": "juntar 3 o más {items} del mismo color en línea recta, horizontal o vertical, para que desaparezcan, y aguantar lo más posible.",
+        "controles": "{controles}",
         "reglas": [
-          "Pozo de 7 columnas × 12 filas con casillas de 40 px. Cada pieza son 3 frascos en forma de L, de colores al azar (5 colores), y gira en pasos de 90°.",
-          "Al apoyarse la pieza, cada frasco cae suelto hasta tocar algo; se borran las líneas de 3 o más frascos iguales en horizontal o vertical, y lo de arriba cae y puede formar otras líneas (cadena).",
+          "Pozo de 7 columnas × 12 filas con casillas de 40 px. Cada pieza son 3 {items} en forma de L, de colores al azar (5 colores), y gira en pasos de 90°.",
+          "Al apoyarse la pieza, cada {item} cae suelto hasta tocar algo; se borran las líneas de 3 o más {items} iguales en horizontal o vertical, y lo de arriba cae y puede formar otras líneas (cadena).",
           "La próxima pieza se ve en un recuadro al costado."
         ],
-        "puntaje": "8 por frasco borrado, multiplicado por el paso de la cadena (×2, ×3…), y 1 por cada fila bajada con ↓.",
+        "puntaje": "8 por {item} borrado, multiplicado por el paso de la cadena (×2, ×3…), y 1 por cada fila bajada con ↓.",
         "vidas": "sin vidas; la partida termina cuando una pieza nueva no cabe arriba.",
-        "dificultad": "el nivel sube cada 25 frascos borrados. En el nivel 1 la pieza baja una fila cada 0,9 s; cada nivel baja un 10 % más rápido (mínimo 0,12 s por fila).",
+        "dificultad": "el nivel sube cada {por_nivel} {items} borrados. En el nivel 1 la pieza baja una fila cada {caida_s} s; cada nivel baja un {aceleracion} % más rápido (mínimo 0,12 s por fila).",
         "pantallas": "inicio con los controles; juego con puntaje, nivel y próxima pieza; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "madera oscura, frascos redondeados con brillo en rojo, azul, verde, amarillo y violeta, y un destello al borrarse."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -1873,7 +2865,7 @@
         },
         {
           "id": "pieza-3",
-          "texto": "Cada pieza son 3 frascos en forma de L.",
+          "texto": "Cada pieza son 3 {items} en forma de L.",
           "como_verificar": [
             {
               "campo": "#pieza.celdas",
@@ -1888,7 +2880,7 @@
         },
         {
           "id": "colores",
-          "texto": "Los frascos usan 5 colores.",
+          "texto": "Los {items} usan 5 colores.",
           "como_verificar": [
             {
               "campo": "colores",
@@ -1899,12 +2891,12 @@
         },
         {
           "id": "caida-inicial",
-          "texto": "En el nivel 1 la pieza baja una fila cada 0,9 s.",
+          "texto": "En el nivel 1 la pieza baja una fila cada {caida_s} s.",
           "como_verificar": [
             {
               "campo": "caida_s",
               "ms": 0,
-              "espera": "= 0.9"
+              "espera": "= {caida_s}"
             }
           ]
         },
@@ -1932,7 +2924,7 @@
         },
         {
           "id": "nivel",
-          "texto": "El nivel sube cada 25 frascos borrados.",
+          "texto": "El nivel sube cada {por_nivel} {items} borrados.",
           "como_verificar": [
             {
               "campo": "nivel",
@@ -1968,6 +2960,100 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "caida_s",
+            "nombre": "segundos por fila en el nivel 1",
+            "unidad": "s",
+            "decimales": 2,
+            "dificultad": {
+              "facil": 1.1,
+              "normal": 0.9,
+              "dificil": 0.7
+            },
+            "ritmo": {
+              "tranquilo": 1.25,
+              "clasico": 1,
+              "frenetico": 0.75
+            }
+          },
+          {
+            "id": "aceleracion",
+            "nombre": "aceleración por nivel",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 7,
+              "normal": 10,
+              "dificil": 14
+            },
+            "ritmo": {
+              "tranquilo": 0.7,
+              "clasico": 1,
+              "frenetico": 1.4
+            }
+          },
+          {
+            "id": "por_nivel",
+            "nombre": "borrados para subir de nivel",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 30,
+              "normal": 25,
+              "dificil": 20
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "← → o A D mueven la pieza; ↑ o W la giran; ↓ o S la bajan más rápido; Espacio la deja caer de golpe."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "deslizar a los lados mueve la pieza, tocar la gira y deslizar hacia abajo la baja más rápido."
+          }
+        ],
+        "temas": [
+          {
+            "id": "alquimia",
+            "nombre": "Taller de alquimia",
+            "resumen": "frascos de pociones en una estantería",
+            "valores": {
+              "tema": "un aprendiz de alquimista ordena frascos de pociones que caen en una estantería.",
+              "estilo": "madera oscura, frascos redondeados con brillo en rojo, azul, verde, amarillo y violeta, y un destello al borrarse.",
+              "item": "frasco",
+              "items": "frascos"
+            }
+          },
+          {
+            "id": "pasteleria",
+            "nombre": "Pastelería",
+            "resumen": "macarons de colores en una bandeja",
+            "valores": {
+              "tema": "un pastelero acomoda macarons de colores que caen en una bandeja.",
+              "estilo": "mesa de mármol, macarons redondos en rosa, celeste, verde, amarillo y lila, y una nube de azúcar al borrarse.",
+              "item": "macaron",
+              "items": "macarons"
+            }
+          },
+          {
+            "id": "costurero",
+            "nombre": "Costurero",
+            "resumen": "botones de colores en una caja de costura",
+            "valores": {
+              "tema": "una costurera ordena botones de colores que caen en su caja de costura.",
+              "estilo": "caja de madera clara, botones redondos en rojo, azul, verde, amarillo y violeta, e hilos que vuelan al borrarse.",
+              "item": "botón",
+              "items": "botones"
+            }
+          }
+        ]
       }
     },
     {
@@ -1993,17 +3079,17 @@
         "idea": "Juego tipo carretera con tráfico (vista desde arriba), arcade clásico.",
         "tema": "un repartidor de pizza en moto cruza la ciudad antes de que la pizza se enfríe.",
         "objetivo": "recorrer la mayor distancia esquivando el tráfico y recogiendo cajas térmicas.",
-        "controles": "← → o A D mueven la moto de lado; ↑ o W acelera; ↓ o S frena.",
+        "controles": "{controles}",
         "reglas": [
-          "Canvas de 480×720. Carretera de 4 carriles que se desplaza hacia abajo; la velocidad va de 120 a 480 px/s según se acelere o frene.",
+          "Canvas de 480×720. Carretera de 4 carriles que se desplaza hacia abajo; la velocidad va de 120 a {vel_max} px/s según se acelere o frene.",
           "Desde arriba aparecen autos lentos, camiones y taxis que a veces cambian de carril.",
-          "La barra de calor de la pizza baja 1 % por segundo; cada caja térmica la sube 30 %.",
+          "La barra de calor de la pizza baja {calor_baja} % por segundo; cada caja térmica la sube {caja_sube} %.",
           "Si la moto choca o toca el borde, pierde una vida y queda invulnerable 2 s.",
           "Cada 2000 m la carretera se angosta a 3 carriles durante 500 m."
         ],
         "puntaje": "1 por metro, 100 por caja térmica y 50 por pasar muy cerca de un auto sin chocar.",
-        "vidas": "3. La partida también termina si la barra de calor llega a 0.",
-        "dificultad": "cada 1000 m hay un 15 % más de tráfico y los autos van más rápido.",
+        "vidas": "{vidas}. La partida también termina si la barra de calor llega a 0.",
+        "dificultad": "cada 1000 m hay un {aumento_trafico} % más de tráfico y los autos van más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y barra de calor; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "asfalto gris con líneas blancas discontinuas, veredas con árboles y una moto roja con su caja de pizza."
       },
@@ -2020,12 +3106,12 @@
       "criterios": [
         {
           "id": "vidas-iniciales",
-          "texto": "Al empezar la partida hay 3 vidas.",
+          "texto": "Al empezar la partida hay {vidas} vidas.",
           "como_verificar": [
             {
               "campo": "vidas",
               "ms": 0,
-              "espera": "= 3"
+              "espera": "= {vidas}"
             }
           ]
         },
@@ -2064,12 +3150,12 @@
         },
         {
           "id": "velocidad",
-          "texto": "Mientras se juega, la velocidad va de 120 a 480 px/s.",
+          "texto": "Mientras se juega, la velocidad va de 120 a {vel_max} px/s.",
           "como_verificar": [
             {
               "campo": "vel",
               "ms": "siempre",
-              "espera": "entre 120 y 480",
+              "espera": "entre 120 y {vel_max}",
               "si_escena": "juego"
             }
           ]
@@ -2124,6 +3210,92 @@
         "reviewer": [
           "rubrica-de-revision-de-juegos"
         ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "vidas",
+            "nombre": "vidas",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 5,
+              "normal": 3,
+              "dificil": 2
+            }
+          },
+          {
+            "id": "vel_max",
+            "nombre": "velocidad máxima",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 400,
+              "normal": 480,
+              "dificil": 560
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "calor_baja",
+            "nombre": "lo que baja el calor por segundo",
+            "unidad": "%",
+            "decimales": 1,
+            "dificultad": {
+              "facil": 0.7,
+              "normal": 1,
+              "dificil": 1.4
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "caja_sube",
+            "nombre": "lo que sube cada caja térmica",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 40,
+              "normal": 30,
+              "dificil": 20
+            }
+          },
+          {
+            "id": "aumento_trafico",
+            "nombre": "aumento del tráfico cada 1000 m",
+            "unidad": "%",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 10,
+              "normal": 15,
+              "dificil": 20
+            },
+            "ritmo": {
+              "tranquilo": 0.5,
+              "clasico": 1,
+              "frenetico": 1.5
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "← → o A D mueven la moto de lado; ↑ o W acelera; ↓ o S frena."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "tocar a los lados mueve la moto; mantener arriba acelera y abajo frena."
+          }
+        ]
       }
     },
     {
@@ -2147,13 +3319,13 @@
         "idea": "Juego tipo aterrizaje con física, arcade clásico.",
         "tema": "una sonda de rescate debe posarse en plataformas de una luna helada para recoger muestras.",
         "objetivo": "aterrizar suave en las plataformas antes de quedarse sin combustible.",
-        "controles": "← → o A D rotan la sonda; ↑, W o Espacio encienden el motor.",
+        "controles": "{controles}",
         "reglas": [
           "Canvas de 800×600. Terreno montañoso al azar en cada intento, con 3 plataformas planas de distinto ancho.",
-          "Gravedad de 40 px/s² hacia abajo. El motor empuja 100 px/s² hacia donde apunta la sonda y gasta 10 unidades de combustible por segundo; se empieza con 1000.",
-          "Aterrizaje correcto: velocidad vertical menor que 40 px/s, horizontal menor que 20 px/s, inclinación menor que 10° y las dos patas sobre la plataforma. Si no, la sonda se estrella.",
+          "Gravedad de {gravedad} px/s² hacia abajo. El motor empuja 100 px/s² hacia donde apunta la sonda y gasta 10 unidades de combustible por segundo; se empieza con {combustible}.",
+          "Aterrizaje correcto: velocidad vertical menor que {vel_vertical} px/s, horizontal menor que {vel_horizontal} px/s, inclinación menor que 10° y las dos patas sobre la plataforma. Si no, la sonda se estrella.",
           "Las plataformas más angostas valen más: 50, 120 o 300 puntos, escrito encima de cada una.",
-          "Tras aterrizar o estrellarse, la sonda vuelve arriba con otro terreno. Estrellarse cuesta 200 unidades de combustible."
+          "Tras aterrizar o estrellarse, la sonda vuelve arriba con otro terreno. Estrellarse cuesta {castigo} unidades de combustible."
         ],
         "puntaje": "el valor de la plataforma por cada aterrizaje, más 1 punto por cada 20 unidades de combustible que queden en ese momento.",
         "vidas": "sin vidas; la partida termina cuando se acaba el combustible.",
@@ -2173,23 +3345,23 @@
       "criterios": [
         {
           "id": "combustible-inicial",
-          "texto": "Se empieza con 1000 unidades de combustible.",
+          "texto": "Se empieza con {combustible} unidades de combustible.",
           "como_verificar": [
             {
               "campo": "combustible",
               "ms": 0,
-              "espera": "= 1000"
+              "espera": "= {combustible}"
             }
           ]
         },
         {
           "id": "gravedad",
-          "texto": "La gravedad es de 40 px/s².",
+          "texto": "La gravedad es de {gravedad} px/s².",
           "como_verificar": [
             {
               "campo": "gravedad",
               "ms": 0,
-              "espera": "= 40"
+              "espera": "= {gravedad}"
             }
           ]
         },
@@ -2211,7 +3383,7 @@
             {
               "campo": "combustible",
               "ms": "siempre",
-              "espera": "entre 0 y 1000"
+              "espera": "entre 0 y {combustible}"
             }
           ]
         },
@@ -2228,7 +3400,7 @@
         },
         {
           "id": "aterrizaje-suave",
-          "texto": "Aterrizaje correcto: vertical < 40 px/s, horizontal < 20 px/s, inclinación < 10° y las dos patas sobre la plataforma.",
+          "texto": "Aterrizaje correcto: vertical < {vel_vertical} px/s, horizontal < {vel_horizontal} px/s, inclinación < 10° y las dos patas sobre la plataforma.",
           "como_verificar": [
             {
               "campo": "sonda",
@@ -2248,7 +3420,7 @@
         },
         {
           "id": "castigo",
-          "texto": "Estrellarse cuesta 200 unidades de combustible.",
+          "texto": "Estrellarse cuesta {castigo} unidades de combustible.",
           "como_verificar": [
             {
               "campo": "combustible",
@@ -2273,6 +3445,82 @@
         ],
         "reviewer": [
           "rubrica-de-revision-de-juegos"
+        ]
+      },
+      "opciones": {
+        "parametros": [
+          {
+            "id": "gravedad",
+            "nombre": "gravedad",
+            "unidad": "px/s²",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 30,
+              "normal": 40,
+              "dificil": 50
+            },
+            "ritmo": {
+              "tranquilo": 0.8,
+              "clasico": 1,
+              "frenetico": 1.25
+            }
+          },
+          {
+            "id": "combustible",
+            "nombre": "combustible inicial",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 1500,
+              "normal": 1000,
+              "dificil": 800
+            }
+          },
+          {
+            "id": "vel_vertical",
+            "nombre": "velocidad vertical máxima para posarse",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 50,
+              "normal": 40,
+              "dificil": 30
+            }
+          },
+          {
+            "id": "vel_horizontal",
+            "nombre": "velocidad horizontal máxima para posarse",
+            "unidad": "px/s",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 25,
+              "normal": 20,
+              "dificil": 15
+            }
+          },
+          {
+            "id": "castigo",
+            "nombre": "combustible que cuesta estrellarse",
+            "unidad": "",
+            "decimales": 0,
+            "dificultad": {
+              "facil": 150,
+              "normal": 200,
+              "dificil": 300
+            }
+          }
+        ],
+        "controles": [
+          {
+            "id": "teclado",
+            "nombre": "teclado",
+            "texto": "← → o A D rotan la sonda; ↑, W o Espacio encienden el motor."
+          },
+          {
+            "id": "tactil",
+            "nombre": "táctil",
+            "texto": "botones en pantalla para rotar a la izquierda, rotar a la derecha y encender el motor."
+          }
         ]
       }
     }
