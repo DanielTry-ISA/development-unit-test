@@ -21,6 +21,9 @@ runs/
 # Si el repositorio es privado y quieres incluirlas, borra esta línea.
 resources/
 
+# ── Instrucciones locales para correrlo en esta máquina (la guía pública está en el README) ──
+COMO-CORRERLO.md
+
 # ── Playwright ──
 test-results/
 playwright-report/
