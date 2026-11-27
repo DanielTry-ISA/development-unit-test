@@ -55,25 +55,25 @@ Usa estos valores; si hace falta uno nuevo, agrégalo aquí.
 
 ## Skills de la plataforma
 
-Las 6 activas son las que usa la Fase 0 (el rol que la recibe va al lado). Las otras 14 quedan en
-borrador hasta que se revisen.
+Las 6 activas de siempre las usa el rol que va al lado. Las marcadas «plantillas» se activaron tras
+probarlas y las usan las plantillas de «Crea un clásico». Las demás siguen en borrador.
 
 | Skill | Estado | Roles | Para qué |
 |---|---|---|---|
 | `elegir-stack-por-tipo-de-juego` | borrador | planner | motor, lenguaje y herramientas según género y plataforma |
 | `generos-y-bucles-centrales` | activa · planner | planner | catálogo de tipos de juego: bucle, reglas, números y trampas |
 | `spec-verificable-para-juegos` | activa · planner | planner | criterios de aceptación que el tester pueda comprobar |
-| `balance-y-curva-de-dificultad` | borrador | planner, reviewer | curvas, justicia, rubber banding, piedad oculta |
+| `balance-y-curva-de-dificultad` | activa · plantillas | planner, reviewer | curvas, justicia, rubber banding, piedad oculta |
 | `estructura-juego-canvas-un-archivo` | activa · developer | developer | plantilla de un juego en un solo HTML |
 | `bucle-de-juego-paso-fijo` | activa · developer | developer, tester | loop con acumulador, independiente de los FPS |
-| `entrada-teclado-tactil-gamepad` | borrador | developer | teclas pegadas, buffer de entrada, táctil y gamepad |
-| `colisiones-y-fisica-arcade` | borrador | developer | AABB, círculos, túneles, grilla espacial, hitboxes justas |
-| `movimiento-y-salto-que-se-sienten-bien` | borrador | developer | coyote time, buffer de salto, salto por altura y tiempo |
-| `game-feel-y-jugo` | borrador | developer, reviewer | screen shake, hit stop, partículas, easing |
+| `entrada-teclado-tactil-gamepad` | activa · plantillas | developer | teclas pegadas, buffer de entrada, táctil y gamepad |
+| `colisiones-y-fisica-arcade` | activa · plantillas | developer | AABB, círculos, túneles, grilla espacial, hitboxes justas |
+| `movimiento-y-salto-que-se-sienten-bien` | activa · plantillas | developer | coyote time, buffer de salto, salto por altura y tiempo |
+| `game-feel-y-jugo` | activa · plantillas | developer, reviewer | screen shake, hit stop, partículas, easing |
 | `arte-con-codigo` | borrador | developer | pixel art en matrices, paletas, sprites precalculados |
 | `sonido-con-web-audio` | borrador | developer | efectos sintetizados, autoplay, reloj de audio |
-| `rendimiento-en-canvas` | borrador | developer | pooling, basura, culling, presupuesto por frame |
-| `azar-justo-y-procedural` | borrador | developer, planner | semillas, bolsa barajada, garantías de solución |
+| `rendimiento-en-canvas` | activa · plantillas | developer | pooling, basura, culling, presupuesto por frame |
+| `azar-justo-y-procedural` | activa · plantillas | developer, planner | semillas, bolsa barajada, garantías de solución |
 | `ui-hud-y-accesibilidad` | borrador | developer, reviewer | HUD, pantallas, reintento rápido, accesibilidad |
 | `pruebas-automaticas-de-juegos` | activa · tester | tester | qué probar y lista de bugs típicos |
 | `rubrica-de-revision-de-juegos` | activa · reviewer | reviewer | puntaje 0–10 y cómo dar instrucciones útiles |

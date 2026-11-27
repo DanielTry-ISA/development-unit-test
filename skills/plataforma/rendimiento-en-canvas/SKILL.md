@@ -3,8 +3,8 @@ name: rendimiento-en-canvas
 description: Mantener 60 FPS en Canvas 2D con muchas entidades - presupuesto por frame, pools de objetos, cero basura en el bucle, borrado O(1), grilla espacial, culling, menos cambios de estado al dibujar y medición. Úsala en shooters, bullet hell, survivors, partículas o cuando el juego se ponga lento.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer, tester"
   generos: "shooter, bullet-hell, survivors, arcade, tower-defense, simulacion"
   motores: "canvas2d, pixijs"
@@ -66,11 +66,19 @@ Solo prueba los pares que importan: balas del jugador contra enemigos, no balas 
 
 ## 7. Medir antes de optimizar
 ```js
-const t0 = performance.now();
-actualizar(dt);
-const t1 = performance.now();
-dibujar();
-const tDibujo = performance.now() - t1, tLogica = t1 - t0;
+function medirFrame(dt) {
+  const t0 = performance.now();
+  actualizar(dt);
+  const t1 = performance.now();
+  dibujar();
+  return { logica: t1 - t0, dibujo: performance.now() - t1 };
+}
 ```
 Muestra FPS, ms de lógica, ms de dibujo y número de entidades con una tecla de depuración.
-Si el Canvas 2D no alcanza ni optimizado, el siguiente paso es WebGL (PixiJS).
+Si el Canvas 2D no alcanza ni optimizado, el siguiente paso es WebGL.
+
+## Cómo se verifica
+- La prueba simula 60 s con `advanceTime` en hasta 25 s reales. Si no alcanza, marca «advanceTime es
+  demasiado lento». No dibujes en cada paso de `advanceTime`: dibuja una vez al final.
+- Las listas del estado (`#disparos`, `#enemigos`) tienen que respetar sus topes en todas las fotos: el
+  pool y los topes de seguridad lo garantizan.

@@ -154,8 +154,6 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
           "colisiones-y-fisica-arcade",
           "game-feel-y-jugo",
           "estado-para-pruebas"
@@ -417,11 +415,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "game-feel-y-jugo",
           "formaciones-y-oleadas",
+          "colisiones-y-fisica-arcade",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -745,11 +740,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "game-feel-y-jugo",
           "fisica-de-naves",
+          "colisiones-y-fisica-arcade",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -1009,10 +1001,6 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "rendimiento-en-canvas",
           "formaciones-y-oleadas",
           "scroll-y-paralaje",
           "estado-para-pruebas"
@@ -1273,11 +1261,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "entrada-teclado-tactil-gamepad",
           "formaciones-y-oleadas",
+          "colisiones-y-fisica-arcade",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -1515,8 +1500,6 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
           "entrada-teclado-tactil-gamepad",
           "game-feel-y-jugo",
           "estado-para-pruebas"
@@ -1761,11 +1744,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "movimiento-y-salto-que-se-sienten-bien",
-          "azar-justo-y-procedural",
           "scroll-y-paralaje",
+          "movimiento-y-salto-que-se-sienten-bien",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -2033,11 +2013,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad",
           "laberintos-y-cuadricula",
+          "azar-justo-y-procedural",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -2385,11 +2362,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad",
           "laberintos-y-cuadricula",
+          "azar-justo-y-procedural",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -2664,11 +2638,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "entrada-teclado-tactil-gamepad",
-          "azar-justo-y-procedural",
           "laberintos-y-cuadricula",
+          "azar-justo-y-procedural",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -2923,8 +2894,6 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
           "movimiento-y-salto-que-se-sienten-bien",
           "colisiones-y-fisica-arcade",
           "estado-para-pruebas"
@@ -3166,11 +3135,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "azar-justo-y-procedural",
-          "entrada-teclado-tactil-gamepad",
           "puzzles-de-caida",
+          "azar-justo-y-procedural",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -3421,11 +3387,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "azar-justo-y-procedural",
           "scroll-y-paralaje",
+          "colisiones-y-fisica-arcade",
           "estado-para-pruebas"
         ],
         "tester": [
@@ -3667,11 +3630,8 @@
           "balance-y-curva-de-dificultad"
         ],
         "developer": [
-          "estructura-juego-canvas-un-archivo",
-          "bucle-de-juego-paso-fijo",
-          "colisiones-y-fisica-arcade",
-          "azar-justo-y-procedural",
           "fisica-de-naves",
+          "azar-justo-y-procedural",
           "estado-para-pruebas"
         ],
         "tester": [

@@ -403,9 +403,15 @@ que el juego debe exponer para comprobarlos (`estado`). Por ejemplo, en el laber
   **criterios cumplidos**.
 
 **Skills por plantilla** (`skills`): las de `skills/plataforma` que le tocan a cada rol en ese tipo.
-Por ejemplo, el developer de plataformas lleva `movimiento-y-salto-que-se-sienten-bien`. En «Crea un
-clásico» reemplazan a las del rol en `config/unit.json`, y solo cuentan con `use_skills` encendido.
-Ojo: muchas de esas skills están en estado `borrador` y no llegan a los agentes hasta que se activen.
+En «Crea un clásico» reemplazan a las del rol en `config/unit.json`, y solo cuentan con `use_skills`
+encendido.
+- **El developer lleva 3:** la de su género (por ejemplo `laberintos-y-cuadricula` o `puzzles-de-caida`),
+  `estado-para-pruebas` y una de apoyo.
+- **Tope:** ningún rol pasa de unos 3.700 tokens de skills por llamada. `estructura-juego-canvas-un-archivo`
+  y `bucle-de-juego-paso-fijo` quedaron solo para «Libertad creativa», porque juntas pasaban de 3.000 tokens.
+- **Probadas:** las 13 skills que usan las plantillas pasan `python -m pruebas.probar_skills`. Seis son
+  nuevas y siete pasaron de borrador a activas.
+- **Medir los tokens:** con `skills.block_tokens` (ver `resources/opciones-y-criterios.md`).
 
 **Estado:** el 27 de noviembre de 2026 se corrieron con Groq laberinto, bloques e invasores en Normal con
 un tema nuevo, y el laberinto en Difícil. Las cuatro se aprobaron con el 100 % de los criterios de la

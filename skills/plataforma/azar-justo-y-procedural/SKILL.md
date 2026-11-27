@@ -3,8 +3,8 @@ name: azar-justo-y-procedural
 description: Azar controlado y generación procedural - generador con semilla reproducible, barajado Fisher-Yates, bolsa barajada contra rachas injustas, elección ponderada, timers de piedad y niveles generados con solución garantizada. Úsala cuando el juego genere enemigos, piezas, premios o niveles al azar.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer, planner, tester"
   generos: "arcade, caida-de-piezas, roguelike, runner, puzzle, cartas, survivors, tower-defense"
   motores: "canvas2d"
@@ -89,3 +89,10 @@ Cada vez que el premio no sale, sube su probabilidad; cuando sale, vuelve a la b
 - Mezclar `Math.random()` con el generador con semilla: se pierde la reproducibilidad.
 - Generar algo encima del jugador o en un lugar inalcanzable.
 - Distribuciones uniformes donde el diseño pedía "casi siempre fácil, a veces difícil".
+
+## Cómo se verifica
+- Lo que se genera al azar tiene que cumplir los rangos del spec en cada partida. Los criterios lo miran
+  al empezar: `#carriles entre 3 y 6`, `#filas_canal entre 2 y 4`, `#plataformas = 3`.
+- Expón la semilla en `render_game_to_text` (campo `semilla`): con ella el tester puede repetir la partida.
+- Si el nivel se genera, verificalo con BFS antes de usarlo (ver laberintos-y-cuadricula): un nivel
+  imposible no tiene que llegar al jugador.

@@ -3,8 +3,8 @@ name: movimiento-y-salto-que-se-sienten-bien
 description: Trucos de movimiento que usan los plataformas profesionales - salto definido por altura y tiempo, gravedad mayor al caer, salto variable, coyote time, buffer de salto, flotación en el punto más alto, corrección de esquinas y aceleración con inercia. Úsala en plataformas, runners y cualquier juego con salto o movimiento con inercia.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer, reviewer"
   generos: "plataformas, runner, arcade"
   motores: "canvas2d, godot"
@@ -15,8 +15,7 @@ metadata:
 # Movimiento y salto que se sienten bien
 
 La sensación de control es lo que más separa un juego amateur de uno profesional. Casi todo se logra
-con pequeñas ayudas invisibles que perdonan los errores del jugador. Referencias:
-"Building a Better Jump" (Kyle Pittman, GDC 2016) y "Celeste & Forgiveness" (Maddy Thorson).
+con pequeñas ayudas invisibles que perdonan los errores del jugador.
 
 ## 1. Define el salto por altura y tiempo, no por gravedad
 Elegir "gravedad = 1200" a ojo lleva a saltos flotantes o rígidos. Decide cuánto sube (h, en px) y cuánto
@@ -27,7 +26,13 @@ const ALTURA_SALTO = 96;      // px
 const TIEMPO_A_CIMA = 0.38;   // s
 const GRAVEDAD = 2 * ALTURA_SALTO / (TIEMPO_A_CIMA ** 2);   // px/s²
 const VEL_SALTO = 2 * ALTURA_SALTO / TIEMPO_A_CIMA;          // px/s hacia arriba
+// Si el spec ya fija la gravedad: con la altura, o con la duración del salto completo.
+const velPorAltura = (altura, gravedad) => Math.sqrt(2 * gravedad * altura);
+const velPorDuracion = (segundos, gravedad) => (gravedad * segundos) / 2;
 ```
+
+**Los números del spec mandan.** Si el spec fija la gravedad, la altura o la duración del salto, no uses
+los trucos 2, 3 y 6, que cambian esos números: el criterio mide el salto del spec.
 
 ## 2. Caer más rápido de lo que se sube
 Multiplica la gravedad al bajar (1,5–2,5×). El salto se siente firme en vez de "de luna".
@@ -76,12 +81,20 @@ function actualizarJugador(j, dt) {
 - Al cambiar de dirección, frena más fuerte (giro con impulso): se siente responsivo.
 
 ```js
-const objetivo = direccion * VEL_MAX;
-const tasa = (direccion === 0 ? FRENADO : ACELERACION) * (j.enPiso ? 1 : 0.65);
-j.vx += Math.max(-tasa * dt, Math.min(tasa * dt, objetivo - j.vx));   // acercarse sin pasarse
+function acelerarHorizontal(j, dt, direccion, c) { // c = { velMax, aceleracion, frenado } en px/s y px/s²
+  const objetivo = direccion * c.velMax;
+  const tasa = (direccion === 0 ? c.frenado : c.aceleracion) * (j.enPiso ? 1 : 0.65);
+  j.vx += Math.max(-tasa * dt, Math.min(tasa * dt, objetivo - j.vx)); // acercarse sin pasarse
+}
 ```
 
 ## Errores comunes
 - Saltar con `vy = -10` por frame: depende de los FPS (usa px/s y `dt`).
 - Detectar "en el piso" con `y >= suelo` y sin resetear `vy`: el jugador tiembla o atraviesa el piso.
 - Permitir saltos infinitos en el aire por no limpiar `enPiso` cada paso.
+
+## Cómo se verifica
+- Expón `en_el_aire` (o `jugador.en_suelo`) y la `y` del jugador: el criterio del corredor salta con
+  `__pruebas.saltar()` y mira `en_el_aire = true` a los 400 ms y `false` a los 1.100 ms (salto de 0,8 s).
+- `__pruebas.saltar()` llama a la misma función que la tecla de saltar, con coyote y buffer incluidos.
+- En plataformas, la altura máxima del salto sale de `velPorAltura(100, 1400)`: no la ajustes a ojo.

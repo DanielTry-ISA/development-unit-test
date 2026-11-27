@@ -3,8 +3,8 @@ name: game-feel-y-jugo
 description: Técnicas de "jugo" (juice) que hacen que cada acción se sienta - screen shake por trauma, hit stop, destellos, partículas, squash and stretch, easing, cámara con suavizado independiente de los FPS y variación de tono en el sonido. Úsala para pulir un juego que funciona pero se siente plano, o cuando el reviewer pida más feedback.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer, reviewer"
   generos: "todos"
   motores: "canvas2d"
@@ -14,8 +14,6 @@ metadata:
 
 # Game feel y "jugo"
 
-Referencias clásicas: "Juice it or lose it" (Martin Jonasson y Petri Purho), "The art of screenshake"
-(Jan Willem Nijman) y "Juicing Your Cameras With Math" (Squirrel Eiserloh, GDC 2016).
 Regla: **toda acción del jugador tiene respuesta visual y sonora** en el mismo frame.
 
 ## Screen shake por trauma
@@ -46,7 +44,11 @@ El HUD no se sacude: dibújalo después de `ctx.restore()`.
 En golpes importantes, detén la lógica 40–100 ms. El cerebro lo lee como un impacto fuerte.
 
 ```js
-if (estado.hitStop > 0) { estado.hitStop -= dt; return; }   // al inicio de actualizar()
+// Envuelve la lógica: mientras dura el hit stop, el mundo no avanza (el HUD y los efectos sí).
+function conHitStop(estado, dt, actualizarMundo) {
+  if (estado.hitStop > 0) { estado.hitStop = Math.max(0, estado.hitStop - dt); return; }
+  actualizarMundo(dt);
+}
 // al golpear: estado.hitStop = 0.06;
 ```
 
@@ -75,7 +77,11 @@ const easeOutBack = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 `cam += (objetivo - cam) * 0.1` depende de los FPS. La versión correcta:
 
 ```js
-cam.x += (objetivo.x - cam.x) * (1 - Math.exp(-VELOCIDAD_CAMARA * dt));   // VELOCIDAD_CAMARA ~ 5–10
+function seguirCamara(cam, objetivo, dt, velocidad = 8) { // velocidad ~ 5–10
+  const k = 1 - Math.exp(-velocidad * dt);
+  cam.x += (objetivo.x - cam.x) * k;
+  cam.y += (objetivo.y - cam.y) * k;
+}
 ```
 
 Adelanta la cámara un poco en la dirección en que se mueve el jugador para que vea lo que viene.
@@ -87,3 +93,10 @@ Adelanta la cámara un poco en la dirección en que se mueve el jugador para que
 ## No exagerar
 - Ofrece una opción para reducir sacudidas y destellos.
 - Evita destellos de pantalla completa más de 3 veces por segundo (riesgo de fotosensibilidad).
+
+## Cómo se verifica
+- Los efectos no cambian el estado de juego: la sacudida, las partículas y el destello no deben mover
+  posiciones, vidas ni puntos que muestra `render_game_to_text`.
+- El hit stop descuenta su tiempo con dt: con `advanceTime` termina igual que en tiempo real. Si queda
+  colgado, el estado deja de cambiar y la prueba lo marca.
+- Nunca más de 3 destellos de pantalla completa por segundo.

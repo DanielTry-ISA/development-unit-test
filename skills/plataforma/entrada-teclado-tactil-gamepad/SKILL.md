@@ -3,8 +3,8 @@ name: entrada-teclado-tactil-gamepad
 description: Manejo de entrada robusto - estado de teclas con event.code, detección de "recién presionada", teclas pegadas al perder el foco, buffer de entrada, acciones reasignables, controles táctiles con Pointer Events y Gamepad API con zona muerta. Úsala al implementar o revisar los controles de un juego.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "2"
+  estado: activa
+  version: "3"
   roles: "developer, tester"
   generos: "todos"
   motores: "canvas2d"
@@ -20,6 +20,8 @@ metadata:
 const ACCIONES = {                       // acciones, no teclas: permite reasignar y sumar gamepad
   izquierda: ['ArrowLeft', 'KeyA'],
   derecha: ['ArrowRight', 'KeyD'],
+  arriba: ['ArrowUp', 'KeyW'],
+  abajo: ['ArrowDown', 'KeyS'],
   saltar: ['Space', 'ArrowUp', 'KeyW'],
   pausa: ['KeyP', 'Escape'],
 };
@@ -67,9 +69,11 @@ El jugador presiona un poco antes de que la acción sea posible (saltar justo an
 girar justo antes de la esquina). Guarda la intención unos 0,1–0,15 s:
 
 ```js
-if (consumir('saltar')) jugador.bufferSalto = 0.12;
-jugador.bufferSalto = Math.max(0, jugador.bufferSalto - dt);
-if (jugador.bufferSalto > 0 && puedeSaltar()) { saltar(); jugador.bufferSalto = 0; }
+function bufferDeSalto(jugador, dt, puedeSaltar, saltar) {
+  if (consumir('saltar')) jugador.bufferSalto = 0.12;
+  jugador.bufferSalto = Math.max(0, jugador.bufferSalto - dt);
+  if (jugador.bufferSalto > 0 && puedeSaltar()) { saltar(); jugador.bufferSalto = 0; }
+}
 ```
 
 ## Táctil y mouse (Pointer Events)
@@ -96,12 +100,22 @@ Se consulta en cada frame (no hay eventos por botón). Para "recién presionado"
 Normaliza el vector: si no, en diagonal el jugador va ~1,41 veces más rápido.
 
 ```js
-let dx = (sostenida('derecha') ? 1 : 0) - (sostenida('izquierda') ? 1 : 0);
-let dy = (sostenida('abajo') ? 1 : 0) - (sostenida('arriba') ? 1 : 0);
-const largo = Math.hypot(dx, dy);
-if (largo > 0) { dx /= largo; dy /= largo; }    // nunca dividas por 0
+function direccion8() {
+  let dx = (sostenida('derecha') ? 1 : 0) - (sostenida('izquierda') ? 1 : 0);
+  let dy = (sostenida('abajo') ? 1 : 0) - (sostenida('arriba') ? 1 : 0);
+  const largo = Math.hypot(dx, dy);
+  if (largo > 0) { dx /= largo; dy /= largo; }  // nunca dividas por 0
+  return [dx, dy];
+}
 ```
 
 ## Accesibilidad
 - Ofrece al menos dos esquemas (flechas y WASD) y clic o toque para empezar.
 - Nada que exija mantener presionadas varias teclas difíciles a la vez.
+
+## Cómo se verifica
+- El tester juega con flechas, WASD, Espacio, Enter y clics al azar: Enter o clic tienen que empezar la
+  partida y reintentar. La pausa va en P, que no está entre las teclas al azar.
+- Las funciones de prueba (`__pruebas.saltar()`, `intentar_media_vuelta()`) llaman a la **misma función**
+  que la acción del teclado, no tocan el estado por su cuenta: así funcionan también con controles táctiles.
+- En los cruces por casillas, el criterio «mantener apretado no repite» depende de `e.repeat`.

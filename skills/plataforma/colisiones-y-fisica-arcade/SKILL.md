@@ -3,8 +3,8 @@ name: colisiones-y-fisica-arcade
 description: Colisiones y física arcade correctas y baratas - AABB, círculos sin raíz cuadrada, resolución por ejes, objetos rápidos que atraviesan paredes, grilla espacial, hitboxes justas y borrado seguro de entidades. Úsala al implementar choques, gravedad, rebotes o tilemaps.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer, tester"
   generos: "arcade, plataformas, shooter, bullet-hell, runner, survivors, fisica, carreras, deportes"
   motores: "canvas2d"
@@ -81,6 +81,19 @@ function construirGrilla(entidades) {
 }
 ```
 
+## Rebote en la paleta según dónde toca
+Al centro sale recta; en los bordes, inclinada hasta `maxGrados`. La rapidez no cambia.
+
+```js
+function reboteEnPaleta(bola, paleta, maxGrados = 60) {
+  const centro = paleta.x + paleta.ancho / 2;
+  const rel = Math.max(-1, Math.min(1, (bola.x - centro) / (paleta.ancho / 2)));
+  const ang = (rel * maxGrados * Math.PI) / 180, v = Math.hypot(bola.vx, bola.vy);
+  bola.vx = Math.sin(ang) * v;
+  bola.vy = -Math.cos(ang) * v; // siempre hacia arriba
+}
+```
+
 ## Hitboxes justas (truco profesional)
 - La hitbox del jugador es **más chica** que su dibujo (60–80 %). Los roces "casi" no matan.
 - Premios y objetivos con hitbox **más grande** que su dibujo.
@@ -96,3 +109,11 @@ function construirGrilla(entidades) {
 - Fricción independiente de los FPS: `vx *= Math.pow(FRICCION, dt)` (con `FRICCION` = lo que queda tras 1 s).
 - Rebote: invierte la componente y multiplica por la restitución (0,6–0,9).
 - Redondea posiciones solo al dibujar, nunca en la lógica.
+
+## Cómo se verifica
+- Las posiciones del estado (`jugador.x`, `mira.x`, `dron.x`) quedan dentro del canvas en todas las fotos:
+  los criterios «nunca sale del canvas» lo miran en toda la simulación.
+- Las velocidades con tope (`vel_chispa`, `dron.vel`) nunca pasan del tope del spec.
+- Los choques que quitan vidas pasan por una sola función de daño. Así `__pruebas.inmortal()` la anula
+  y `__pruebas.chispa_abajo()` (rompe-ladrillos) deja que la lógica normal descuente la vida: el
+  criterio espera `vidas = antes - 1`.
