@@ -179,7 +179,7 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
                 # Partida nueva para que los ms de los criterios se cuenten desde el inicio.
                 page.reload(wait_until="load", timeout=15000)
                 page.wait_for_timeout(800)
-                start_game(page, box)
+                start_quickly(page, box)
             if hooks["render_game_to_text"]:
                 state["start"], state["error"] = read_state(page)
             if hooks["advanceTime"] and simulate_s > 0:
@@ -214,6 +214,24 @@ def start_game(page, box: dict | None) -> None:
     page.wait_for_timeout(150)
     page.keyboard.press("Space")
     page.wait_for_timeout(400)
+
+
+def start_quickly(page, box: dict | None) -> None:
+    """Empieza la partida y deja el estado listo para la foto de los 0 ms lo antes posible: clic y
+    Enter; Espacio solo si sigue en la pantalla de inicio. Así un temporizador de 25 s marca unos
+    24,9 y no 24,4 (con start_game pasan unos 0,55 s de juego real)."""
+    if box:
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(100)
+    text, _ = read_state(page)
+    try:
+        scene = str(json.loads(text).get("escena", "")).lower() if text else ""
+    except (ValueError, AttributeError):
+        scene = ""
+    if scene != "juego":
+        page.keyboard.press("Space")
+        page.wait_for_timeout(100)
 
 
 def read_state(page) -> tuple[str | None, str | None]:

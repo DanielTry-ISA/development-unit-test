@@ -371,6 +371,10 @@ que el juego debe exponer para comprobarlos (`estado`). Por ejemplo, en el laber
 - **Prueba automática:** si hay criterios, el navegador recarga el juego, lo empieza de cero y lee el
   estado a los 0 ms, cada 5 s y en los momentos que piden los criterios. El código decide los que tienen
   `espera`: pasa, falla o sin dato.
+  - «A los 0 ms» se lee unos 0,1 a 0,2 s después de Enter. Espacio solo se pulsa si el juego sigue en la
+    pantalla de inicio.
+  - Si el juego expone una lista donde el criterio espera una cantidad (`nidos: [...]`), se cuentan sus
+    elementos.
 - **Tester y playtester:** reciben cada criterio con su resultado automático y reportan pasa o falla
   por cada uno. El playtester lo hace porque tiene la entrada `criterios`.
 - **Métricas:** `metrics.json` guarda `criterios` (total, cumplidos, % y el detalle por criterio) y
@@ -383,9 +387,12 @@ Por ejemplo, el developer de plataformas lleva `movimiento-y-salto-que-se-siente
 clásico» reemplazan a las del rol en `config/unit.json`, y solo cuentan con `use_skills` encendido.
 Ojo: muchas de esas skills están en estado `borrador` y no llegan a los agentes hasta que se activen.
 
-**Estado:** el catálogo, la API y la interfaz están probados, pero con el modelo demo. Las plantillas
-todavía no se corrieron con Groq ni Gemini. La tabla **por plantilla** de las métricas irá diciendo
-qué tipos le cuestan más a la unidad.
+**Estado:** el 27 de noviembre de 2026 se corrieron con Groq laberinto, bloques e invasores en Normal con
+un tema nuevo, y el laberinto en Difícil. Las cuatro se aprobaron con el 100 % de los criterios de la
+plantilla, entre 68 s y 509 s y entre 33.000 y 83.000 tokens; en esos tokens cuenta también lo que se
+pasó a Gemini cuando no cabía en el plan gratis de Groq. Las demás plantillas todavía no se corrieron con un
+modelo real. La tabla **por plantilla** de las métricas irá diciendo qué tipos le cuestan más a la
+unidad.
 
 ## Diseño visual
 
@@ -543,6 +550,12 @@ librería para eso; el mensaje pide copiar y pegar el texto.
   - El tester compara el texto visible del juego con los textos subidos. Si comparten **10 o más
     palabras seguidas**, lo anota como **ADVERTENCIA DE COPIA** para el reviewer y el juego no es
     publicable (motivo `el juego copia frases del texto subido`).
+
+**Estado:** probado con Groq el 27 de noviembre de 2026, con «El renacuajo paseador» de Rafael Pombo (dominio
+público). La biblia llegó al juego: título propio, pantalla de historia y los nombres inventados. El lorista
+gastó unos 1.400 tokens. Cuando el prompt pidió copiar un verso, el planner se negó y no hubo nada que
+detectar. Con una frase propia del usuario que el prompt pedía mostrar tal cual, el chequeo encontró la copia
+y el juego quedó no publicable.
 
 ## Proveedores y modelos
 

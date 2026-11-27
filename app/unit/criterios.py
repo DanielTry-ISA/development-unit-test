@@ -139,7 +139,8 @@ def _compare(value, expect: tuple, start_value) -> bool | None:
         return None
     if kind == "en":
         return str(value).strip().lower() in [x.lower() for x in expect[1]]
-    number = _as_number(value)
+    # Si el juego expone una lista donde el criterio espera una cantidad («nidos»), se cuentan.
+    number = len(value) if isinstance(value, (list, dict)) else _as_number(value)
     if number is None:
         return None
     if kind == "entre":
@@ -307,7 +308,8 @@ def tester_block(criteria: list[dict], results: dict[str, dict]) -> str:
     return (
         "CRITERIOS DE LA PLANTILLA (reporta pasa o falla para cada uno en «criterios», con su id). Si el resultado "
         "automático dice PASA o FALLA, respétalo salvo que el código muestre que la medición está mal; si no hay dato, "
-        "decide leyendo el código:\n" + "\n".join(rows)
+        "decide leyendo el código. «A los 0 ms» se mide un instante después de empezar la partida: en un temporizador, "
+        "una diferencia de menos de 1 s con lo esperado no es una falla del juego.\n" + "\n".join(rows)
     )
 
 
