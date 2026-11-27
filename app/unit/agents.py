@@ -20,13 +20,13 @@ from .. import config
 
 POINTS = ("planner", "developer", "tester", "reviewer")
 KINDS = ("notes", "gate")
-INPUTS = ("idea", "spec", "codigo", "reporte", "estado", "revision")
+INPUTS = ("idea", "spec", "codigo", "reporte", "estado", "criterios", "revision")
 # Qué hay disponible en cada punto del flujo, y qué lee por defecto un agente ahí.
 AVAILABLE = {
     "planner": ("idea", "spec"),
     "developer": ("idea", "spec", "codigo"),
-    "tester": ("idea", "spec", "codigo", "reporte", "estado"),
-    "reviewer": ("idea", "spec", "codigo", "reporte", "estado", "revision"),
+    "tester": ("idea", "spec", "codigo", "reporte", "estado", "criterios"),
+    "reviewer": ("idea", "spec", "codigo", "reporte", "estado", "criterios", "revision"),
 }
 DEFAULT_INPUTS = {
     "planner": ("idea", "spec"),

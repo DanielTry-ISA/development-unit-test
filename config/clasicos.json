@@ -44,6 +44,121 @@
         "dificultad": "la chispa empieza a 300 px/s, sube 4 % cada 10 golpes y su tope es 600 px/s. Cada nivel agrega una fila.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y nivel; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "fondo azul noche, paneles de colores con borde claro y partículas de vidrio al romperse."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "nivel": "nivel actual",
+        "vel_chispa": "rapidez de la chispa en px/s (la de lanzamiento si todavía no salió)",
+        "chispa": "{x, y} en px",
+        "paleta": "{x, ancho} en px",
+        "paneles": "paneles que quedan en el muro"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "muro-inicial",
+          "texto": "El muro empieza con 6 filas × 10 columnas: 60 paneles.",
+          "como_verificar": [
+            {
+              "campo": "paneles",
+              "ms": 0,
+              "espera": "= 60"
+            }
+          ]
+        },
+        {
+          "id": "vel-inicial",
+          "texto": "La chispa sale a 300 px/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_chispa",
+              "ms": 0,
+              "espera": "= 300"
+            }
+          ]
+        },
+        {
+          "id": "vel-tope",
+          "texto": "La chispa nunca pasa de 600 px/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_chispa",
+              "ms": "siempre",
+              "espera": "<= 600"
+            }
+          ]
+        },
+        {
+          "id": "vidas-validas",
+          "texto": "Las vidas nunca son negativas ni pasan de las iniciales.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": "entre 0 y 3"
+            }
+          ]
+        },
+        {
+          "id": "rebote-angulo",
+          "texto": "Al centro de la paleta la chispa sale recta; en los bordes, inclinada hasta 60°.",
+          "como_verificar": [
+            {
+              "campo": "chispa",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "paneles-gruesos",
+          "texto": "Los paneles de las 2 filas de arriba necesitan 2 golpes.",
+          "como_verificar": [
+            {
+              "campo": "paneles",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "vida-perdida",
+          "texto": "Si la chispa cae por debajo de la paleta, se pierde una vida.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "game-feel-y-jugo"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -81,6 +196,134 @@
         "dificultad": "la formación se acelera a medida que quedan menos medusas; cada oleada nueva empieza 10 % más rápida y un poco más abajo.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y oleada; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "cielo azul oscuro con estrellas, medusas celestes, rosadas y doradas que laten, rayo amarillo."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "oleada": "oleada actual",
+        "enemigos": "enemigos vivos en la formación",
+        "en_picada": "enemigos que bajan en picada ahora",
+        "disparos_jugador": "rayos del jugador en pantalla",
+        "protecciones": "rocas que quedan en pie",
+        "jugador": "{x, y} en px",
+        "formacion_y": "altura en px de la fila más baja de la formación"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "formacion-inicial",
+          "texto": "La primera oleada trae 4 filas × 9 enemigos: 36.",
+          "como_verificar": [
+            {
+              "campo": "enemigos",
+              "ms": 0,
+              "espera": "= 36"
+            }
+          ]
+        },
+        {
+          "id": "protecciones",
+          "texto": "Al empezar hay 2 rocas que protegen al jugador.",
+          "como_verificar": [
+            {
+              "campo": "protecciones",
+              "ms": 0,
+              "espera": "= 2"
+            }
+          ]
+        },
+        {
+          "id": "max-rayos",
+          "texto": "Nunca hay más de 2 rayos del jugador en pantalla.",
+          "como_verificar": [
+            {
+              "campo": "disparos_jugador",
+              "ms": "siempre",
+              "espera": "<= 2"
+            }
+          ]
+        },
+        {
+          "id": "vidas-validas",
+          "texto": "Las vidas nunca son negativas ni pasan de las iniciales.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": "entre 0 y 3"
+            }
+          ]
+        },
+        {
+          "id": "jugador-abajo",
+          "texto": "El jugador solo se mueve de lado, dentro del canvas de 640 px.",
+          "como_verificar": [
+            {
+              "campo": "jugador.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 640"
+            }
+          ]
+        },
+        {
+          "id": "bajada",
+          "texto": "La formación baja 16 px cada vez que toca un borde.",
+          "como_verificar": [
+            {
+              "campo": "formacion_y",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "picada",
+          "texto": "Cada 8 s un enemigo deja la formación y baja en picada, en curva.",
+          "como_verificar": [
+            {
+              "campo": "en_picada",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "fin-por-altura",
+          "texto": "Si la formación llega a la altura del jugador, la partida termina.",
+          "como_verificar": [
+            {
+              "campo": "escena",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "game-feel-y-jugo"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -119,6 +362,127 @@
         "dificultad": "cada oleada suma una chatarra grande y la chatarra va un 8 % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y oleada; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "formas rellenas de color: dron blanco y celeste, chatarra gris y óxido con bordes claros, fondo azul muy oscuro con un planeta grande a un costado."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "oleada": "oleada actual",
+        "chatarra": "{grandes, medianas, pequenas}: cuántas hay de cada tamaño",
+        "dron": "{x, y, vel} en px y px/s",
+        "disparos": "disparos del dron en pantalla",
+        "escudo": "true si el escudo está activo"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "oleada-inicial",
+          "texto": "La primera oleada empieza con 3 chatarras grandes.",
+          "como_verificar": [
+            {
+              "campo": "chatarra.grandes",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "vel-max",
+          "texto": "El dron nunca pasa de 400 px/s.",
+          "como_verificar": [
+            {
+              "campo": "dron.vel",
+              "ms": "siempre",
+              "espera": "<= 400"
+            }
+          ]
+        },
+        {
+          "id": "max-disparos",
+          "texto": "Nunca hay más de 4 disparos a la vez.",
+          "como_verificar": [
+            {
+              "campo": "disparos",
+              "ms": "siempre",
+              "espera": "<= 4"
+            }
+          ]
+        },
+        {
+          "id": "envoltura",
+          "texto": "Lo que sale por un borde entra por el opuesto: el dron siempre está dentro del canvas de 800×600.",
+          "como_verificar": [
+            {
+              "campo": "dron.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 800"
+            },
+            {
+              "campo": "dron.y",
+              "ms": "siempre",
+              "espera": "entre 0 y 600"
+            }
+          ]
+        },
+        {
+          "id": "partirse",
+          "texto": "Una chatarra grande se parte en 2 medianas y una mediana en 3 pequeñas.",
+          "como_verificar": [
+            {
+              "campo": "chatarra",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "reaparecer",
+          "texto": "Tras perder una vida, el dron reaparece en el centro con 2 s de invulnerabilidad.",
+          "como_verificar": [
+            {
+              "campo": "dron",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "vidas-no-negativas",
+          "texto": "Las vidas nunca son negativas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": ">= 0"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "game-feel-y-jugo"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -157,6 +521,128 @@
         "dificultad": "en cada vuelta las avispas disparan un 25 % más seguido y el jefe tiene 20 puntos de vida más.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, bombas y la vida del jefe; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "bosque verde oscuro con copas de árboles redondas, avispas amarillas y negras, disparos brillantes."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "bombas": "bombas que quedan",
+        "tiempo": "segundos de tramo",
+        "vel_scroll": "velocidad del fondo en px/s",
+        "jugador": "{x, y} en px",
+        "nivel_disparo": "rayos por disparo (1 a 3)",
+        "enemigos": "enemigos en pantalla",
+        "jefe": "puntos de vida del jefe, o null si no apareció"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "bombas-iniciales",
+          "texto": "Al empezar hay 3 bombas.",
+          "como_verificar": [
+            {
+              "campo": "bombas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "scroll",
+          "texto": "El bosque se desplaza a 60 px/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_scroll",
+              "ms": 0,
+              "espera": "= 60"
+            }
+          ]
+        },
+        {
+          "id": "en-pantalla",
+          "texto": "La libélula nunca sale del canvas de 480×720.",
+          "como_verificar": [
+            {
+              "campo": "jugador.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 480"
+            },
+            {
+              "campo": "jugador.y",
+              "ms": "siempre",
+              "espera": "entre 0 y 720"
+            }
+          ]
+        },
+        {
+          "id": "mejora-max",
+          "texto": "El disparo va de 1 a 3 rayos, nunca más.",
+          "como_verificar": [
+            {
+              "campo": "nivel_disparo",
+              "ms": "siempre",
+              "espera": "entre 1 y 3"
+            }
+          ]
+        },
+        {
+          "id": "jefe",
+          "texto": "A los 90 s aparece el jefe con 60 puntos de vida.",
+          "como_verificar": [
+            {
+              "campo": "jefe",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "impacto",
+          "texto": "Un impacto quita una vida y un nivel de mejora, y da 2 s de invulnerabilidad.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "oleadas",
+          "texto": "Las oleadas traen de 5 a 8 avispas, en fila, zigzag o círculo.",
+          "como_verificar": [
+            {
+              "campo": "enemigos",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "rendimiento-en-canvas"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -194,6 +680,131 @@
         "dificultad": "en cada oleada los erizos bajan un 8 % más rápido y llegan más juntos.",
         "pantallas": "inicio con los controles; juego con puntaje, oleada y reserva de burbujas; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "degradado de turquesa a azul profundo, corales de colores, explosiones de burbujas blancas."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "oleada": "oleada actual",
+        "corales": "corales en pie",
+        "torres": "torres en servicio",
+        "reserva": "burbujas en la reserva",
+        "mira": "{x, y} en px",
+        "amenazas": "erizos que bajan ahora"
+      },
+      "criterios": [
+        {
+          "id": "inicio",
+          "texto": "Al empezar hay 4 corales en pie y 2 torres.",
+          "como_verificar": [
+            {
+              "campo": "corales",
+              "ms": 0,
+              "espera": "= 4"
+            },
+            {
+              "campo": "torres",
+              "ms": 0,
+              "espera": "= 2"
+            }
+          ]
+        },
+        {
+          "id": "reserva-inicial",
+          "texto": "La reserva empieza con 12 burbujas.",
+          "como_verificar": [
+            {
+              "campo": "reserva",
+              "ms": 0,
+              "espera": "= 12"
+            }
+          ]
+        },
+        {
+          "id": "reserva-valida",
+          "texto": "La reserva nunca pasa de 12 ni es negativa.",
+          "como_verificar": [
+            {
+              "campo": "reserva",
+              "ms": "siempre",
+              "espera": "entre 0 y 12"
+            }
+          ]
+        },
+        {
+          "id": "corales-validos",
+          "texto": "Nunca hay más de 4 corales ni menos de 0.",
+          "como_verificar": [
+            {
+              "campo": "corales",
+              "ms": "siempre",
+              "espera": "entre 0 y 4"
+            }
+          ]
+        },
+        {
+          "id": "mira",
+          "texto": "La mira siempre está dentro del canvas de 800×600.",
+          "como_verificar": [
+            {
+              "campo": "mira.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 800"
+            },
+            {
+              "campo": "mira.y",
+              "ms": "siempre",
+              "espera": "entre 0 y 600"
+            }
+          ]
+        },
+        {
+          "id": "explosion",
+          "texto": "La explosión crece hasta 36 px de radio en 0,4 s y luego se achica.",
+          "como_verificar": [
+            {
+              "campo": "amenazas",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "torre-fuera",
+          "texto": "Una torre alcanzada queda fuera de servicio 5 s.",
+          "como_verificar": [
+            {
+              "campo": "torres",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "fin",
+          "texto": "La partida termina cuando caen los 4 corales.",
+          "como_verificar": [
+            {
+              "campo": "escena",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "entrada-teclado-tactil-gamepad"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -231,6 +842,127 @@
         "dificultad": "cada ronda los blancos van un 12 % más rápido, son un 5 % más chicos y se piden 2 aciertos más.",
         "pantallas": "inicio con los controles; juego con puntaje, tiempo, corchos y aciertos de la ronda; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "toldo a rayas rojas y blancas, fondo de madera, blancos de lata brillantes y un agujerito en cada acierto."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "ronda": "ronda actual",
+        "tiempo": "segundos que le quedan a la ronda",
+        "aciertos": "aciertos en la ronda",
+        "aciertos_pedidos": "aciertos que pide la ronda",
+        "corchos": "corchos en el cargador",
+        "filas": "filas de blancos",
+        "mira": "{x, y} en px"
+      },
+      "criterios": [
+        {
+          "id": "cargador",
+          "texto": "El cargador empieza con 6 corchos.",
+          "como_verificar": [
+            {
+              "campo": "corchos",
+              "ms": 0,
+              "espera": "= 6"
+            }
+          ]
+        },
+        {
+          "id": "corchos-validos",
+          "texto": "El cargador nunca tiene más de 6 corchos ni menos de 0.",
+          "como_verificar": [
+            {
+              "campo": "corchos",
+              "ms": "siempre",
+              "espera": "entre 0 y 6"
+            }
+          ]
+        },
+        {
+          "id": "ronda-inicial",
+          "texto": "La primera ronda dura 30 s y pide 10 aciertos.",
+          "como_verificar": [
+            {
+              "campo": "tiempo",
+              "ms": 0,
+              "espera": "= 30"
+            },
+            {
+              "campo": "aciertos_pedidos",
+              "ms": 0,
+              "espera": "= 10"
+            }
+          ]
+        },
+        {
+          "id": "tiempo-baja",
+          "texto": "El tiempo de la ronda corre hacia abajo.",
+          "como_verificar": [
+            {
+              "campo": "tiempo",
+              "ms": 5000,
+              "espera": "< inicio"
+            }
+          ]
+        },
+        {
+          "id": "filas",
+          "texto": "Hay 3 filas de blancos.",
+          "como_verificar": [
+            {
+              "campo": "filas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "gato",
+          "texto": "Darle al gato de cartón resta 50 puntos.",
+          "como_verificar": [
+            {
+              "campo": "puntos",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "recarga",
+          "texto": "Al vaciarse, el cargador se recarga solo en 1 s; R recarga antes.",
+          "como_verificar": [
+            {
+              "campo": "corchos",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "fin",
+          "texto": "Si una ronda termina sin los aciertos pedidos, la partida se acaba.",
+          "como_verificar": [
+            {
+              "campo": "escena",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "entrada-teclado-tactil-gamepad",
+          "game-feel-y-jugo"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -266,6 +998,121 @@
         "dificultad": "en cada punto de control la velocidad sube un 8 % y aparecen más obstáculos.",
         "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y próximo punto de control; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "pantano verde oscuro con niebla, dos capas de árboles retorcidos al fondo con paralaje, luciérnagas y una tabla con luces de colores."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "distancia": "metros recorridos",
+        "vel_avance": "velocidad del pantano en px/s",
+        "jugador": "{x, y} en px",
+        "bengalas": "bengalas en el aire",
+        "proximo_control": "metros del próximo punto de control"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "vel-inicial",
+          "texto": "El pantano avanza a 220 px/s al empezar.",
+          "como_verificar": [
+            {
+              "campo": "vel_avance",
+              "ms": 0,
+              "espera": "= 220"
+            }
+          ]
+        },
+        {
+          "id": "tercio-izquierdo",
+          "texto": "La tabla se queda en el tercio izquierdo del canvas de 800 px.",
+          "como_verificar": [
+            {
+              "campo": "jugador.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 267"
+            }
+          ]
+        },
+        {
+          "id": "avanza",
+          "texto": "La distancia crece con el tiempo.",
+          "como_verificar": [
+            {
+              "campo": "distancia",
+              "ms": 5000,
+              "espera": "> inicio"
+            }
+          ]
+        },
+        {
+          "id": "vidas-validas",
+          "texto": "Las vidas nunca son negativas ni pasan de las iniciales.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": "entre 0 y 3"
+            }
+          ]
+        },
+        {
+          "id": "salto",
+          "texto": "El salto dura 0,8 s, con gravedad de 1800 px/s².",
+          "como_verificar": [
+            {
+              "campo": "jugador.y",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "control",
+          "texto": "Cada 400 m hay un punto de control; al perder una vida se vuelve al último.",
+          "como_verificar": [
+            {
+              "campo": "proximo_control",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "bengala",
+          "texto": "La bengala sale hacia adelante o hacia arriba, una dirección por vez.",
+          "como_verificar": [
+            {
+              "campo": "bengalas",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "movimiento-y-salto-que-se-sienten-bien",
+          "azar-justo-y-procedural"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -305,6 +1152,147 @@
         "dificultad": "el ratón va a 6 casillas/s; las polillas empiezan a 4,5 y suben 0,4 por nivel hasta 6,5. El efecto de la lupa dura 0,5 s menos por nivel (mínimo 3 s).",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y el tiempo que le queda a la lupa; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "estanterías marrones como paredes, letras doradas, polillas gris, blanca y parda con alas que aletean, y una lupa que brilla."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "nivel": "nivel actual",
+        "jugador": "{col, fila} del jugador",
+        "perseguidores": "lista de {col, fila, aturdido}",
+        "recogibles_restantes": "cuántos quedan por recoger en el nivel",
+        "vel_jugador": "velocidad del jugador en casillas/s",
+        "vel_perseguidores": "velocidad de los perseguidores en casillas/s",
+        "poder": "segundos que le quedan al poder (0 si no está activo)",
+        "jugador_en_pared": "1 si el jugador está sobre una pared, si no 0",
+        "perseguidores_en_pared": "cuántos perseguidores están sobre una pared"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "tres-perseguidores",
+          "texto": "Hay 3 polillas.",
+          "como_verificar": [
+            {
+              "campo": "#perseguidores",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "vel-jugador",
+          "texto": "El ratón va a 6 casillas/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_jugador",
+              "ms": 0,
+              "espera": "= 6"
+            }
+          ]
+        },
+        {
+          "id": "vel-perseguidores",
+          "texto": "Las polillas empiezan a 4,5 casillas/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_perseguidores",
+              "ms": 0,
+              "espera": "= 4.5"
+            }
+          ]
+        },
+        {
+          "id": "perseguidores-sin-pared",
+          "texto": "Las polillas nunca atraviesan una pared.",
+          "como_verificar": [
+            {
+              "campo": "perseguidores_en_pared",
+              "ms": "siempre",
+              "espera": "= 0"
+            }
+          ]
+        },
+        {
+          "id": "jugador-sin-pared",
+          "texto": "El ratón nunca atraviesa una pared.",
+          "como_verificar": [
+            {
+              "campo": "jugador_en_pared",
+              "ms": "siempre",
+              "espera": "= 0"
+            }
+          ]
+        },
+        {
+          "id": "hay-que-recoger",
+          "texto": "Al empezar el nivel hay letras por recoger.",
+          "como_verificar": [
+            {
+              "campo": "recogibles_restantes",
+              "ms": 0,
+              "espera": "> 0"
+            }
+          ]
+        },
+        {
+          "id": "nivel-2",
+          "texto": "Al recoger todas las letras, el nivel pasa a 2.",
+          "como_verificar": [
+            {
+              "campo": "nivel",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "poder",
+          "texto": "Con la lupa, durante 5 s, el ratón aturde a la polilla que toca.",
+          "como_verificar": [
+            {
+              "campo": "poder",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "rastro",
+          "texto": "La polilla gris va hacia la casilla por donde el ratón pasó hace 2 s.",
+          "como_verificar": [
+            {
+              "campo": "perseguidores",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "azar-justo-y-procedural",
+          "entrada-teclado-tactil-gamepad"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -341,6 +1329,153 @@
         "dificultad": "con los 3 nidos llenos empieza otro nivel generado de nuevo, con un carril más (hasta 6) y todo un 12 % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y barra de tiempo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "asfalto gris con líneas blancas, autos de colores, agua azul con remolinos que muestran la corriente y botes de papel."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "nivel": "nivel actual",
+        "tiempo": "segundos que le quedan al intento",
+        "jugador": "{col, fila} del jugador",
+        "carriles": "carriles de autos del nivel",
+        "filas_canal": "filas de canal del nivel",
+        "nidos": "nidos del nivel",
+        "nidos_llenos": "nidos con patito",
+        "vel_autos_min": "velocidad del carril más lento en px/s",
+        "vel_autos_max": "velocidad del carril más rápido en px/s",
+        "corriente": "arrastre del canal en px/s"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "nidos",
+          "texto": "Hay 3 nidos y ninguno está lleno al empezar.",
+          "como_verificar": [
+            {
+              "campo": "nidos",
+              "ms": 0,
+              "espera": "= 3"
+            },
+            {
+              "campo": "nidos_llenos",
+              "ms": 0,
+              "espera": "= 0"
+            }
+          ]
+        },
+        {
+          "id": "nivel-generado",
+          "texto": "El nivel tiene entre 3 y 6 carriles y entre 2 y 4 filas de canal.",
+          "como_verificar": [
+            {
+              "campo": "carriles",
+              "ms": 0,
+              "espera": "entre 3 y 6"
+            },
+            {
+              "campo": "filas_canal",
+              "ms": 0,
+              "espera": "entre 2 y 4"
+            }
+          ]
+        },
+        {
+          "id": "vel-autos",
+          "texto": "Los autos van entre 60 y 160 px/s.",
+          "como_verificar": [
+            {
+              "campo": "vel_autos_min",
+              "ms": 0,
+              "espera": ">= 60"
+            },
+            {
+              "campo": "vel_autos_max",
+              "ms": 0,
+              "espera": "<= 160"
+            }
+          ]
+        },
+        {
+          "id": "corriente",
+          "texto": "La corriente del canal arrastra a 70 px/s.",
+          "como_verificar": [
+            {
+              "campo": "corriente",
+              "ms": 0,
+              "espera": "= 70"
+            }
+          ]
+        },
+        {
+          "id": "tiempo",
+          "texto": "Cada intento tiene 25 s.",
+          "como_verificar": [
+            {
+              "campo": "tiempo",
+              "ms": 0,
+              "espera": "= 25"
+            }
+          ]
+        },
+        {
+          "id": "vidas-validas",
+          "texto": "Las vidas nunca son negativas ni pasan de las iniciales.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": "entre 0 y 3"
+            }
+          ]
+        },
+        {
+          "id": "una-casilla",
+          "texto": "Cada pulsación mueve una casilla; mantener apretado no repite.",
+          "como_verificar": [
+            {
+              "campo": "jugador",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "bote",
+          "texto": "Los botes se hunden 2 s después de que la pata se sube.",
+          "como_verificar": [
+            {
+              "campo": "jugador",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "azar-justo-y-procedural",
+          "entrada-teclado-tactil-gamepad"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -379,6 +1514,129 @@
         "dificultad": "empieza a 6 casillas por segundo y sube 0,5 cada 5 cajas, hasta 14.",
         "pantallas": "inicio con los controles; juego con puntaje y largo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "alfombra a cuadros suaves, locomotora roja con chimenea y vagones de colores alternados."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "largo": "locomotora más vagones",
+        "vel": "velocidad en casillas/s",
+        "cabeza": "{col, fila} de la locomotora",
+        "cajas": "cajas de regalo en el tablero",
+        "estrella": "true si hay una estrella",
+        "bloques": "bloques de juguete en el tablero"
+      },
+      "criterios": [
+        {
+          "id": "largo-inicial",
+          "texto": "El tren empieza con la locomotora y 2 vagones: largo 3.",
+          "como_verificar": [
+            {
+              "campo": "largo",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "vel-inicial",
+          "texto": "Empieza a 6 casillas por segundo.",
+          "como_verificar": [
+            {
+              "campo": "vel",
+              "ms": 0,
+              "espera": "= 6"
+            }
+          ]
+        },
+        {
+          "id": "vel-tope",
+          "texto": "La velocidad nunca pasa de 14 casillas por segundo.",
+          "como_verificar": [
+            {
+              "campo": "vel",
+              "ms": "siempre",
+              "espera": "<= 14"
+            }
+          ]
+        },
+        {
+          "id": "una-caja",
+          "texto": "Mientras se juega siempre hay 1 caja de regalo.",
+          "como_verificar": [
+            {
+              "campo": "cajas",
+              "ms": "siempre",
+              "espera": "= 1",
+              "si_escena": "juego"
+            }
+          ]
+        },
+        {
+          "id": "en-cuadricula",
+          "texto": "La locomotora siempre está dentro de la cuadrícula de 24×24.",
+          "como_verificar": [
+            {
+              "campo": "cabeza.col",
+              "ms": "siempre",
+              "espera": "entre 0 y 23",
+              "si_escena": "juego"
+            },
+            {
+              "campo": "cabeza.fila",
+              "ms": "siempre",
+              "espera": "entre 0 y 23",
+              "si_escena": "juego"
+            }
+          ]
+        },
+        {
+          "id": "sin-media-vuelta",
+          "texto": "No se puede dar media vuelta de golpe.",
+          "como_verificar": [
+            {
+              "campo": "cabeza",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "choque",
+          "texto": "Chocar con el borde, con un bloque o con el propio tren termina la partida.",
+          "como_verificar": [
+            {
+              "campo": "escena",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "estrella",
+          "texto": "Cada 5 cajas aparece por 6 s una estrella dorada que no suma vagón.",
+          "como_verificar": [
+            {
+              "campo": "estrella",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "entrada-teclado-tactil-gamepad",
+          "azar-justo-y-procedural"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -418,6 +1676,135 @@
         "dificultad": "en cada nivel las hojas pasan un 10 % más seguido y más rápido, y las ramas móviles se aceleran; desde el nivel 3 hay 2 ardillas rivales.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel, bellotas juntadas y tiempo; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "tronco marrón y hojas verdes al fondo, ardilla naranja de cola grande, bellotas doradas y hojas secas que giran."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "nivel": "nivel actual",
+        "tiempo": "segundos de nivel",
+        "jugador": "{x, y} en px",
+        "ramas": "ramas del nivel",
+        "ramas_moviles": "ramas que se mueven",
+        "ramas_fragiles": "ramas frágiles",
+        "bellotas_restantes": "bellotas por recoger",
+        "rivales": "ardillas rivales en el nivel"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "ramas",
+          "texto": "Hay 6 ramas: 2 se mueven y 1 es frágil.",
+          "como_verificar": [
+            {
+              "campo": "ramas",
+              "ms": 0,
+              "espera": "= 6"
+            },
+            {
+              "campo": "ramas_moviles",
+              "ms": 0,
+              "espera": "= 2"
+            },
+            {
+              "campo": "ramas_fragiles",
+              "ms": 0,
+              "espera": "= 1"
+            }
+          ]
+        },
+        {
+          "id": "bellotas",
+          "texto": "Al empezar hay 5 bellotas por recoger.",
+          "como_verificar": [
+            {
+              "campo": "bellotas_restantes",
+              "ms": 0,
+              "espera": "= 5"
+            }
+          ]
+        },
+        {
+          "id": "sin-rival",
+          "texto": "En el nivel 1 no hay ardilla rival.",
+          "como_verificar": [
+            {
+              "campo": "rivales",
+              "ms": 0,
+              "espera": "= 0"
+            }
+          ]
+        },
+        {
+          "id": "en-pantalla",
+          "texto": "La ardilla nunca sale del canvas de 720 px de ancho.",
+          "como_verificar": [
+            {
+              "campo": "jugador.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 720"
+            }
+          ]
+        },
+        {
+          "id": "vidas-validas",
+          "texto": "Las vidas nunca son negativas ni pasan de las iniciales.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": "siempre",
+              "espera": "entre 0 y 3"
+            }
+          ]
+        },
+        {
+          "id": "salto",
+          "texto": "Salto de 100 px de alto con gravedad de 1400 px/s² y control en el aire.",
+          "como_verificar": [
+            {
+              "campo": "jugador.y",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "fragil",
+          "texto": "La rama frágil se quiebra 1 s después de pisarla y vuelve a crecer a los 5 s.",
+          "como_verificar": [
+            {
+              "campo": "ramas_fragiles",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "movimiento-y-salto-que-se-sienten-bien",
+          "colisiones-y-fisica-arcade"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -454,6 +1841,133 @@
         "dificultad": "el nivel sube cada 25 frascos borrados. En el nivel 1 la pieza baja una fila cada 0,9 s; cada nivel baja un 10 % más rápido (mínimo 0,12 s por fila).",
         "pantallas": "inicio con los controles; juego con puntaje, nivel y próxima pieza; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "madera oscura, frascos redondeados con brillo en rojo, azul, verde, amarillo y violeta, y un destello al borrarse."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "nivel": "nivel actual",
+        "columnas": "columnas del pozo",
+        "filas": "filas del pozo",
+        "pieza": "{celdas: [[col, fila]…], colores: […]} de la pieza que cae",
+        "proxima": "la próxima pieza, con el mismo formato",
+        "colores": "cuántos colores distintos se usan",
+        "caida_s": "segundos que tarda la pieza en bajar una fila",
+        "borrados": "frascos borrados en total"
+      },
+      "criterios": [
+        {
+          "id": "pozo",
+          "texto": "El pozo tiene 7 columnas × 12 filas.",
+          "como_verificar": [
+            {
+              "campo": "columnas",
+              "ms": 0,
+              "espera": "= 7"
+            },
+            {
+              "campo": "filas",
+              "ms": 0,
+              "espera": "= 12"
+            }
+          ]
+        },
+        {
+          "id": "pieza-3",
+          "texto": "Cada pieza son 3 frascos en forma de L.",
+          "como_verificar": [
+            {
+              "campo": "#pieza.celdas",
+              "ms": 0,
+              "espera": "= 3"
+            },
+            {
+              "campo": "pieza",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "colores",
+          "texto": "Los frascos usan 5 colores.",
+          "como_verificar": [
+            {
+              "campo": "colores",
+              "ms": 0,
+              "espera": "= 5"
+            }
+          ]
+        },
+        {
+          "id": "caida-inicial",
+          "texto": "En el nivel 1 la pieza baja una fila cada 0,9 s.",
+          "como_verificar": [
+            {
+              "campo": "caida_s",
+              "ms": 0,
+              "espera": "= 0.9"
+            }
+          ]
+        },
+        {
+          "id": "caida-minima",
+          "texto": "La pieza nunca baja más rápido que una fila cada 0,12 s.",
+          "como_verificar": [
+            {
+              "campo": "caida_s",
+              "ms": "siempre",
+              "espera": ">= 0.12"
+            }
+          ]
+        },
+        {
+          "id": "proxima",
+          "texto": "La próxima pieza se ve al costado.",
+          "como_verificar": [
+            {
+              "campo": "#proxima.celdas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "nivel",
+          "texto": "El nivel sube cada 25 frascos borrados.",
+          "como_verificar": [
+            {
+              "campo": "nivel",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "cadena",
+          "texto": "Lo de arriba cae y puede formar otras líneas: la cadena multiplica el puntaje.",
+          "como_verificar": [
+            {
+              "campo": "puntos",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "azar-justo-y-procedural",
+          "entrada-teclado-tactil-gamepad"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -492,6 +2006,124 @@
         "dificultad": "cada 1000 m hay un 15 % más de tráfico y los autos van más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y barra de calor; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "asfalto gris con líneas blancas discontinuas, veredas con árboles y una moto roja con su caja de pizza."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "vidas": "vidas que quedan",
+        "distancia": "metros recorridos",
+        "vel": "velocidad en px/s",
+        "calor": "barra de calor de 0 a 100",
+        "carriles": "carriles abiertos ahora",
+        "jugador": "{x, y} en px"
+      },
+      "criterios": [
+        {
+          "id": "vidas-iniciales",
+          "texto": "Al empezar la partida hay 3 vidas.",
+          "como_verificar": [
+            {
+              "campo": "vidas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "calor-inicial",
+          "texto": "La barra de calor empieza en 100.",
+          "como_verificar": [
+            {
+              "campo": "calor",
+              "ms": 0,
+              "espera": "= 100"
+            }
+          ]
+        },
+        {
+          "id": "calor-baja",
+          "texto": "La barra de calor baja con el tiempo.",
+          "como_verificar": [
+            {
+              "campo": "calor",
+              "ms": 5000,
+              "espera": "< inicio"
+            }
+          ]
+        },
+        {
+          "id": "calor-valido",
+          "texto": "La barra de calor siempre está entre 0 y 100.",
+          "como_verificar": [
+            {
+              "campo": "calor",
+              "ms": "siempre",
+              "espera": "entre 0 y 100"
+            }
+          ]
+        },
+        {
+          "id": "velocidad",
+          "texto": "Mientras se juega, la velocidad va de 120 a 480 px/s.",
+          "como_verificar": [
+            {
+              "campo": "vel",
+              "ms": "siempre",
+              "espera": "entre 120 y 480",
+              "si_escena": "juego"
+            }
+          ]
+        },
+        {
+          "id": "carriles",
+          "texto": "La carretera tiene 4 carriles al empezar.",
+          "como_verificar": [
+            {
+              "campo": "carriles",
+              "ms": 0,
+              "espera": "= 4"
+            }
+          ]
+        },
+        {
+          "id": "en-pantalla",
+          "texto": "La moto nunca sale del canvas de 480 px de ancho.",
+          "como_verificar": [
+            {
+              "campo": "jugador.x",
+              "ms": "siempre",
+              "espera": "entre 0 y 480"
+            }
+          ]
+        },
+        {
+          "id": "angosta",
+          "texto": "Cada 2000 m la carretera se angosta a 3 carriles durante 500 m.",
+          "como_verificar": [
+            {
+              "campo": "carriles",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "azar-justo-y-procedural"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     },
     {
@@ -528,6 +2160,120 @@
         "dificultad": "cada 3 aterrizajes la gravedad sube un 10 % y las plataformas se angostan.",
         "pantallas": "inicio con los controles; juego con puntaje, combustible, altura y velocidades; fin con el puntaje. Enter o clic para reintentar.",
         "estilo": "cielo negro con estrellas, terreno de líneas celestes, llama naranja del motor y chispas al estrellarse."
+      },
+      "estado": {
+        "escena": "\"inicio\", \"juego\" o \"fin\"",
+        "puntos": "puntaje actual",
+        "combustible": "unidades que quedan",
+        "gravedad": "gravedad en px/s²",
+        "plataformas": "plataformas del terreno",
+        "sonda": "{x, y, vx, vy, angulo} en px, px/s y grados",
+        "aterrizajes": "aterrizajes correctos"
+      },
+      "criterios": [
+        {
+          "id": "combustible-inicial",
+          "texto": "Se empieza con 1000 unidades de combustible.",
+          "como_verificar": [
+            {
+              "campo": "combustible",
+              "ms": 0,
+              "espera": "= 1000"
+            }
+          ]
+        },
+        {
+          "id": "gravedad",
+          "texto": "La gravedad es de 40 px/s².",
+          "como_verificar": [
+            {
+              "campo": "gravedad",
+              "ms": 0,
+              "espera": "= 40"
+            }
+          ]
+        },
+        {
+          "id": "plataformas",
+          "texto": "El terreno tiene 3 plataformas.",
+          "como_verificar": [
+            {
+              "campo": "plataformas",
+              "ms": 0,
+              "espera": "= 3"
+            }
+          ]
+        },
+        {
+          "id": "combustible-valido",
+          "texto": "El combustible nunca pasa del inicial ni es negativo.",
+          "como_verificar": [
+            {
+              "campo": "combustible",
+              "ms": "siempre",
+              "espera": "entre 0 y 1000"
+            }
+          ]
+        },
+        {
+          "id": "motor-gasta",
+          "texto": "El motor gasta combustible.",
+          "como_verificar": [
+            {
+              "campo": "combustible",
+              "ms": 5000,
+              "espera": "<= inicio"
+            }
+          ]
+        },
+        {
+          "id": "aterrizaje-suave",
+          "texto": "Aterrizaje correcto: vertical < 40 px/s, horizontal < 20 px/s, inclinación < 10° y las dos patas sobre la plataforma.",
+          "como_verificar": [
+            {
+              "campo": "sonda",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "valor-plataformas",
+          "texto": "Las plataformas valen 50, 120 o 300 puntos, escrito encima de cada una.",
+          "como_verificar": [
+            {
+              "campo": "puntos",
+              "ms": "codigo"
+            }
+          ]
+        },
+        {
+          "id": "castigo",
+          "texto": "Estrellarse cuesta 200 unidades de combustible.",
+          "como_verificar": [
+            {
+              "campo": "combustible",
+              "ms": "codigo"
+            }
+          ]
+        }
+      ],
+      "skills": {
+        "planner": [
+          "spec-verificable-para-juegos",
+          "balance-y-curva-de-dificultad"
+        ],
+        "developer": [
+          "estructura-juego-canvas-un-archivo",
+          "bucle-de-juego-paso-fijo",
+          "colisiones-y-fisica-arcade",
+          "azar-justo-y-procedural"
+        ],
+        "tester": [
+          "pruebas-automaticas-de-juegos"
+        ],
+        "reviewer": [
+          "rubrica-de-revision-de-juegos"
+        ]
       }
     }
   ]

@@ -295,6 +295,43 @@ Están en `config/clasicos.json`, una por tipo:
 Si una plantilla está mal escrita se omite, y el aviso sale en la interfaz. También hay aviso si su
 nombre, resumen, características o texto nombran una marca de `config/marcas.json`.
 
+#### Criterios de aceptación por plantilla
+
+Cada plantilla trae de 6 a 10 **criterios verificables** (`criterios`, 116 en total) y el **estado**
+que el juego debe exponer para comprobarlos (`estado`). Por ejemplo, en el laberinto: «hay 3 polillas»,
+«las polillas nunca atraviesan una pared», «al recoger todas las letras el nivel pasa a 2».
+
+- **Cómo se verifica cada uno** (`como_verificar`): un campo del JSON que devuelve
+  `window.render_game_to_text()` y cuándo mirarlo:
+
+  | `ms` | Cuándo se mira | Ejemplo |
+  |---|---|---|
+  | `0` | al empezar la partida | `{"campo": "vidas", "ms": 0, "espera": "= 3"}` |
+  | un número | tras esos ms de `advanceTime` | `{"campo": "tiempo", "ms": 5000, "espera": "< inicio"}` |
+  | `"siempre"` | en todas las fotos de la simulación (cada 5 s) | `{"campo": "perseguidores_en_pared", "ms": "siempre", "espera": "= 0"}` |
+  | `"codigo"` | lo juzgan el tester y el playtester leyendo el código | `{"campo": "nivel", "ms": "codigo"}` |
+
+  `espera` acepta `= N`, `<= N`, `entre A y B`, `< inicio` (contra el valor al empezar), `existe` y
+  `en a|b`. Con `#campo` se mide el largo de una lista. Los detalles están en `app/unit/criterios.py`.
+- **En el spec:** el orquestador le pasa los criterios y el estado al planner, que los copia tal cual
+  con su id (`- [vidas-iniciales] …`). Puede agregar otros, pero no quitar ni cambiar ninguno. Si lo
+  hace, el orquestador repone los originales y lo anota como traba (`criterio_quitado` o
+  `criterio_cambiado`). Al final del spec agrega el contrato del estado.
+- **Prueba automática:** si hay criterios, el navegador recarga el juego, lo empieza de cero y lee el
+  estado a los 0 ms, cada 5 s y en los momentos que piden los criterios. El código decide los que tienen
+  `espera`: pasa, falla o sin dato.
+- **Tester y playtester:** reciben cada criterio con su resultado automático y reportan pasa o falla
+  por cada uno. El playtester lo hace porque tiene la entrada `criterios`.
+- **Métricas:** `metrics.json` guarda `criterios` (total, cumplidos, % y el detalle por criterio) y
+  `criterios_por_version`. Para cada criterio manda el resultado automático; si no hay, el del tester;
+  si tampoco, el del playtester. La tabla **por plantilla** muestra el promedio en la columna
+  **criterios cumplidos**.
+
+**Skills por plantilla** (`skills`): las de `skills/plataforma` que le tocan a cada rol en ese tipo.
+Por ejemplo, el developer de plataformas lleva `movimiento-y-salto-que-se-sienten-bien`. En «Crea un
+clásico» reemplazan a las del rol en `config/unit.json`, y solo cuentan con `use_skills` encendido.
+Ojo: muchas de esas skills están en estado `borrador` y no llegan a los agentes hasta que se activen.
+
 **Estado:** el catálogo, la API y la interfaz están probados, pero con el modelo demo. Las plantillas
 todavía no se corrieron con Groq ni Gemini. La tabla **por plantilla** de las métricas irá diciendo
 qué tipos le cuestan más a la unidad.
@@ -672,6 +709,7 @@ app/
     skills.py             carga las skills de cada rol y las agrega a su prompt
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
+    criterios.py          criterios de aceptación de las plantillas: spec, evaluación automática y %
     metrics.py            métricas agregadas
   prompts/                un prompt por rol
 config/                   unit.json (unidad), providers.json (proveedores), secciones.json (secciones

@@ -394,6 +394,13 @@ function renderDetail() {
     if (r?.description) box.append(h("div", "dnote", `${id}: ${r.description}`));
   }
   box.append(h("div", "dnote", "La unidad le pide al juego sus ganchos de prueba para jugarlo 60 s simulados."));
+  // Criterios de aceptación de la plantilla: van al spec tal cual y se verifican en cada versión.
+  if (t.criterios?.length) {
+    box.append(h("div", "dlabel", `qué se verifica (${t.criterios.length} criterios)`));
+    const crit = h("ul", "dcrit");
+    for (const c of t.criterios) crit.append(h("li", null, c.texto));
+    box.append(crit);
+  }
 }
 
 function selectTipo(id) {
@@ -1069,13 +1076,15 @@ function renderCompare(s) {
     const name = (id) => state.catalog.tipos.find((t) => t.id === id)?.nombre || id;
     const table = h("table");
     const head = h("tr");
-    for (const label of ["por plantilla", "corridas", "aprobadas", "vueltas", "tokens", "editadas"]) head.append(h("th", null, label));
+    for (const label of ["por plantilla", "corridas", "aprobadas", "criterios cumplidos", "vueltas", "tokens", "editadas"]) head.append(h("th", null, label));
     const thead = h("thead");
     thead.append(head);
     const tbody = h("tbody");
     for (const [id, g] of per.sort((a, b) => b[1].runs - a[1].runs)) {
       const tr = h("tr");
-      tr.append(h("td", null, name(id)), h("td", null, String(g.runs)), h("td", null, pctOf(g.approved_pct)),
+      const crit = h("td", null, pctOf(g.criterios_pct));
+      crit.title = "promedio del % de criterios de la plantilla que cumple la versión final (automático, tester y playtester)";
+      tr.append(h("td", null, name(id)), h("td", null, String(g.runs)), h("td", null, pctOf(g.approved_pct)), crit,
         h("td", null, String(g.avg_rounds ?? "—")), h("td", null, fmtTok(g.avg_tokens)), h("td", null, String(g.edited ?? 0)));
       tbody.append(tr);
     }

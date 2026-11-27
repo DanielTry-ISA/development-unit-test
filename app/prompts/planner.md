@@ -33,6 +33,6 @@ Inicio, juego, fin y cómo se reinicia.
 ## Estructura técnica
 Estado global, entidades y bucle con requestAnimationFrame y delta time.
 ## Criterios de aceptación
-Entre 5 y 8 puntos verificables, uno por línea, cada uno empezando con "- ".
+Entre 5 y 8 puntos verificables, uno por línea, cada uno empezando con "- ". Si recibes CRITERIOS DE LA PLANTILLA, van primero, copiados tal cual con su id entre corchetes; los tuyos van debajo.
 
 Escribe en español. No escribas código.

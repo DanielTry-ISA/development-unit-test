@@ -172,8 +172,77 @@ def load() -> tuple[dict, list[str]]:
             "caracteristicas": _text_list(raw.get("caracteristicas")),
             "agentes": [a for a in agents if a in defined],
             "prompt": prompt,
+            "estado": _state(raw.get("estado"), where, warnings),
+            "criterios": _criteria(raw.get("criterios"), where, warnings),
+            "skills": _skills(raw.get("skills"), where, warnings),
         })
     return {"tipos": tipos, "secciones": sections, "marcas": brands}, warnings
+
+
+# ── criterios de aceptación y skills por plantilla ────────────────────
+# Cada criterio tiene id, texto y como_verificar: una lista de chequeos sobre el JSON que devuelve
+# window.render_game_to_text(). ms = 0 (al empezar la partida), N (tras N ms de advanceTime),
+# "siempre" (en todas las fotos de la simulación) o "codigo" (lo juzgan el tester y el playtester
+# leyendo el código). espera: "= 3", "<= 600", "entre 0 y 3", "< inicio", "existe"… (ver app/unit/criterios.py).
+CRITERION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+FIELD_RE = re.compile(r"^#?[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
+
+
+def _state(raw, where: str, warnings: list[str]) -> dict:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        warnings.append(f"{where}: estado debe ser un objeto campo → descripción")
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if FIELD_RE.match(str(k))}
+
+
+def _criteria(raw, where: str, warnings: list[str]) -> list[dict]:
+    from .unit import criterios  # import tardío: criterios no depende de clasicos
+    out, seen = [], set()
+    for i, item in enumerate(raw or [] if isinstance(raw, list) else []):
+        cid = str((item or {}).get("id") or "") if isinstance(item, dict) else ""
+        text = str(item.get("texto") or "").strip() if isinstance(item, dict) else ""
+        if not CRITERION_ID_RE.match(cid) or cid in seen or not text:
+            warnings.append(f"{where}: criterios[{i}] sin id válido, repetido o sin texto; se omite")
+            continue
+        checks = item.get("como_verificar")
+        checks = [checks] if isinstance(checks, dict) else checks if isinstance(checks, list) else []
+        good = []
+        for c in checks:
+            problem = criterios.check_problem(c)
+            if problem:
+                warnings.append(f"{where}: criterio {cid}: {problem}")
+            else:
+                good.append(c)
+        if not good:
+            warnings.append(f"{where}: criterio {cid} sin como_verificar válido; se omite")
+            continue
+        seen.add(cid)
+        out.append({"id": cid, "texto": text, "como_verificar": good})
+    if out and not 6 <= len(out) <= 10:
+        warnings.append(f"{where}: tiene {len(out)} criterios (se esperan de 6 a 10)")
+    return out
+
+
+def _skills(raw, where: str, warnings: list[str]) -> dict[str, list[str]]:
+    """Skills de skills/plataforma por rol. Solo las que existen."""
+    from .unit import skills as skill_files
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for role, names in raw.items():
+        if role not in config.ROLES or not isinstance(names, list):
+            warnings.append(f"{where}: skills.{role} no es un rol base con una lista; se omite")
+            continue
+        good = []
+        for name in names:
+            if skill_files.find(str(name)) is None:
+                warnings.append(f"{where}: la skill «{name}» de {role} no existe; se omite")
+            else:
+                good.append(str(name))
+        out[role] = good
+    return out
 
 
 def get(tipo_id: str | None) -> dict | None:

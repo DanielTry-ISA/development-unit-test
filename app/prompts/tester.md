@@ -11,3 +11,5 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
 {"veredicto": "pasa" o "falla", "bugs": ["bug concreto y dónde está en el código"], "notas": "una frase"}
 
 Usa "falla" solo si hay bugs que rompen el juego o criterios claramente ausentes. Si todo está bien, "bugs" va vacío.
+
+Si recibes CRITERIOS DE LA PLANTILLA, agrega al JSON "criterios": {"<id>": "pasa" o "falla"} con uno por criterio. Respeta el resultado automático (PASA o FALLA, medido con render_game_to_text) salvo que el código muestre que la medición está mal; sin dato automático, decide leyendo el código. Un criterio de la plantilla que falla y rompe lo que pide el spec es motivo de "falla".

@@ -121,8 +121,16 @@ def compare_classics(finished: list[dict]) -> dict:
     for m in finished:
         if m.get("mode") == "clasico" and m.get("clasico"):
             rows.setdefault(m["clasico"], []).append(m)
-    return {key: group_stats(group) | {"edited": sum(1 for m in group if m.get("clasico_editado"))}
+    return {key: group_stats(group) | {"edited": sum(1 for m in group if m.get("clasico_editado")),
+                                       "criterios_pct": criteria_pct(group)}
             for key, group in rows.items()}
+
+
+def criteria_pct(rows: list[dict]) -> float | None:
+    """Promedio del % de criterios de la plantilla cumplidos en la versión final."""
+    values = [(m.get("criterios") or {}).get("pct") for m in rows]
+    values = [v for v in values if v is not None]
+    return round(sum(values) / len(values), 1) if values else None
 
 
 def compare_skills(finished: list[dict]) -> dict:

@@ -13,6 +13,10 @@ de juego en pasos fijos, sin esperarlos en tiempo real, con teclas al azar. Si
 expone `window.render_game_to_text()`, guarda el estado en texto antes y después
 de la simulación (lo lee el reviewer).
 
+Con `--snapshots 0,5000,…` (plantillas con criterios de aceptación), después de la prueba en tiempo
+real recarga el juego, lo empieza de cero y lee el estado en esos momentos de la simulación (ms de
+juego desde que empieza la partida). app/unit/criterios.py los evalúa.
+
 Usa el Edge o Chrome instalado; si no hay, el Chromium de Playwright.
 """
 from __future__ import annotations
@@ -77,8 +81,10 @@ def main() -> None:
     parser.add_argument("shot", nargs="?")
     parser.add_argument("--realtime", type=float, default=REALTIME_SECONDS)
     parser.add_argument("--simulate", type=float, default=SIMULATE_SECONDS)
+    parser.add_argument("--snapshots", default="", help="ms de juego simulado en que se lee el estado, separados por comas")
     args = parser.parse_args()
-    report = run(Path(args.html).resolve(), Path(args.shot) if args.shot else None, args.realtime, args.simulate)
+    times = sorted({int(x) for x in args.snapshots.split(",") if x.strip().isdigit()})
+    report = run(Path(args.html).resolve(), Path(args.shot) if args.shot else None, args.realtime, args.simulate, times)
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -89,7 +95,8 @@ def first_line(exc: Exception) -> str:
     return (text.splitlines() or ["error"])[0][:300]
 
 
-def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, simulate_s: float = SIMULATE_SECONDS) -> dict:
+def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, simulate_s: float = SIMULATE_SECONDS,
+        state_times: list[int] | None = None) -> dict:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -139,12 +146,7 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
             if s2:
                 handle = page.query_selector("canvas")
                 box = handle.bounding_box() if handle else None
-            if box:
-                page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(150)
-            page.keyboard.press("Space")
-            page.wait_for_timeout(400)
+            start_game(page, box)
             s3 = page.evaluate(SNAPSHOT_JS)
 
             # Jugar en tiempo real con teclas y clics al azar (semilla fija: corridas comparables).
@@ -172,12 +174,20 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
             hooks = page.evaluate(HOOKS_JS)
             report["hooks"] = hooks
             state: dict = {}
+            fresh = bool(state_times) and hooks["advanceTime"] and hooks["render_game_to_text"] and simulate_s > 0
+            if fresh:
+                # Partida nueva para que los ms de los criterios se cuenten desde el inicio.
+                page.reload(wait_until="load", timeout=15000)
+                page.wait_for_timeout(800)
+                start_game(page, box)
             if hooks["render_game_to_text"]:
                 state["start"], state["error"] = read_state(page)
             if hooks["advanceTime"] and simulate_s > 0:
                 before = sum(errors.values())
-                report["sim"] = simulate(page, rng, box, simulate_s)
+                report["sim"] = simulate(page, rng, box, simulate_s, state_times if fresh else None)
                 report["sim"]["errors"] = sum(errors.values()) - before
+                if fresh:
+                    state["snapshots"] = [{"ms": 0, "text": state.get("start")}] + report["sim"].pop("snapshots", [])
                 page.wait_for_timeout(100)
             if hooks["render_game_to_text"] and not state.get("error"):
                 state["end"], state["error"] = read_state(page)
@@ -197,6 +207,15 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
     return report
 
 
+def start_game(page, box: dict | None) -> None:
+    if box:
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(150)
+    page.keyboard.press("Space")
+    page.wait_for_timeout(400)
+
+
 def read_state(page) -> tuple[str | None, str | None]:
     """Devuelve (texto del estado, error)."""
     try:
@@ -208,11 +227,14 @@ def read_state(page) -> tuple[str | None, str | None]:
     return text.strip()[:STATE_TEXT_MAX], None
 
 
-def simulate(page, rng: random.Random, box: dict | None, seconds: float) -> dict:
+def simulate(page, rng: random.Random, box: dict | None, seconds: float, snaps: list[int] | None = None) -> dict:
     """Avanza `seconds` de juego con advanceTime en tramos de SIM_CHUNK_MS, con una tecla al azar
-    sostenida en cada tramo y algún clic. Enter está entre las teclas: reinicia tras el fin."""
+    sostenida en cada tramo y algún clic. Enter está entre las teclas: reinicia tras el fin.
+    snaps: ms en que se lee el estado (el primer tramo que llega o pasa cada uno)."""
     target_ms = int(seconds * 1000)
     done_ms, inputs, error = 0, 0, None
+    pending = [t for t in (snaps or []) if t > 0]
+    taken: list[dict] = []
     t0 = time.time()
     while done_ms < target_ms and time.time() - t0 < SIM_REAL_BUDGET_S:
         key = rng.choice(KEYS)
@@ -226,6 +248,9 @@ def simulate(page, rng: random.Random, box: dict | None, seconds: float) -> dict
         if error:
             break
         done_ms += SIM_CHUNK_MS
+        while pending and pending[0] <= done_ms:
+            text, err = read_state(page)
+            taken.append({"ms": pending.pop(0), "text": text, **({"error": err} if err else {})})
         if box and rng.random() < 0.05:
             page.mouse.click(box["x"] + rng.random() * box["width"], box["y"] + rng.random() * box["height"])
             inputs += 1
@@ -237,6 +262,7 @@ def simulate(page, rng: random.Random, box: dict | None, seconds: float) -> dict
         "inputs": inputs,
         "error": error,
         "slow": error is None and done_ms < target_ms,
+        **({"snapshots": taken} if snaps else {}),
     }
 
 

@@ -118,6 +118,12 @@ async def create_run(req: RunRequest):
     if tipo:
         request |= {"clasico": tipo["id"], "clasico_nombre": tipo["nombre"],
                     "clasico_editado": " ".join(prompt.split()) != " ".join(tipo["prompt"].split())}
+        # Criterios de aceptación, estado para las pruebas y skills de la plantilla: quedan en la
+        # solicitud para que la corrida no dependa de cambios futuros de config/clasicos.json.
+        if tipo.get("criterios"):
+            request |= {"criterios": tipo["criterios"], "estado": tipo.get("estado") or {}}
+        if tipo.get("skills"):
+            request["skills_plantilla"] = tipo["skills"]
         design = diseno.normalize_choice(req.diseno)
         # Parecidos con un clásico concreto, recalculados con lo que de verdad se envía: el reviewer
         # los ve y, si alguno bloquea, el juego queda para jugar en privado (no va a la galería).

@@ -26,7 +26,7 @@ from .. import config, marcas
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
-from . import checks, skills
+from . import checks, criterios, skills
 from .run import Run
 from .textutil import (
     clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, parse_json_obj,
@@ -48,9 +48,9 @@ NO_HTML_FEEDBACK = (
 HOOKS_NOTE = (
     "\n\nRequisito de la unidad para las pruebas automáticas (ponlo en Estructura técnica y en un criterio "
     "de aceptación): el juego expone window.advanceTime(ms), que avanza la lógica en pasos fijos sin esperar "
-    "en tiempo real y dibuja al final, y window.render_game_to_text(), que devuelve un texto corto con la "
-    "escena, el tiempo, los puntos, las vidas, la posición del jugador y las entidades cercanas, sin cambiar "
-    "el estado. No cambian el juego: sirven para que el tester simule 60 s y los agentes lean el estado."
+    "en tiempo real y dibuja al final, y window.render_game_to_text(), que devuelve un texto corto (mejor "
+    "un JSON) con la escena, el tiempo, los puntos, las vidas, la posición del jugador y las entidades cercanas, "
+    "sin cambiar el estado. No cambian el juego: sirven para que el tester simule 60 s y los agentes lean el estado."
 )
 
 
@@ -81,6 +81,11 @@ class Unit:
         # Modo de la interfaz: «libre» (prompt propio) o «clasico» (plantilla de config/clasicos.json).
         self.mode: str = request.get("mode") or "libre"
         self.clasico: str | None = request.get("clasico")
+        # Criterios de aceptación de la plantilla y el estado que deben exponer los ganchos de prueba
+        # (config/clasicos.json, guardados en la solicitud al crear la corrida).
+        self.criteria: list[dict] = [c for c in request.get("criterios") or [] if isinstance(c, dict)]
+        self.state_fields: dict = request.get("estado") or {}
+        self.crit: dict[int, dict] = {}  # por versión: {"auto", "tester", "agents"}
         self.test_hooks, self.hooks_reason = self.want_test_hooks()
         # Propiedad intelectual: marcas que nombra la idea, el cambio que anota el planner y las
         # marcas que el tester encuentra en cada versión del juego (config/marcas.json).
@@ -101,8 +106,9 @@ class Unit:
         use = request.get("use_skills")
         self.use_skills = bool(self.cfg.get("use_skills", True) if use is None else use)
         self.skills: dict[str, dict] = {}
+        template_skills = request.get("skills_plantilla") or {}
         for role in self.all_roles:
-            names = list(self.role_cfg(role).get("skills") or []) if self.use_skills else []
+            names = list(template_skills.get(role) or self.role_cfg(role).get("skills") or []) if self.use_skills else []
             loaded, omitted = skills.for_role(names)
             self.skills[role] = {"loaded": loaded, "omitted": omitted,
                                  "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded)}
@@ -145,6 +151,14 @@ class Unit:
         body = "\n\n".join(f"### {label}\n{text}" for label, text in items)
         return ("\n\nNOTAS DE OTROS AGENTES (sugerencias; si algo choca con el spec, manda el spec):\n\n"
                 + body + "\n")
+
+    def criteria_summary(self, version: int) -> dict:
+        """Criterios de la plantilla en una versión: automático, tester y playtester (o el primer
+        agente extra que los reporte)."""
+        v = self.crit.get(version) or {"auto": {}, "tester": {}, "agents": {}}
+        agents = v.get("agents") or {}
+        other = agents.get("playtester") or next((x for x in agents.values() if x), {})
+        return criterios.summary(self.criteria, v.get("auto") or {}, v.get("tester") or {}, other)
 
     def lookalike_block(self) -> str:
         """Los parecidos que el usuario dejó activos, para el reviewer."""
@@ -451,8 +465,20 @@ class Unit:
         step = run.step(O, "Route", "planner")
         run.out(step, short_model(self.models[role]))
         self.begin(role)
-        text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else ""))
+        text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
+                               + criterios.planner_block(self.criteria, self.state_fields))
         spec = clean_markdown(text)
+        if self.criteria:
+            # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla.
+            spec, missing, changed = criterios.ensure_in_spec(spec, self.criteria, self.state_fields)
+            step = run.step(O, "Check", "criterios de la plantilla")
+            fixed = missing + changed
+            run.out(step, f"{len(self.criteria)} en el spec" + (f" · repuse {len(fixed)}: {', '.join(fixed)}" if fixed else " tal cual"),
+                    ok=not fixed)
+            if missing:
+                self.issue(role, "criterio_quitado", ", ".join(missing))
+            if changed:
+                self.issue(role, "criterio_cambiado", ", ".join(changed))
         (run.folder / "spec.md").write_text(spec, encoding="utf-8")
         title, criteria = spec_title(spec), spec_criteria(spec)
         step = run.step(role, "Write", "spec.md")
@@ -547,8 +573,9 @@ class Unit:
         step = run.step(role, "Bash", f"browser {name}")
         run.out(step, "abriendo navegador sin interfaz y jugando…", live=True)
         shot = run.folder / f"shot_v{rnd}.png"
+        snaps = criterios.snapshot_times(self.criteria, self.simulate_s) if self.criteria else None
         browser = await asyncio.to_thread(checks.run_browser, run.folder / name, run.folder / f"browser_v{rnd}.json", shot,
-                                          realtime_s=self.realtime_s, simulate_s=self.simulate_s)
+                                          realtime_s=self.realtime_s, simulate_s=self.simulate_s, snapshots=snaps)
         # Si el spec pide los ganchos de prueba, que falten es un bug que vuelve al developer.
         require_hooks = re.search(r"advance_?time", spec, re.I) is not None
         b_problems = checks.browser_problems(browser, require_hooks)
@@ -576,18 +603,31 @@ class Unit:
 
         problems = static["problems"] + b_problems
         report = checks.report_text(static, browser)
+        auto = criterios.evaluate(self.criteria, (browser.get("state_text") or {}).get("snapshots") or []) if self.criteria else {}
+        self.crit[rnd] = {"auto": auto, "tester": {}, "agents": {}}
+        if self.criteria:
+            values = [r["auto"] for r in auto.values()]
+            step = run.step(role, "Check", f"criterios de la plantilla ({len(self.criteria)})")
+            run.out(step, f"automático: {values.count('pasa')} pasan · {values.count('falla')} fallan · "
+                          f"{values.count(None)} los juzga el modelo", ok=not values.count("falla"))
+            for cid, r in auto.items():
+                if r["auto"] == "falla":
+                    run.text(role, clip(f"[{cid}] {r['detalle']}", 130), tone="error")
 
         # 3) Veredicto del modelo, solo si el código no encontró fallas.
         if problems:
             run.text(role, "veredicto por código: no se llama al modelo", tone="muted")
         else:
+            crit_block = criterios.tester_block(self.criteria, auto)
             user = (
                 f"SPEC Y CRITERIOS DE ACEPTACIÓN:\n\n{spec}\n\n"
                 f"REPORTE AUTOMÁTICO:\n{report}\n{self.notes_block()}\n"
-                f"CÓDIGO ({name}):\n```html\n{code}\n```"
+                + (f"{crit_block}\nAgrega a tu JSON{criterios.CRITERIA_FORMAT}.\n\n" if crit_block else "")
+                + f"CÓDIGO ({name}):\n```html\n{code}\n```"
             )
             text = await self.call(role, user)
             data = parse_json_obj(text)
+            self.crit[rnd]["tester"] = criterios.read_verdicts(data, self.criteria)
             if data is None:
                 self.issue(role, "json_invalido", strip_think(text))
                 run.text(role, "respuesta sin JSON válido · se usa el resultado automático", tone="warn")
@@ -602,7 +642,8 @@ class Unit:
         passed = not problems
         step = run.step(role, "Write", f"test_v{rnd}.json")
         run.out(step, "pasa" if passed else f"falla · {len(problems)} problema(s)", ok=passed)
-        result = {"passed": passed, "problems": problems, "report": report, "static": static, "browser": browser}
+        result = {"passed": passed, "problems": problems, "report": report, "static": static, "browser": browser,
+                  "criterios": self.crit.get(rnd)}
         (run.folder / f"test_v{rnd}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         result["feedback"] = (
             "El tester ejecutó el juego en un navegador sin interfaz y encontró estos problemas:\n"
@@ -724,6 +765,9 @@ class Unit:
             state = checks.state_text(test.get("browser") or {})
             return ("ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n" + state if state
                     else "ESTADO DEL JUEGO: el juego no expone window.render_game_to_text().")
+        if key == "criterios" and self.criteria:
+            auto = ((test.get("criterios") or {}).get("auto")) or {}
+            return criterios.tester_block(self.criteria, auto) + f"\nAgrega a tu JSON{criterios.CRITERIA_FORMAT}."
         if key == "revision" and review:
             problems = "".join(f"\n- {p}" for p in review.get("problems") or [])
             return (f"REVISIÓN DEL REVIEWER: aprobado, {review.get('score', '?')}/10."
@@ -772,6 +816,8 @@ class Unit:
                 approved = False
             problems = [clip(str(p), 300) for p in (data.get("problemas") or []) if str(p).strip()][:8]
             instructions = str(data.get("instrucciones") or "").strip()
+        if "criterios" in agent["inputs"] and self.criteria and rnd in self.crit:
+            self.crit[rnd]["agents"][role] = criterios.read_verdicts(data, self.criteria)
         name = f"{role}{suffix}.json"
         result = {"kind": "gate", "approved": approved, "score": score, "problems": problems, "instructions": instructions}
         (run.folder / name).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -866,6 +912,9 @@ class Unit:
             "clasico_nombre": self.run.request.get("clasico_nombre"),
             "clasico_editado": self.run.request.get("clasico_editado"),
             "test_hooks": self.test_hooks,
+            # % de criterios de la plantilla cumplidos en la versión final (y en cada versión probada).
+            "criterios": self.criteria_summary(self.final_version) if self.criteria else None,
+            "criterios_por_version": {str(v): self.criteria_summary(v)["pct"] for v in sorted(self.crit)} if self.criteria else None,
             "propiedad_intelectual": {
                 "marcas_en_idea": self.idea_brands,
                 "ajuste_del_planner": self.ip_note or None,

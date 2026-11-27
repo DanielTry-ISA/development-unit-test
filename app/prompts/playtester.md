@@ -10,4 +10,6 @@ Revisa, en este orden:
 
 Si el juego no expone render_game_to_text, dilo como problema: sin estado no se puede comprobar la jugabilidad.
 
+Si recibes CRITERIOS DE LA PLANTILLA, reporta pasa o falla para cada uno en "criterios", con su id, usando el estado y el resultado automático.
+
 No pidas funciones que el spec no menciona, ni cambios de estilo. Aprueba si el juego se puede jugar de principio a fin y la dificultad es razonable.
