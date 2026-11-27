@@ -53,7 +53,8 @@
         "vel_chispa": "rapidez de la chispa en px/s (la de lanzamiento si todavía no salió)",
         "chispa": "{x, y} en px",
         "paleta": "{x, ancho} en px",
-        "paneles": "paneles que quedan en el muro"
+        "paneles": "paneles que quedan en el muro",
+        "paneles_gruesos": "paneles de 2 golpes que quedan sin romper"
       },
       "criterios": [
         {
@@ -126,8 +127,9 @@
           "texto": "Los paneles de las 2 filas de arriba necesitan 2 golpes.",
           "como_verificar": [
             {
-              "campo": "paneles",
-              "ms": "codigo"
+              "campo": "paneles_gruesos",
+              "ms": 0,
+              "espera": "= 20"
             }
           ]
         },
@@ -137,7 +139,11 @@
           "como_verificar": [
             {
               "campo": "vidas",
-              "ms": "codigo"
+              "accion": [
+                "chispa_abajo"
+              ],
+              "ms": 1000,
+              "espera": "= antes - 1"
             }
           ]
         }
@@ -245,6 +251,9 @@
             "texto": "arrastrar el dedo mueve la paleta; tocar la pantalla lanza la chispa."
           }
         ]
+      },
+      "pruebas": {
+        "chispa_abajo": "pone la chispa debajo de la paleta, bajando, para que se pierda"
       }
     },
     {
@@ -288,12 +297,12 @@
         "puntos": "puntaje actual",
         "vidas": "vidas que quedan",
         "oleada": "oleada actual",
-        "enemigos": "enemigos vivos en la formación",
-        "en_picada": "enemigos que bajan en picada ahora",
-        "disparos_jugador": "rayos del jugador en pantalla",
-        "protecciones": "rocas que quedan en pie",
+        "enemigos": "lista de los enemigos vivos de la formación, cada uno con {x, y}",
+        "disparos_jugador": "lista de los disparos del jugador en pantalla, cada uno con {x, y}",
+        "protecciones": "lista de las protecciones que quedan en pie, cada una con {x, y}",
         "jugador": "{x, y} en px",
-        "formacion_y": "altura en px de la fila más baja de la formación"
+        "formacion_y": "altura en px de la fila más baja de la formación",
+        "picadas": "cuántos enemigos bajaron en picada desde que empezó la partida"
       },
       "criterios": [
         {
@@ -312,7 +321,7 @@
           "texto": "La primera oleada trae 4 filas × 9 {enemigos}: 36.",
           "como_verificar": [
             {
-              "campo": "enemigos",
+              "campo": "#enemigos",
               "ms": 0,
               "espera": "= 36"
             }
@@ -323,7 +332,7 @@
           "texto": "Al empezar hay 2 {protecciones} que protegen al jugador.",
           "como_verificar": [
             {
-              "campo": "protecciones",
+              "campo": "#protecciones",
               "ms": 0,
               "espera": "= 2"
             }
@@ -334,7 +343,7 @@
           "texto": "Nunca hay más de 2 rayos del jugador en pantalla.",
           "como_verificar": [
             {
-              "campo": "disparos_jugador",
+              "campo": "#disparos_jugador",
               "ms": "siempre",
               "espera": "<= 2"
             }
@@ -377,8 +386,12 @@
           "texto": "Cada {picada_s} s una {enemigo} deja la formación y baja en picada, en curva.",
           "como_verificar": [
             {
-              "campo": "en_picada",
-              "ms": "codigo"
+              "campo": "picadas",
+              "accion": [
+                "inmortal"
+              ],
+              "ms": 16000,
+              "espera": ">= 1"
             }
           ]
         },
@@ -388,7 +401,11 @@
           "como_verificar": [
             {
               "campo": "escena",
-              "ms": "codigo"
+              "accion": [
+                "formacion_abajo"
+              ],
+              "ms": 1000,
+              "espera": "en fin"
             }
           ]
         }
@@ -550,6 +567,10 @@
             }
           }
         ]
+      },
+      "pruebas": {
+        "inmortal": "el jugador ya no pierde vidas ni la partida por choques o impactos (para medir lo que pasa con el tiempo)",
+        "formacion_abajo": "baja la formación hasta la altura del jugador"
       }
     },
     {
@@ -596,7 +617,7 @@
         "oleada": "oleada actual",
         "chatarra": "{grandes, medianas, pequenas}: cuántas hay de cada tamaño",
         "dron": "{x, y, vel} en px y px/s",
-        "disparos": "disparos del dron en pantalla",
+        "disparos": "lista de los disparos del dron en pantalla, cada uno con {x, y}",
         "escudo": "true si el escudo está activo"
       },
       "criterios": [
@@ -638,7 +659,7 @@
           "texto": "Nunca hay más de {max_disparos} disparos a la vez.",
           "como_verificar": [
             {
-              "campo": "disparos",
+              "campo": "#disparos",
               "ms": "siempre",
               "espera": "<= {max_disparos}"
             }
@@ -665,8 +686,31 @@
           "texto": "Una chatarra grande se parte en 2 medianas y una mediana en 3 pequeñas.",
           "como_verificar": [
             {
-              "campo": "chatarra",
-              "ms": "codigo"
+              "campo": "chatarra.grandes",
+              "accion": [
+                "partir_grande",
+                "partir_mediana"
+              ],
+              "ms": 100,
+              "espera": "= antes - 1"
+            },
+            {
+              "campo": "chatarra.medianas",
+              "accion": [
+                "partir_grande",
+                "partir_mediana"
+              ],
+              "ms": 100,
+              "espera": "= antes + 1"
+            },
+            {
+              "campo": "chatarra.pequenas",
+              "accion": [
+                "partir_grande",
+                "partir_mediana"
+              ],
+              "ms": 100,
+              "espera": "= antes + 3"
             }
           ]
         },
@@ -790,6 +834,10 @@
             "texto": "botones en pantalla para girar a cada lado, acelerar, disparar y un escudo de 2 s que se recarga en 8 s."
           }
         ]
+      },
+      "pruebas": {
+        "partir_grande": "destruye una chatarra grande como si le hubieran disparado",
+        "partir_mediana": "destruye una chatarra mediana como si le hubieran disparado"
       }
     },
     {
@@ -838,8 +886,9 @@
         "vel_scroll": "velocidad del fondo en px/s",
         "jugador": "{x, y} en px",
         "nivel_disparo": "rayos por disparo (1 a 3)",
-        "enemigos": "enemigos en pantalla",
-        "jefe": "puntos de vida del jefe, o null si no apareció"
+        "enemigos": "lista de los enemigos en pantalla, cada uno con {x, y}",
+        "jefe": "puntos de vida del jefe, o null si no apareció",
+        "invulnerable": "true mientras el jugador parpadea y no puede recibir daño"
       },
       "criterios": [
         {
@@ -908,7 +957,11 @@
           "como_verificar": [
             {
               "campo": "jefe",
-              "ms": "codigo"
+              "accion": [
+                "llamar_jefe"
+              ],
+              "ms": 200,
+              "espera": "= {jefe_pv}"
             }
           ]
         },
@@ -918,7 +971,19 @@
           "como_verificar": [
             {
               "campo": "vidas",
-              "ms": "codigo"
+              "accion": [
+                "recibir_impacto"
+              ],
+              "ms": 100,
+              "espera": "= antes - 1"
+            },
+            {
+              "campo": "invulnerable",
+              "accion": [
+                "recibir_impacto"
+              ],
+              "ms": 100,
+              "espera": "en true"
             }
           ]
         },
@@ -1036,6 +1101,10 @@
             "texto": "la libélula sigue al dedo y dispara sola; tocar con dos dedos lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
           }
         ]
+      },
+      "pruebas": {
+        "llamar_jefe": "hace aparecer al jefe ahora",
+        "recibir_impacto": "el jugador recibe un impacto, como si lo tocara una bala"
       }
     },
     {
@@ -1078,11 +1147,12 @@
         "escena": "\"inicio\", \"juego\" o \"fin\"",
         "puntos": "puntaje actual",
         "oleada": "oleada actual",
-        "corales": "corales en pie",
-        "torres": "torres en servicio",
+        "corales": "lista de los corales en pie, cada uno con {x}",
+        "torres": "lista de las torres en servicio, cada una con {x}",
         "reserva": "burbujas en la reserva",
         "mira": "{x, y} en px",
-        "amenazas": "erizos que bajan ahora"
+        "amenazas": "lista de los erizos que bajan ahora, cada uno con {x, y}",
+        "radio_max": "el mayor radio en px que alcanzó una explosión desde que empezó la partida"
       },
       "criterios": [
         {
@@ -1090,12 +1160,12 @@
           "texto": "Al empezar hay 4 corales en pie y 2 torres.",
           "como_verificar": [
             {
-              "campo": "corales",
+              "campo": "#corales",
               "ms": 0,
               "espera": "= 4"
             },
             {
-              "campo": "torres",
+              "campo": "#torres",
               "ms": 0,
               "espera": "= 2"
             }
@@ -1128,7 +1198,7 @@
           "texto": "Nunca hay más de 4 corales ni menos de 0.",
           "como_verificar": [
             {
-              "campo": "corales",
+              "campo": "#corales",
               "ms": "siempre",
               "espera": "entre 0 y 4"
             }
@@ -1155,8 +1225,12 @@
           "texto": "La explosión crece hasta {radio} px de radio en 0,4 s y luego se achica.",
           "como_verificar": [
             {
-              "campo": "amenazas",
-              "ms": "codigo"
+              "campo": "radio_max",
+              "accion": [
+                "explotar_centro"
+              ],
+              "ms": 1000,
+              "espera": "= {radio}"
             }
           ]
         },
@@ -1176,7 +1250,11 @@
           "como_verificar": [
             {
               "campo": "escena",
-              "ms": "codigo"
+              "accion": [
+                "perder_corales"
+              ],
+              "ms": 1000,
+              "espera": "en fin"
             }
           ]
         }
@@ -1268,6 +1346,10 @@
             "texto": "tocar donde tiene que explotar la burbuja; sale de la torre en servicio más cercana."
           }
         ]
+      },
+      "pruebas": {
+        "explotar_centro": "hace explotar una burbuja en el centro de la pantalla, ya",
+        "perder_corales": "destruye los corales que quedan en pie"
       }
     },
     {
@@ -1394,7 +1476,11 @@
           "como_verificar": [
             {
               "campo": "corchos",
-              "ms": "codigo"
+              "accion": [
+                "vaciar_cargador"
+              ],
+              "ms": 1300,
+              "espera": "= {cargador}"
             }
           ]
         },
@@ -1404,7 +1490,11 @@
           "como_verificar": [
             {
               "campo": "escena",
-              "ms": "codigo"
+              "accion": [
+                "acabar_ronda"
+              ],
+              "ms": 1000,
+              "espera": "en fin"
             }
           ]
         }
@@ -1501,6 +1591,10 @@
             "texto": "tocar un blanco le dispara; tocar el cargador recarga."
           }
         ]
+      },
+      "pruebas": {
+        "vaciar_cargador": "deja el cargador sin corchos, como si se hubieran disparado todos",
+        "acabar_ronda": "deja la ronda sin tiempo y sin los aciertos pedidos"
       }
     },
     {
@@ -1545,7 +1639,8 @@
         "vel_avance": "velocidad del pantano en px/s",
         "jugador": "{x, y} en px",
         "bengalas": "bengalas en el aire",
-        "proximo_control": "metros del próximo punto de control"
+        "proximo_control": "metros del próximo punto de control",
+        "en_el_aire": "true mientras la tabla está saltando"
       },
       "criterios": [
         {
@@ -1608,8 +1703,22 @@
           "texto": "El salto dura 0,8 s, con gravedad de 1800 px/s².",
           "como_verificar": [
             {
-              "campo": "jugador.y",
-              "ms": "codigo"
+              "campo": "en_el_aire",
+              "accion": [
+                "inmortal",
+                "saltar"
+              ],
+              "ms": 400,
+              "espera": "en true"
+            },
+            {
+              "campo": "en_el_aire",
+              "accion": [
+                "inmortal",
+                "saltar"
+              ],
+              "ms": 1100,
+              "espera": "en false"
             }
           ]
         },
@@ -1619,7 +1728,8 @@
           "como_verificar": [
             {
               "campo": "proximo_control",
-              "ms": "codigo"
+              "ms": 0,
+              "espera": "= {control_m}"
             }
           ]
         },
@@ -1721,6 +1831,10 @@
             "texto": "tocar la mitad izquierda salta; deslizar hacia adelante lanza una bengala hacia adelante y deslizar hacia arriba, hacia arriba (una dirección por vez)."
           }
         ]
+      },
+      "pruebas": {
+        "inmortal": "el jugador ya no pierde vidas ni la partida por choques o impactos (para medir lo que pasa con el tiempo)",
+        "saltar": "hace saltar la tabla, como si se pulsara saltar"
       }
     },
     {
@@ -1767,7 +1881,7 @@
         "vidas": "vidas que quedan",
         "nivel": "nivel actual",
         "jugador": "{col, fila} del jugador",
-        "perseguidores": "lista de {col, fila, aturdido}",
+        "perseguidores": "lista de los perseguidores, cada uno con {col, fila, aturdido}",
         "recogibles_restantes": "cuántos quedan por recoger en el nivel",
         "vel_jugador": "velocidad del jugador en casillas/s",
         "vel_perseguidores": "velocidad de los perseguidores en casillas/s",
@@ -1859,7 +1973,11 @@
           "como_verificar": [
             {
               "campo": "nivel",
-              "ms": "codigo"
+              "accion": [
+                "completar_nivel"
+              ],
+              "ms": 2000,
+              "espera": "= antes + 1"
             }
           ]
         },
@@ -1869,7 +1987,19 @@
           "como_verificar": [
             {
               "campo": "poder",
-              "ms": "codigo"
+              "accion": [
+                "tomar_poder"
+              ],
+              "ms": 200,
+              "espera": "> 0"
+            },
+            {
+              "campo": "poder",
+              "accion": [
+                "tomar_poder"
+              ],
+              "ms": 8000,
+              "espera": "= 0"
             }
           ]
         },
@@ -2049,6 +2179,10 @@
             }
           }
         ]
+      },
+      "pruebas": {
+        "completar_nivel": "quita lo que falta recoger, como si el jugador lo hubiera recogido",
+        "tomar_poder": "el jugador toma el poder ahora, como si recogiera el objeto de poder"
       }
     },
     {
@@ -2093,13 +2227,14 @@
         "nivel": "nivel actual",
         "tiempo": "segundos que le quedan al intento",
         "jugador": "{col, fila} del jugador",
-        "carriles": "carriles de autos del nivel",
-        "filas_canal": "filas de canal del nivel",
-        "nidos": "nidos del nivel",
-        "nidos_llenos": "nidos con patito",
+        "carriles": "lista de los carriles de autos del nivel, cada uno con {fila, dir, vel}",
+        "filas_canal": "lista de las filas de canal del nivel (número de fila)",
+        "nidos": "lista de los nidos, cada uno con {col, lleno}",
+        "nidos_llenos": "cuántos nidos tienen ya un patito",
         "vel_autos_min": "velocidad del carril más lento en px/s",
         "vel_autos_max": "velocidad del carril más rápido en px/s",
-        "corriente": "arrastre del canal en px/s"
+        "corriente": "arrastre del canal en px/s",
+        "en_bote": "true si la pata está sobre un bote"
       },
       "criterios": [
         {
@@ -2118,7 +2253,7 @@
           "texto": "Hay 3 nidos y ninguno está lleno al empezar.",
           "como_verificar": [
             {
-              "campo": "nidos",
+              "campo": "#nidos",
               "ms": 0,
               "espera": "= 3"
             },
@@ -2134,12 +2269,12 @@
           "texto": "El nivel tiene entre 3 y 6 carriles y entre 2 y 4 filas de canal.",
           "como_verificar": [
             {
-              "campo": "carriles",
+              "campo": "#carriles",
               "ms": 0,
               "espera": "entre 3 y 6"
             },
             {
-              "campo": "filas_canal",
+              "campo": "#filas_canal",
               "ms": 0,
               "espera": "entre 2 y 4"
             }
@@ -2209,8 +2344,22 @@
           "texto": "Los botes se hunden 2 s después de que la pata se sube.",
           "como_verificar": [
             {
-              "campo": "jugador",
-              "ms": "codigo"
+              "campo": "en_bote",
+              "accion": [
+                "inmortal",
+                "subir_a_bote"
+              ],
+              "ms": 500,
+              "espera": "en true"
+            },
+            {
+              "campo": "en_bote",
+              "accion": [
+                "inmortal",
+                "subir_a_bote"
+              ],
+              "ms": 2600,
+              "espera": "en false"
             }
           ]
         }
@@ -2328,6 +2477,10 @@
             "texto": "tocar arriba, abajo o a los lados de la pata la mueve una casilla."
           }
         ]
+      },
+      "pruebas": {
+        "inmortal": "el jugador ya no pierde vidas ni la partida por choques o impactos (para medir lo que pasa con el tiempo)",
+        "subir_a_bote": "pone la pata sobre un bote del canal"
       }
     },
     {
@@ -2373,9 +2526,9 @@
         "largo": "locomotora más vagones",
         "vel": "velocidad en casillas/s",
         "cabeza": "{col, fila} de la locomotora",
-        "cajas": "cajas de regalo en el tablero",
+        "cajas": "lista de las cajas de regalo en el tablero, cada una con {col, fila}",
         "estrella": "true si hay una estrella",
-        "bloques": "bloques de juguete en el tablero"
+        "bloques": "lista de los bloques de juguete, cada uno con {col, fila}"
       },
       "criterios": [
         {
@@ -2416,7 +2569,7 @@
           "texto": "Mientras se juega siempre hay 1 caja de regalo.",
           "como_verificar": [
             {
-              "campo": "cajas",
+              "campo": "#cajas",
               "ms": "siempre",
               "espera": "= 1",
               "si_escena": "juego"
@@ -2446,8 +2599,20 @@
           "texto": "No se puede dar media vuelta de golpe.",
           "como_verificar": [
             {
-              "campo": "cabeza",
-              "ms": "codigo"
+              "campo": "escena",
+              "accion": [
+                "intentar_media_vuelta"
+              ],
+              "ms": 300,
+              "espera": "en juego"
+            },
+            {
+              "campo": "cabeza.col",
+              "accion": [
+                "intentar_media_vuelta"
+              ],
+              "ms": 300,
+              "espera": "> antes"
             }
           ]
         },
@@ -2457,7 +2622,11 @@
           "como_verificar": [
             {
               "campo": "escena",
-              "ms": "codigo"
+              "accion": [
+                "apuntar_arriba"
+              ],
+              "ms": 4000,
+              "espera": "en fin"
             }
           ]
         },
@@ -2559,6 +2728,10 @@
             "texto": "deslizar el dedo cambia la dirección (no se puede dar media vuelta de golpe); tocar con dos dedos pausa."
           }
         ]
+      },
+      "pruebas": {
+        "intentar_media_vuelta": "intenta girar en el sentido contrario al que va, como si se pulsara esa flecha",
+        "apuntar_arriba": "gira la locomotora hacia arriba, como si se pulsara ↑"
       }
     },
     {
@@ -2606,11 +2779,12 @@
         "nivel": "nivel actual",
         "tiempo": "segundos de nivel",
         "jugador": "{x, y} en px",
-        "ramas": "ramas del nivel",
+        "ramas": "lista de las ramas, cada una con {x, y, ancho, tipo}: tipo «fija», «movil» o «fragil»",
         "ramas_moviles": "ramas que se mueven",
         "ramas_fragiles": "ramas frágiles",
         "bellotas_restantes": "bellotas por recoger",
-        "rivales": "ardillas rivales en el nivel"
+        "rivales": "lista de las ardillas rivales, cada una con {x, y}",
+        "rama_fragil_rota": "true mientras la rama frágil está quebrada"
       },
       "criterios": [
         {
@@ -2629,7 +2803,7 @@
           "texto": "Hay 6 ramas: 2 se mueven y 1 es frágil.",
           "como_verificar": [
             {
-              "campo": "ramas",
+              "campo": "#ramas",
               "ms": 0,
               "espera": "= 6"
             },
@@ -2661,7 +2835,7 @@
           "texto": "En el nivel 1 no hay ardilla rival.",
           "como_verificar": [
             {
-              "campo": "rivales",
+              "campo": "#rivales",
               "ms": 0,
               "espera": "= 0"
             }
@@ -2704,8 +2878,22 @@
           "texto": "La rama frágil se quiebra {fragil_s} s después de pisarla y vuelve a crecer a los 5 s.",
           "como_verificar": [
             {
-              "campo": "ramas_fragiles",
-              "ms": "codigo"
+              "campo": "rama_fragil_rota",
+              "accion": [
+                "inmortal",
+                "pisar_fragil"
+              ],
+              "ms": 2000,
+              "espera": "en true"
+            },
+            {
+              "campo": "rama_fragil_rota",
+              "accion": [
+                "inmortal",
+                "pisar_fragil"
+              ],
+              "ms": 7000,
+              "espera": "en false"
             }
           ]
         }
@@ -2797,6 +2985,10 @@
             "texto": "botones en pantalla: izquierda y derecha abajo a la izquierda, saltar abajo a la derecha. En el aire se puede corregir la dirección."
           }
         ]
+      },
+      "pruebas": {
+        "inmortal": "el jugador ya no pierde vidas ni la partida por choques o impactos (para medir lo que pasa con el tiempo)",
+        "pisar_fragil": "pone a la ardilla de pie sobre la rama frágil"
       }
     },
     {
@@ -2873,8 +3065,9 @@
               "espera": "= 3"
             },
             {
-              "campo": "pieza",
-              "ms": "codigo"
+              "campo": "pieza.celdas",
+              "ms": 0,
+              "espera": "forma L"
             }
           ]
         },
@@ -2928,7 +3121,11 @@
           "como_verificar": [
             {
               "campo": "nivel",
-              "ms": "codigo"
+              "accion": [
+                "completar_nivel"
+              ],
+              "ms": 300,
+              "espera": "= antes + 1"
             }
           ]
         },
@@ -3054,6 +3251,9 @@
             }
           }
         ]
+      },
+      "pruebas": {
+        "completar_nivel": "suma los borrados que faltan para subir de nivel"
       }
     },
     {
@@ -3338,7 +3538,7 @@
         "puntos": "puntaje actual",
         "combustible": "unidades que quedan",
         "gravedad": "gravedad en px/s²",
-        "plataformas": "plataformas del terreno",
+        "plataformas": "lista de las plataformas, cada una con {x, ancho, puntos}",
         "sonda": "{x, y, vx, vy, angulo} en px, px/s y grados",
         "aterrizajes": "aterrizajes correctos"
       },
@@ -3370,7 +3570,7 @@
           "texto": "El terreno tiene 3 plataformas.",
           "como_verificar": [
             {
-              "campo": "plataformas",
+              "campo": "#plataformas",
               "ms": 0,
               "espera": "= 3"
             }
@@ -3403,8 +3603,12 @@
           "texto": "Aterrizaje correcto: vertical < {vel_vertical} px/s, horizontal < {vel_horizontal} px/s, inclinación < 10° y las dos patas sobre la plataforma.",
           "como_verificar": [
             {
-              "campo": "sonda",
-              "ms": "codigo"
+              "campo": "aterrizajes",
+              "accion": [
+                "posar_suave"
+              ],
+              "ms": 1500,
+              "espera": "= antes + 1"
             }
           ]
         },
@@ -3424,7 +3628,11 @@
           "como_verificar": [
             {
               "campo": "combustible",
-              "ms": "codigo"
+              "accion": [
+                "posar_brusco"
+              ],
+              "ms": 1500,
+              "espera": "= antes - {castigo}"
             }
           ]
         }
@@ -3522,6 +3730,10 @@
             "texto": "botones en pantalla para rotar a la izquierda, rotar a la derecha y encender el motor."
           }
         ]
+      },
+      "pruebas": {
+        "posar_suave": "pone la sonda derecha, quieta y justo encima de la plataforma más ancha",
+        "posar_brusco": "pone la sonda derecha justo encima de una plataforma, cayendo a 80 px/s"
       }
     }
   ]

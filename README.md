@@ -360,10 +360,26 @@ que el juego debe exponer para comprobarlos (`estado`). Por ejemplo, en el laber
   | `0` | al empezar la partida | `{"campo": "vidas", "ms": 0, "espera": "= 3"}` |
   | un número | tras esos ms de `advanceTime` | `{"campo": "tiempo", "ms": 5000, "espera": "< inicio"}` |
   | `"siempre"` | en todas las fotos de la simulación (cada 5 s) | `{"campo": "perseguidores_en_pared", "ms": "siempre", "espera": "= 0"}` |
-  | `"codigo"` | lo juzgan el tester y el playtester leyendo el código | `{"campo": "nivel", "ms": "codigo"}` |
+  | con `accion` | en otra partida, tras llamar funciones de prueba y avanzar esos ms | `{"campo": "nivel", "accion": "completar_nivel", "ms": 2000, "espera": "= antes + 1"}` |
+  | `"codigo"` | lo juzgan el tester y el playtester leyendo el código | `{"campo": "rastro", "ms": "codigo"}` |
 
-  `espera` acepta `= N`, `<= N`, `entre A y B`, `< inicio` (contra el valor al empezar), `existe` y
-  `en a|b`. Con `#campo` se mide el largo de una lista. Los detalles están en `app/unit/criterios.py`.
+  `espera` acepta:
+  - `= N`, `<= N`, `> N`… N puede ser `inicio` (el valor al empezar) o `antes` (el valor antes de las
+    acciones), con `+ M` o `- M`;
+  - `entre A y B`, `existe`, `en a|b` (también `en true` y `en fin`) y `forma L` (3 celdas en L).
+
+  Con `#campo` se cuentan los elementos de una lista; si el juego expone un número, se usa el número.
+  Los detalles están en `app/unit/criterios.py`.
+- **Funciones de prueba** (`pruebas` en la plantilla): lo que pasa a mitad de partida se mide
+  forzándolo. El juego expone funciones en `window.__pruebas`, por ejemplo `completar_nivel()`,
+  `inmortal()`, `perder_corales()` o `posar_suave()`. Por cada lista de acciones, el navegador empieza otra
+  partida y lee el estado («antes»). Después llama a las funciones, avanza los ms con `advanceTime` sin
+  teclas al azar y vuelve a leer el estado. Si el juego no expone una función que el spec pide, el
+  criterio falla. Las acciones usan funciones y no teclas, porque con controles táctiles el juego puede
+  no escuchar el teclado.
+- **Cuántos son automáticos:** 102 de 116 (88 %), con un mínimo del 88 % por plantilla; antes eran 79
+  (68 %). Los que quedan para el modelo son los que no se pueden forzar sin reescribir el juego, como el
+  rastro de un perseguidor o una cadena de combos.
 - **En el spec:** el orquestador le pasa los criterios y el estado al planner, que los copia tal cual
   con su id (`- [vidas-iniciales] …`). Puede agregar otros, pero no quitar ni cambiar ninguno. Si lo
   hace, el orquestador repone los originales y lo anota como traba (`criterio_quitado` o

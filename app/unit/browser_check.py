@@ -17,6 +17,11 @@ Con `--snapshots 0,5000,…` (plantillas con criterios de aceptación), después
 real recarga el juego, lo empieza de cero y lee el estado en esos momentos de la simulación (ms de
 juego desde que empieza la partida). app/unit/criterios.py los evalúa.
 
+Con `--acciones '[{"acciones": ["completar_nivel"], "ms": [1500]}]'`, por cada lista de acciones
+empieza otra partida, lee el estado («antes»), llama a las funciones de prueba que el juego expone en
+window.__pruebas (o sostiene o pulsa teclas: «mantener:ArrowUp», «pulsar:Space»), avanza esos ms con
+advanceTime, sin teclas al azar, y vuelve a leer el estado.
+
 Usa el Edge o Chrome instalado; si no hay, el Chromium de Playwright.
 """
 from __future__ import annotations
@@ -82,9 +87,14 @@ def main() -> None:
     parser.add_argument("--realtime", type=float, default=REALTIME_SECONDS)
     parser.add_argument("--simulate", type=float, default=SIMULATE_SECONDS)
     parser.add_argument("--snapshots", default="", help="ms de juego simulado en que se lee el estado, separados por comas")
+    parser.add_argument("--acciones", default="", help="partidas de prueba con acciones, en JSON")
     args = parser.parse_args()
     times = sorted({int(x) for x in args.snapshots.split(",") if x.strip().isdigit()})
-    report = run(Path(args.html).resolve(), Path(args.shot) if args.shot else None, args.realtime, args.simulate, times)
+    try:
+        groups = json.loads(args.acciones) if args.acciones else []
+    except ValueError:
+        groups = []
+    report = run(Path(args.html).resolve(), Path(args.shot) if args.shot else None, args.realtime, args.simulate, times, groups)
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -96,7 +106,7 @@ def first_line(exc: Exception) -> str:
 
 
 def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, simulate_s: float = SIMULATE_SECONDS,
-        state_times: list[int] | None = None) -> dict:
+        state_times: list[int] | None = None, action_groups: list[dict] | None = None) -> dict:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -195,6 +205,8 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
             report["state_text"] = state or None
             if shot:
                 page.screenshot(path=str(shot))
+            if action_groups and hooks["advanceTime"] and hooks["render_game_to_text"]:
+                report["acciones"] = [run_actions(page, box, g) for g in action_groups]
         except Exception as exc:  # noqa: BLE001 - cualquier fallo se reporta como error del juego
             add_error(f"la página no se pudo probar: {first_line(exc)[:200]}")
             report.setdefault("canvas", None)
@@ -214,6 +226,56 @@ def start_game(page, box: dict | None) -> None:
     page.wait_for_timeout(150)
     page.keyboard.press("Space")
     page.wait_for_timeout(400)
+
+
+PRUEBA_JS = """(name) => {
+  const p = (typeof window.__pruebas === 'object' && window.__pruebas)
+    || (window.__juego && typeof window.__juego.pruebas === 'object' && window.__juego.pruebas) || {};
+  if (typeof p[name] !== 'function') return 'falta';
+  p[name]();
+  return 'ok';
+}"""
+
+
+def run_actions(page, box: dict | None, group: dict) -> dict:
+    """Una partida nueva: estado antes, acciones, avance de ms sin teclas al azar y estado después."""
+    out: dict = {"acciones": group.get("acciones") or [], "fotos": []}
+    held: list[str] = []
+    try:
+        page.reload(wait_until="load", timeout=15000)
+        page.wait_for_timeout(800)
+        start_quickly(page, box)
+        out["antes"], err = read_state(page)
+        if err:
+            out["error"] = err
+            return out
+        for action in out["acciones"]:
+            if action.startswith("mantener:"):
+                key = action.split(":", 1)[1]
+                page.keyboard.down(key)
+                held.append(key)
+            elif action.startswith("pulsar:"):
+                page.keyboard.press(action.split(":", 1)[1])
+            elif page.evaluate(PRUEBA_JS, action) == "falta":
+                out["error"] = f"el juego no expone window.__pruebas.{action}()"
+                return out
+        done = 0
+        for ms in sorted(int(x) for x in group.get("ms") or []):
+            while done < ms:
+                step = min(SIM_CHUNK_MS, ms - done)
+                page.evaluate(ADVANCE_JS, step)
+                done += step
+            text, _ = read_state(page)
+            out["fotos"].append({"ms": ms, "text": text})
+    except Exception as exc:  # noqa: BLE001 - una función de prueba rota es un hallazgo
+        out["error"] = f"la partida de prueba falló: {first_line(exc)}"
+    finally:
+        for key in held:
+            try:
+                page.keyboard.up(key)
+            except Exception:  # noqa: BLE001
+                pass
+    return out
 
 
 def start_quickly(page, box: dict | None) -> None:

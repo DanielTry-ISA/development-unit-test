@@ -207,6 +207,8 @@ async def create_run(req: RunRequest):
         if tipo.get("criterios"):
             criteria, omitted = clasicos.criteria_for(tipo, opts, personal)
             request |= {"criterios": criteria, "estado": tipo.get("estado") or {}}
+            if tipo.get("pruebas"):
+                request["pruebas"] = tipo["pruebas"]
             if omitted:
                 request["criterios_omitidos"] = omitted
         if tipo.get("skills"):

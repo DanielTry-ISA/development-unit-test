@@ -181,6 +181,7 @@ def load() -> tuple[dict, list[str]]:
             "plantilla": values,
             "opciones": options,
             "estado": _state(raw.get("estado"), where, warnings),
+            "pruebas": _state(raw.get("pruebas"), where, warnings),
             "criterios": _criteria(raw.get("criterios"), where, warnings,
                                    option_values(options, default_options(options))),
             "skills": _skills(raw.get("skills"), where, warnings),

@@ -6,13 +6,20 @@ devuelve window.render_game_to_text() (o window.__juego.render_game_to_text()):
     {"campo": "vidas", "ms": 0, "espera": "= 3"}
     {"campo": "vel_chispa", "ms": "siempre", "espera": "<= 600"}
     {"campo": "cajas", "ms": "siempre", "espera": "= 1", "si_escena": "juego"}
-    {"campo": "nivel", "ms": "codigo"}
+    {"campo": "nivel", "accion": "completar_nivel", "ms": 1500, "espera": "= antes + 1"}
+    {"campo": "jugador.fila", "accion": ["inmortal", "mantener:ArrowUp"], "ms": 600, "espera": "= antes - 1"}
+    {"campo": "rastro", "ms": "codigo"}
 
-- campo: ruta con puntos («jugador.x»); con # adelante, el largo de una lista («#perseguidores»).
-- ms: 0 es la partida recién empezada; N, tras N ms de advanceTime con teclas al azar; «siempre»,
-  en todas las fotos de la simulación; «codigo», lo juzgan el tester y el playtester leyendo el código.
-- espera: «= N», «!= N», «< N», «<= N», «> N», «>= N», «entre A y B», «< inicio» (comparado con el
-  valor al empezar), «existe» o «en a|b|c». Los números aceptan coma decimal.
+- campo: ruta con puntos («jugador.x»). Con # adelante, el largo de una lista («#perseguidores»); si el
+  juego expone un número en vez de la lista, se usa el número.
+- ms: 0 es la partida recién empezada; N, tras N ms de advanceTime con teclas al azar; «siempre», en
+  todas las fotos de la simulación; «codigo», lo juzgan el tester y el playtester leyendo el código.
+- accion: funciones de prueba que el juego expone en window.__pruebas (o window.__juego.pruebas), o
+  teclas: «mantener:ArrowUp» (sostenida durante los ms) y «pulsar:Space». Se hacen en una partida
+  nueva, sin teclas al azar; «antes» es el valor justo antes de las acciones y ms cuenta desde ellas.
+- espera: «= N», «!= N», «< N», «<= N», «> N», «>= N» (N puede ser «inicio» o «antes», con «+ M» o
+  «- M»), «entre A y B», «existe», «en a|b|c» o «forma L» (3 celdas [col, fila] que forman una L).
+  Los números aceptan coma decimal.
 - si_escena: solo cuentan las fotos con esa escena (por ejemplo «juego»).
 
 Lo automático lo decide el código (pasa, falla o sin dato). Lo demás, el tester y el playtester.
@@ -23,16 +30,25 @@ from __future__ import annotations
 import json
 import re
 
-OPS = ("<=", ">=", "!=", "=", "<", ">")
 NUM = r"-?\d+(?:[.,]\d+)?"
 BETWEEN_RE = re.compile(rf"^entre\s+({NUM})\s+y\s+({NUM})$")
-CMP_RE = re.compile(rf"^(<=|>=|!=|=|<|>)\s*({NUM}|inicio)$")
+CMP_RE = re.compile(rf"^(<=|>=|!=|=|<|>)\s*({NUM}|inicio|antes)(?:\s*([+-])\s*({NUM}))?$")
 IN_RE = re.compile(r"^en\s+(.+)$")
+ACTION_RE = re.compile(r"^(?:[a-z_][a-z0-9_]*|(?:mantener|pulsar):[A-Za-z0-9]+)$")
 SNAPSHOT_EVERY_MS = 5000
 
 
 def _num(text: str) -> float:
     return float(text.replace(",", "."))
+
+
+def actions_of(check: dict) -> list[str]:
+    raw = check.get("accion")
+    return [raw] if isinstance(raw, str) else [str(x) for x in raw] if isinstance(raw, list) else []
+
+
+def is_auto(check: dict) -> bool:
+    return check.get("ms") != "codigo" and check.get("espera") is not None
 
 
 def check_problem(check) -> str | None:
@@ -44,25 +60,40 @@ def check_problem(check) -> str | None:
         return f"campo «{field}» inválido"
     if ms == "codigo":
         return None
+    actions = actions_of(check)
+    if "accion" in check and (not actions or not all(ACTION_RE.match(a) for a in actions)):
+        return f"accion inválida en {field}: nombres de window.__pruebas, «mantener:Tecla» o «pulsar:Tecla»"
+    if actions and ms == "siempre":
+        return f"con accion, ms es un número (en {field})"
     if not (ms == "siempre" or (isinstance(ms, int) and 0 <= ms <= 120000)):
         return f"ms debe ser un número de 0 a 120000, «siempre» o «codigo» (en {field})"
     if expect is None:
         return None
-    if parse_expect(str(expect)) is None:
+    parsed = parse_expect(str(expect))
+    if parsed is None:
         return f"espera «{expect}» no se entiende (en {field})"
+    if parsed[0] in OPS and parsed[1] == "antes" and not actions:
+        return f"«antes» solo vale con accion (en {field})"
     return None
+
+
+OPS = ("<=", ">=", "!=", "=", "<", ">")
 
 
 def parse_expect(text: str) -> tuple | None:
     text = text.strip()
     if text == "existe":
         return ("existe",)
+    if text == "forma L":
+        return ("forma_l",)
     m = BETWEEN_RE.match(text)
     if m:
         return ("entre", _num(m.group(1)), _num(m.group(2)))
     m = CMP_RE.match(text)
     if m:
-        return (m.group(1), "inicio" if m.group(2) == "inicio" else _num(m.group(2)))
+        target = m.group(2) if m.group(2) in ("inicio", "antes") else _num(m.group(2))
+        offset = (_num(m.group(4)) * (-1 if m.group(3) == "-" else 1)) if m.group(3) else 0.0
+        return (m.group(1), target, offset)
     m = IN_RE.match(text)
     if m:
         return ("en", [x.strip() for x in m.group(1).split("|") if x.strip()])
@@ -71,14 +102,26 @@ def parse_expect(text: str) -> tuple | None:
 
 def snapshot_times(criteria: list[dict], simulate_s: float) -> list[int]:
     """Momentos (ms de juego simulado) en que el navegador lee el estado: 0, cada 5 s y los que piden
-    los criterios."""
+    los criterios sin acciones."""
     top = int(simulate_s * 1000)
     times = {0, *range(SNAPSHOT_EVERY_MS, top + 1, SNAPSHOT_EVERY_MS)}
     for c in criteria:
         for check in c["como_verificar"]:
-            if isinstance(check.get("ms"), int) and check["ms"] <= top:
+            if isinstance(check.get("ms"), int) and check["ms"] <= top and not actions_of(check):
                 times.add(check["ms"])
     return sorted(times)
+
+
+def action_groups(criteria: list[dict]) -> list[dict]:
+    """Partidas de prueba para el navegador: una por cada lista de acciones distinta, con los ms en
+    que hay que leer el estado. [{"acciones": [...], "ms": [...]}]"""
+    groups: dict[tuple, set] = {}
+    for c in criteria:
+        for check in c["como_verificar"]:
+            actions = actions_of(check)
+            if actions and is_auto(check) and isinstance(check.get("ms"), int):
+                groups.setdefault(tuple(actions), set()).add(check["ms"])
+    return [{"acciones": list(k), "ms": sorted(v)} for k, v in groups.items()]
 
 
 def parse_state(text: str | None) -> dict | None:
@@ -101,7 +144,9 @@ def parse_state(text: str | None) -> dict | None:
 _MISSING = object()
 
 
-def read_field(state: dict, field: str):
+def read_field(state: dict | None, field: str):
+    if state is None:
+        return _MISSING
     length = field.startswith("#")
     value = state
     for key in field.lstrip("#").split("."):
@@ -109,7 +154,9 @@ def read_field(state: dict, field: str):
             return _MISSING
         value = value[key]
     if length:
-        return len(value) if isinstance(value, (list, dict, str)) else _MISSING
+        if isinstance(value, (list, dict, str)):
+            return len(value)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else _MISSING
     return value
 
 
@@ -130,26 +177,43 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) <= max(0.051, 0.02 * abs(b))
 
 
-def _compare(value, expect: tuple, start_value) -> bool | None:
-    """True/False, o None si el valor no sirve para comparar."""
+def _is_l(cells) -> bool:
+    """3 celdas distintas [col, fila], todas dentro de un cuadrado de 2×2: una L."""
+    try:
+        pts = {(int(c[0]), int(c[1])) for c in cells}
+    except (TypeError, ValueError, IndexError, KeyError):
+        return False
+    if len(pts) != 3 or len(cells) != 3:
+        return False
+    xs, ys = {p[0] for p in pts}, {p[1] for p in pts}
+    return max(xs) - min(xs) == 1 and max(ys) - min(ys) == 1
+
+
+def _compare(value, expect: tuple, refs: dict) -> bool | None:
+    """True/False, o None si el valor no sirve para comparar. refs: valores de «inicio» y «antes»."""
     kind = expect[0]
     if kind == "existe":
         return value is not _MISSING and value is not None
     if value is _MISSING or value is None:
         return None
+    if kind == "forma_l":
+        return _is_l(value) if isinstance(value, list) else None
     if kind == "en":
-        return str(value).strip().lower() in [x.lower() for x in expect[1]]
-    # Si el juego expone una lista donde el criterio espera una cantidad («nidos»), se cuentan.
+        text = str(value).strip().lower() if not isinstance(value, bool) else ("true" if value else "false")
+        return text in [x.lower() for x in expect[1]]
+    # Si el juego expone una lista donde el criterio espera una cantidad, se cuentan sus elementos.
     number = len(value) if isinstance(value, (list, dict)) else _as_number(value)
     if number is None:
         return None
     if kind == "entre":
         return expect[1] - 1e-9 <= number <= expect[2] + 1e-9
     target = expect[1]
-    if target == "inicio":
-        target = _as_number(start_value) if start_value is not _MISSING else None
+    if target in ("inicio", "antes"):
+        ref = refs.get(target, _MISSING)
+        target = (len(ref) if isinstance(ref, (list, dict)) else _as_number(ref)) if ref is not _MISSING and ref is not None else None
         if target is None:
             return None
+    target += expect[2]
     if kind == "=":
         return _close(number, target)
     if kind == "!=":
@@ -164,23 +228,35 @@ def _fmt(value) -> str:
     return text if len(text) <= 40 else text[:39] + "…"
 
 
-def evaluate(criteria: list[dict], snapshots: list[dict]) -> dict[str, dict]:
+def _actions_text(actions: list[str]) -> str:
+    return " y ".join(f"__pruebas.{a}()" if ":" not in a else a.replace(":", " ") for a in actions)
+
+
+def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict] | None = None) -> dict[str, dict]:
     """Resultado automático de cada criterio: {id: {"auto": "pasa"|"falla"|None, "detalle": str}}.
-    snapshots: [{"ms": int, "text": str}] tal como los guarda el navegador."""
+    snapshots: [{"ms", "text"}] de la simulación; action_runs: [{"acciones", "antes", "fotos": [{"ms", "text"}],
+    "error"}] de las partidas de prueba (app/unit/browser_check.py)."""
     states = [(s["ms"], parse_state(s.get("text"))) for s in snapshots or []]
     parsed = [(ms, st) for ms, st in states if st is not None]
     by_ms = dict(parsed)
     start = by_ms.get(0)
+    runs = {tuple(r.get("acciones") or []): r for r in action_runs or []}
     out: dict[str, dict] = {}
     for c in criteria:
         verdicts, notes = [], []
         for check in c["como_verificar"]:
             ms, field = check.get("ms"), check["campo"]
-            if ms == "codigo" or check.get("espera") is None:
+            if not is_auto(check):
                 verdicts.append(None)
                 continue
             expect = parse_expect(str(check["espera"]))
-            start_value = read_field(start, field) if start else _MISSING
+            actions = actions_of(check)
+            if actions:
+                ok, note = _eval_action(check, field, expect, actions, runs.get(tuple(actions)))
+                verdicts.append(ok)
+                notes.append(note)
+                continue
+            refs = {"inicio": read_field(start, field)}
             if not states:
                 verdicts.append(None)
                 notes.append("sin estado: el juego no expone render_game_to_text")
@@ -192,7 +268,7 @@ def evaluate(criteria: list[dict], snapshots: list[dict]) -> dict[str, dict]:
             if ms == "siempre":
                 scene = check.get("si_escena")
                 pool = [(t, st) for t, st in parsed if not scene or str(st.get("escena", "")).lower() == scene]
-                results = [(t, _compare(read_field(st, field), expect, start_value), read_field(st, field)) for t, st in pool]
+                results = [(t, _compare(read_field(st, field), expect, refs), read_field(st, field)) for t, st in pool]
                 known = [r for r in results if r[1] is not None]
                 if not known:
                     verdicts.append(None)
@@ -211,10 +287,10 @@ def evaluate(criteria: list[dict], snapshots: list[dict]) -> dict[str, dict]:
                 notes.append(f"sin foto a los {ms} ms")
                 continue
             value = read_field(state, field)
-            ok = _compare(value, expect, start_value)
+            ok = _compare(value, expect, refs)
             verdicts.append(ok)
             if ok is None:
-                notes.append(f"{field}: {'no está en el estado' if value is _MISSING else 'no es un número: ' + _fmt(value)}")
+                notes.append(f"{field}: {'no está en el estado' if value is _MISSING else 'no se puede comparar: ' + _fmt(value)}")
             else:
                 notes.append(f"{field} = {_fmt(value)} a los {ms} ms (se esperaba {check['espera']})")
         auto = None
@@ -222,8 +298,28 @@ def evaluate(criteria: list[dict], snapshots: list[dict]) -> dict[str, dict]:
             auto = "falla"
         elif verdicts and all(v is True for v in verdicts):
             auto = "pasa"
-        out[c["id"]] = {"auto": auto, "detalle": "; ".join(notes)}
+        out[c["id"]] = {"auto": auto, "detalle": "; ".join(n for n in notes if n)}
     return out
+
+
+def _eval_action(check: dict, field: str, expect: tuple, actions: list[str], run: dict | None) -> tuple[bool | None, str]:
+    """Un chequeo con acciones: falla si el juego no expone la función de prueba que el spec pide."""
+    label = _actions_text(actions)
+    if run is None:
+        return None, f"{label}: no se hizo la partida de prueba"
+    if run.get("error"):
+        return False, f"{label}: {run['error']}"
+    before = parse_state(run.get("antes"))
+    shot = next((f for f in run.get("fotos") or [] if f.get("ms") == check["ms"]), None)
+    after = parse_state(shot.get("text")) if shot else None
+    if before is None or after is None:
+        return None, f"{label}: el estado no es JSON"
+    value = read_field(after, field)
+    ok = _compare(value, expect, {"antes": read_field(before, field)})
+    if ok is None:
+        return None, f"{field}: {'no está en el estado' if value is _MISSING else 'no se puede comparar: ' + _fmt(value)}"
+    return ok, (f"tras {label}, {field} = {_fmt(value)} a los {check['ms']} ms "
+                f"(antes {_fmt(read_field(before, field))}; se esperaba {check['espera']})")
 
 
 # ── textos para los agentes ───────────────────────────────────────────
@@ -234,8 +330,11 @@ def spec_line(c: dict) -> str:
 def how_text(c: dict) -> str:
     parts = []
     for check in c["como_verificar"]:
+        actions = actions_of(check)
         if check.get("ms") == "codigo":
             parts.append(f"en el código ({check['campo']})")
+        elif actions:
+            parts.append(f"tras {_actions_text(actions)} y {check['ms']} ms: {check['campo']} {check.get('espera', '')}".strip())
         elif check.get("ms") == "siempre":
             parts.append(f"{check['campo']} {check.get('espera', '')} en toda la simulación".replace("  ", " "))
         else:
@@ -243,13 +342,19 @@ def how_text(c: dict) -> str:
     return "; ".join(parts)
 
 
-def state_contract(estado: dict) -> str:
+def state_contract(estado: dict, pruebas: dict | None = None) -> str:
     lines = "\n".join(f"- {k}: {v}" for k, v in estado.items())
-    return ("window.render_game_to_text() devuelve JSON.stringify de un objeto con estos campos (sin cambiar el "
-            f"estado del juego):\n{lines}")
+    text = ("window.render_game_to_text() devuelve JSON.stringify de un objeto con estos campos (sin cambiar el "
+            f"estado del juego). Lo que es una lista, va como lista:\n{lines}")
+    if pruebas:
+        funcs = "\n".join(f"- {k}(): {v}" for k, v in pruebas.items())
+        text += ("\n\nwindow.__pruebas expone estas funciones, solo para las pruebas automáticas: cambian el estado al "
+                 "instante, durante la partida, y el juego normal no las usa. Después de llamarlas, advanceTime sigue "
+                 f"funcionando como siempre:\n{funcs}")
+    return text
 
 
-def planner_block(criteria: list[dict], estado: dict) -> str:
+def planner_block(criteria: list[dict], estado: dict, pruebas: dict | None = None) -> str:
     """Lo que el orquestador le agrega al pedido del planner en «Crea un clásico»."""
     if not criteria:
         return ""
@@ -260,11 +365,11 @@ def planner_block(criteria: list[dict], estado: dict) -> str:
         f"de 8:\n{lines}"
     )
     if estado:
-        block += f"\n\nESTADO PARA LAS PRUEBAS (ponlo en «## Estructura técnica»): {state_contract(estado)}"
+        block += f"\n\nESTADO PARA LAS PRUEBAS (ponlo en «## Estructura técnica»): {state_contract(estado, pruebas)}"
     return block
 
 
-def ensure_in_spec(spec: str, criteria: list[dict], estado: dict) -> tuple[str, list[str], list[str]]:
+def ensure_in_spec(spec: str, criteria: list[dict], estado: dict, pruebas: dict | None = None) -> tuple[str, list[str], list[str]]:
     """Garantiza que el spec tenga cada criterio tal cual y el contrato del estado.
     Devuelve (spec reparado, ids que faltaban, ids que estaban cambiados)."""
     if not criteria:
@@ -291,7 +396,7 @@ def ensure_in_spec(spec: str, criteria: list[dict], estado: dict) -> tuple[str, 
             lines[head + 1:head + 1] = fixed
     text = "\n".join(lines)
     if estado and "## Estado para las pruebas" not in text:
-        text += f"\n\n## Estado para las pruebas\n{state_contract(estado)}\n"
+        text += f"\n\n## Estado para las pruebas\n{state_contract(estado, pruebas)}\n"
     return text, missing, changed
 
 
@@ -334,6 +439,14 @@ def read_verdicts(data: dict | None, criteria: list[dict]) -> dict[str, str]:
     return out
 
 
+def automatic_share(criteria: list[dict]) -> float | None:
+    """% de criterios que decide solo el código (todos sus chequeos tienen espera y no son «codigo»)."""
+    if not criteria:
+        return None
+    auto = sum(1 for c in criteria if all(is_auto(x) for x in c["como_verificar"]))
+    return round(100 * auto / len(criteria), 1)
+
+
 def summary(criteria: list[dict], auto: dict, tester: dict, playtester: dict) -> dict:
     """Resultado final por criterio: el automático manda; si no hay, el del tester; si no, el del
     playtester. % cumplidos sobre el total de criterios de la plantilla."""
@@ -352,6 +465,7 @@ def summary(criteria: list[dict], auto: dict, tester: dict, playtester: dict) ->
         "cumplidos": met,
         "pct": round(100 * met / total, 1) if total else None,
         "pct_auto": pct({k: v.get("auto") for k, v in auto.items()}),
+        "automaticos": automatic_share(criteria),
         "pct_tester": pct(tester) if tester else None,
         "pct_playtester": pct(playtester) if playtester else None,
         "detalle": detail,

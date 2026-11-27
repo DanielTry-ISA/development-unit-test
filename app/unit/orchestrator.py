@@ -85,6 +85,7 @@ class Unit:
         # (config/clasicos.json, guardados en la solicitud al crear la corrida).
         self.criteria: list[dict] = [c for c in request.get("criterios") or [] if isinstance(c, dict)]
         self.state_fields: dict = request.get("estado") or {}
+        self.test_functions: dict = request.get("pruebas") or {}  # window.__pruebas que piden los criterios
         self.crit: dict[int, dict] = {}  # por versión: {"auto", "tester", "agents"}
         self.test_hooks, self.hooks_reason = self.want_test_hooks()
         # Propiedad intelectual: marcas que nombra la idea, el cambio que anota el planner y las
@@ -489,12 +490,12 @@ class Unit:
         run.out(step, short_model(self.models[role]))
         self.begin(role)
         text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
-                               + criterios.planner_block(self.criteria, self.state_fields)
+                               + criterios.planner_block(self.criteria, self.state_fields, self.test_functions)
                                + lore.planner_block(self.bible))
         spec = clean_markdown(text)
         if self.criteria:
             # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla.
-            spec, missing, changed = criterios.ensure_in_spec(spec, self.criteria, self.state_fields)
+            spec, missing, changed = criterios.ensure_in_spec(spec, self.criteria, self.state_fields, self.test_functions)
             step = run.step(O, "Check", "criterios de la plantilla")
             fixed = missing + changed
             run.out(step, f"{len(self.criteria)} en el spec" + (f" · repuse {len(fixed)}: {', '.join(fixed)}" if fixed else " tal cual"),
@@ -640,8 +641,10 @@ class Unit:
         run.out(step, "abriendo navegador sin interfaz y jugando…", live=True)
         shot = run.folder / f"shot_v{rnd}.png"
         snaps = criterios.snapshot_times(self.criteria, self.simulate_s) if self.criteria else None
+        groups = criterios.action_groups(self.criteria) if self.criteria else None
         browser = await asyncio.to_thread(checks.run_browser, run.folder / name, run.folder / f"browser_v{rnd}.json", shot,
-                                          realtime_s=self.realtime_s, simulate_s=self.simulate_s, snapshots=snaps)
+                                          realtime_s=self.realtime_s, simulate_s=self.simulate_s, snapshots=snaps,
+                                          actions=groups, timeout=90 + 10 * len(groups or []))
         # Si el spec pide los ganchos de prueba, que falten es un bug que vuelve al developer.
         require_hooks = re.search(r"advance_?time", spec, re.I) is not None
         b_problems = checks.browser_problems(browser, require_hooks)
@@ -673,7 +676,8 @@ class Unit:
             report += ("\n- ADVERTENCIA DE COPIA: los textos del juego repiten 10 o más palabras seguidas del texto que "
                        "subió el usuario: " + "; ".join(f"«{f}»" for f in self.game_copies[rnd])
                        + ". Hay que reescribirlos con otras palabras.")
-        auto = criterios.evaluate(self.criteria, (browser.get("state_text") or {}).get("snapshots") or []) if self.criteria else {}
+        auto = (criterios.evaluate(self.criteria, (browser.get("state_text") or {}).get("snapshots") or [],
+                                   browser.get("acciones")) if self.criteria else {})
         self.crit[rnd] = {"auto": auto, "tester": {}, "agents": {}}
         if self.criteria:
             values = [r["auto"] for r in auto.values()]

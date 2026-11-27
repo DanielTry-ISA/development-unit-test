@@ -105,7 +105,7 @@ def _node_error(stderr: str, base_line: int) -> str:
 
 def run_browser(html_path: Path, report_path: Path, screenshot: Path | None, *,
                 realtime_s: float = 4, simulate_s: float = 60, timeout: int = 90,
-                snapshots: list[int] | None = None) -> dict:
+                snapshots: list[int] | None = None, actions: list[dict] | None = None) -> dict:
     """Corre browser_check.py en otro proceso y devuelve su reporte. snapshots: ms de juego simulado en
     que se lee el estado para los criterios de la plantilla (app/unit/criterios.py)."""
     try:
@@ -118,6 +118,8 @@ def run_browser(html_path: Path, report_path: Path, screenshot: Path | None, *,
     cmd += ["--realtime", str(realtime_s), "--simulate", str(simulate_s)]
     if snapshots:
         cmd += ["--snapshots", ",".join(str(t) for t in snapshots)]
+    if actions:
+        cmd += ["--acciones", json.dumps(actions)]
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     proc = subprocess.Popen(
         cmd, cwd=config.ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
