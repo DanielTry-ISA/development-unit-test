@@ -393,6 +393,10 @@ que el juego debe exponer para comprobarlos (`estado`). Por ejemplo, en el laber
     elementos.
 - **Tester y playtester:** reciben cada criterio con su resultado automático y reportan pasa o falla
   por cada uno. El playtester lo hace porque tiene la entrada `criterios`.
+- **Una falla automática bloquea:** si un criterio que mide el código falla, el tester marca «falla»
+  aunque el resto ande, y la unidad da otra vuelta hasta `max_rounds`. El modelo del tester igual se
+  llama, para que juzgue los criterios «codigo». Se apaga con `"falla_automatica_bloquea": false` en
+  `config/unit.json`; entonces el tester solo lo ve marcado y decide.
 - **Métricas:** `metrics.json` guarda `criterios` (total, cumplidos, % y el detalle por criterio) y
   `criterios_por_version`. Para cada criterio manda el resultado automático; si no hay, el del tester;
   si tampoco, el del playtester. La tabla **por plantilla** muestra el promedio en la columna

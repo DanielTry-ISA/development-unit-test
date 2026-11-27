@@ -87,6 +87,8 @@ class Unit:
         self.state_fields: dict = request.get("estado") or {}
         self.test_functions: dict = request.get("pruebas") or {}  # window.__pruebas que piden los criterios
         self.crit: dict[int, dict] = {}  # por versión: {"auto", "tester", "agents"}
+        # Si un criterio automático falla, el tester marca «falla» y la unidad da otra vuelta (config/unit.json).
+        self.auto_blocks = self.cfg.get("falla_automatica_bloquea", True) is not False
         self.test_hooks, self.hooks_reason = self.want_test_hooks()
         # Propiedad intelectual: marcas que nombra la idea, el cambio que anota el planner y las
         # marcas que el tester encuentra en cada versión del juego (config/marcas.json).
@@ -688,6 +690,11 @@ class Unit:
                 if r["auto"] == "falla":
                     run.text(role, clip(f"[{cid}] {r['detalle']}", 130), tone="error")
 
+        # Criterios automáticos que fallan: con falla_automatica_bloquea, son problemas del tester. El modelo
+        # igual se llama (si el código no encontró otras fallas) para que juzgue los criterios «codigo».
+        crit_problems = [f"criterio de la plantilla [{cid}] falla en la prueba automática: {r['detalle']}"
+                         for cid, r in auto.items() if r["auto"] == "falla"] if self.auto_blocks else []
+
         # 3) Veredicto del modelo, solo si el código no encontró fallas.
         if problems:
             run.text(role, "veredicto por código: no se llama al modelo", tone="muted")
@@ -712,6 +719,10 @@ class Unit:
                     run.text(role, clip(bug, 130), tone="error")
             elif data.get("notas"):
                 run.text(role, clip(str(data["notas"]), 130), tone="muted")
+        if crit_problems:
+            step = run.step(role, "Gate", "criterios automáticos")
+            run.out(step, f"{len(crit_problems)} criterio(s) de la plantilla fallan → falla (falla_automatica_bloquea)", ok=False)
+            problems += [p for p in crit_problems if p not in problems]
 
         passed = not problems
         step = run.step(role, "Write", f"test_v{rnd}.json")
