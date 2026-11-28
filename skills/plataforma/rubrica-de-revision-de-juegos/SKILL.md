@@ -4,7 +4,7 @@ description: Rúbrica para decidir si un juego está listo para compartirse - pu
 metadata:
   capa: plataforma
   estado: activa
-  version: "2"
+  version: "3"
   roles: "reviewer"
   generos: "todos"
   motores: "canvas2d"
@@ -59,3 +59,13 @@ Si no, falta claridad visual o una línea en la pantalla de inicio.
 - Gustos de estilo visual si es legible y coherente.
 - Detalles de código que no afectan el juego (nombres, orden de funciones).
 - Ideas que harían otro juego.
+
+## Cómo se verifica
+- El orquestador aplica el umbral: con un puntaje menor que `approval_score` (7 en `config/unit.json`),
+  el juego vuelve al developer con tus instrucciones aunque digas «aprobado».
+- Para la fidelidad al spec, compara el estado del juego que recibes (`render_game_to_text` tras la prueba
+  automática) con los criterios del spec; en «Crea un clásico» vienen con su id (`[vidas-iniciales]`) y
+  el tester ya los midió: si llegaste a revisar, los automáticos pasaron.
+- `metrics.json` guarda tu puntaje y las vueltas hasta aprobar; instrucciones vagas se notan en vueltas
+  de más.
+- Sin código: el banco de skills revisa el formato, el largo y que no nombre juegos, marcas ni personas.

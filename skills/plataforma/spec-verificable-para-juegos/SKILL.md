@@ -4,7 +4,7 @@ description: Cómo escribir un spec de juego con números concretos, criterios d
 metadata:
   capa: plataforma
   estado: activa
-  version: "2"
+  version: "3"
   roles: "planner, reviewer"
   generos: "todos"
   motores: "canvas2d"
@@ -21,7 +21,7 @@ del modelo, y cada criterio vago en una discusión entre tester y reviewer.
 1. **Números, no adjetivos.** "Rápido" no se puede probar; "300 px/s" sí.
    Velocidades en px/s, tiempos en segundos, tamaños en px del canvas lógico.
 2. **Unidades del canvas lógico.** Fija la resolución (por ejemplo 480×640) y da todo relativo a ella.
-3. **Estados con nombre.** `inicio`, `jugando`, `pausa`, `fin`, y qué tecla o evento pasa de uno a otro.
+3. **Estados con nombre.** `inicio`, `juego`, `pausa`, `fin`, y qué tecla o evento pasa de uno a otro.
 4. **Una regla por línea.** "Al chocar se pierde una vida y hay 1 s de invulnerabilidad" son dos reglas.
 5. **Lo que no hay también se dice.** "Sin música", "sin niveles", "sin guardar récord" evita que el
    developer invente y rompa algo.
@@ -39,15 +39,18 @@ del modelo, y cada criterio vago en una discusión entre tester y reviewer.
 Un buen criterio dice **qué acción**, **qué resultado observable** y **con qué número**.
 
 ## Qué puede verificar el tester automático hoy
-- La página carga sin errores de consola.
-- Hay un canvas y no está en blanco.
-- El canvas cambia solo (animación) y cambia con teclas o clics durante 4 s de juego real.
+- La página carga sin errores de consola; hay un canvas que no está en blanco y cambia con teclas o
+  clics en 4 s de juego real. Sin recursos externos ni almacenamiento local.
 - Con `window.advanceTime(ms)`: 60 s de juego simulados con teclas al azar, sin errores.
-- Con `window.render_game_to_text()`: el estado en texto antes y después de la simulación, que lee el reviewer.
-- Sin recursos externos ni almacenamiento local.
+- Con `window.render_game_to_text()` en JSON: un **campo**, en un **momento** y con un **valor**:
+  `vidas = 3` al empezar, `tiempo < inicio` a los 5.000 ms, `jugador_en_pared = 0` en todas las fotos.
+  Con `#campo` cuenta los elementos de una lista.
+- Con `window.__pruebas`: funciones que fuerzan una situación (`completar_nivel()`, `inmortal()`); compara
+  el estado de antes con el de después (`nivel = antes + 1`).
 
-Todo lo demás lo revisa un modelo leyendo el código y ese estado, así que los criterios deben poder
-comprobarse leyendo constantes y condiciones (`if (vidas <= 0) estado = 'fin'`) o el texto del estado.
+En «Crea un clásico» los criterios de la plantilla ya traen cómo se miden. El resto lo juzga un modelo
+leyendo el código y el estado, así que cada criterio nombra el campo del estado que lo prueba, o una
+constante y una condición del código (`if (vidas <= 0) escena = 'fin'`).
 
 ## Ganchos de prueba (pídelos siempre)
 Pon en la sección Estructura técnica y en un criterio de aceptación que el juego exponga:
@@ -71,3 +74,11 @@ Di en el spec qué campos debe traer el estado en texto: los que necesitan tus c
 - Con [condición de fin] se muestra la pantalla de fin con el puntaje; Enter o clic reinician todo.
 - Expone `window.advanceTime(ms)` y `window.render_game_to_text()` (con [campos]) para las pruebas.
 - Sin errores en la consola durante 60 s de juego (el tester los simula con `advanceTime`).
+
+## Cómo se verifica
+- En «Crea un clásico» el orquestador te pasa los criterios de la plantilla con su id
+  (`- [vidas-iniciales] …`): cópialos tal cual. Si uno se quita o se cambia, se repone y queda como
+  traba (`criterio_quitado`, `criterio_cambiado`).
+- El tester y el playtester dicen pasa o falla por criterio y `metrics.json` guarda el % cumplido. Un
+  criterio sin número ni campo del estado queda para el modelo, y es el que más vueltas hace dar.
+- Sin código: el banco de skills revisa el formato, el largo y que no nombre juegos, marcas ni personas.

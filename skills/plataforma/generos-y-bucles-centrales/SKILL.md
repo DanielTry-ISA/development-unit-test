@@ -4,7 +4,7 @@ description: Catálogo de tipos de juego con su bucle central, verbos del jugado
 metadata:
   capa: plataforma
   estado: activa
-  version: "1"
+  version: "2"
   roles: "planner"
   generos: "arcade, plataformas, shooter, bullet-hell, runner, puzzle, caida-de-piezas, roguelike, estrategia, tower-defense, ritmo, cartas, narrativa, idle, carreras, deportes, survivors"
   motores: "canvas2d"
@@ -50,10 +50,19 @@ de juegos existentes.
 | Narrativa | elegir y ver consecuencias | ninguna | número de ramas | ramas que no importan | sí, en DOM |
 
 ## Fuera del alcance de un HTML de la Fase 1
-Mundo abierto, metroidvania con mapa grande, 3D con física, multijugador en red, MMO.
-Si el usuario los pide, propón una versión arcade del mismo bucle: por ejemplo, una sola sala
-del metroidvania con un poder que abre un camino.
+Mundo abierto, exploración con un mapa grande y poderes que abren caminos, 3D con física, multijugador
+en red, MMO. Si el usuario los pide, propón una versión arcade del mismo bucle: por ejemplo, una sola
+sala del mapa con un poder que abre un camino.
 
 ## Regla de alcance
 Una mecánica principal, una secundaria como máximo, un tipo de enemigo u obstáculo con 2–3 variantes,
 y una curva de dificultad. Si el spec necesita más de una página para explicar los controles, sobra algo.
+
+## Cómo se verifica
+- Los **números clave** de cada género son los que el spec convierte en criterios con número; el tester
+  los mide en el estado del juego (`render_game_to_text`) o en `CONFIG`.
+- En «Crea un clásico» la plantilla ya trae el género, sus números y sus criterios: lo que agregues no los
+  contradice ni suma una segunda mecánica principal.
+- La regla de alcance se ve en el reviewer y en las vueltas: un spec que pide más de lo que cabe hace
+  que el developer recorte y que fallen criterios.
+- Sin código: el banco de skills revisa el formato, el largo y que no nombre juegos, marcas ni personas.

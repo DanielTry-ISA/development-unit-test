@@ -4,7 +4,7 @@ description: Qué y cómo probar en un juego - niveles de prueba (estática, hum
 metadata:
   capa: plataforma
   estado: activa
-  version: "2"
+  version: "3"
   roles: "tester, developer"
   generos: "todos"
   motores: "canvas2d"
@@ -28,16 +28,24 @@ Tu trabajo como modelo empieza donde termina el código: **leer el código contr
 y encontrar bugs que el navegador no ve.
 
 ## Ganchos de prueba
-El juego debe exponer (ver `estructura-juego-canvas-un-archivo`):
+El juego debe exponer (ver `estructura-juego-canvas-un-archivo` y `estado-para-pruebas`):
 - `window.advanceTime(ms)`: avanza `ms` de lógica en pasos fijos, sin esperar en tiempo real. El tester
   automático lo llama en tramos de 250 ms con una tecla al azar sostenida hasta sumar 60 s.
-- `window.render_game_to_text()`: el estado en texto (escena, puntos, vidas, posiciones). Se lee antes y
-  después de la simulación y se le pasa al reviewer.
-- `window.__juego`: `{ estado: () => estado }`.
+- `window.render_game_to_text()`: el estado en JSON (escena, puntos, vidas, posiciones). Se lee al
+  empezar, cada 5 s y en los momentos que piden los criterios, y se le pasa al reviewer.
+- `window.__juego` y, si el spec lo pide, `window.__pruebas`: funciones que fuerzan una situación
+  (`completar_nivel()`, `inmortal()`) para medir lo que pasa a mitad de partida.
 
 Revísalos al leer el código: `advanceTime` debe llamar a la **misma función de pasos que el bucle**
 (si tiene su propia lógica, la prueba mide otro juego) y `render_game_to_text` no debe modificar nada.
 Si el reporte dice que no se simularon los 60 s, el criterio "sin errores durante 60 s" no está verificado.
+
+## Criterios de la plantilla
+En «Crea un clásico» recibes cada criterio con su resultado automático: PASA, FALLA o sin dato.
+- Un automático que falla ya hace fallar la versión. Respétalo salvo que el código muestre que la
+  medición está mal (un campo con otro nombre, una lista contada como número).
+- Tu trabajo son los que dicen «codigo» y los «sin dato»: búscalos en el código y di pasa o falla.
+- En un temporizador, menos de 1 s de diferencia con lo esperado no es falla: la foto se toma tarde.
 
 ## Bugs típicos: búscalos uno por uno
 1. **Reinicio incompleto**: `reiniciar()` no limpia arreglos, temporizadores, velocidades o multiplicadores.
@@ -57,7 +65,7 @@ Si el reporte dice que no se simularon los 60 s, el criterio "sin errores durant
 14. **HUD ilegible**: texto que se sale del canvas o queda tapado.
 15. **Velocidad ligada a FPS**: movimiento sin `dt` (va distinto a 60 y a 144 Hz).
 16. **Ganchos que mienten**: `advanceTime` con lógica propia (no la del bucle), que solo avanza en la
-    escena `jugando` cuando el spec espera reinicio en `fin`, o `render_game_to_text` que cambia el estado.
+    escena `juego` cuando el spec espera reinicio en `fin`, o `render_game_to_text` que cambia el estado.
 
 ## Cómo reportar un bug
 Un bug útil tiene **dónde**, **qué pasa**, **qué debería pasar** y, si se puede, **cómo arreglarlo**:
@@ -81,3 +89,11 @@ window.__juego = { estado: () => estado };
 ```
 
 - Todos los números en `CONFIG`: el tester puede comparar con el spec sin adivinar.
+
+## Cómo se verifica
+- Lo que el código ya midió llega en el reporte (errores de consola, canvas, 60 s simulados, criterios
+  automáticos); `metrics.json` guarda tu veredicto, tus bugs y el pasa o falla de cada criterio.
+- Un bug reportado sin lugar en el código o un «falla» sin criterio roto hacen dar vueltas de más: las
+  métricas cuentan vueltas y problemas del tester por corrida.
+- En el banco de skills, el fragmento de los ganchos corre en el navegador: `advanceTime` usa la misma
+  `avanzar()`, el estado en texto es JSON y leerlo no cambia nada.

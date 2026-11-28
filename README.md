@@ -409,8 +409,10 @@ encendido.
   `estado-para-pruebas` y una de apoyo.
 - **Tope:** ningún rol pasa de unos 3.700 tokens de skills por llamada. `estructura-juego-canvas-un-archivo`
   y `bucle-de-juego-paso-fijo` quedaron solo para «Libertad creativa», porque juntas pasaban de 3.000 tokens.
-- **Probadas:** las 13 skills que usan las plantillas pasan `python -m pruebas.probar_skills`. Seis son
-  nuevas y siete pasaron de borrador a activas.
+- **Probadas:** las 19 skills activas pasan `python -m pruebas.probar_skills`, con 148 comprobaciones en el
+  navegador. Son las 13 que usan las plantillas y las 6 de los roles. Esas 6 se rehicieron con las reglas
+  de las nuevas: sección «Cómo se verifica», código probado y sin nombres de personas. Además, la escena de
+  juego se llama `juego`, como en los criterios.
 - **Medir los tokens:** con `skills.block_tokens` (ver `resources/opciones-y-criterios.md`).
 - **¿Ayudan?** Las métricas tienen la tabla **crea un clásico · con y sin skills**, con aprobadas, vueltas,
   % de criterios automáticos cumplidos, tokens y tiempo. Solo cuenta las corridas medidas con los criterios
@@ -755,9 +757,10 @@ En la Fase 0 cada rol recibe skills fijas, al final de su prompt de sistema. La 
 - tester: `pruebas-automaticas-de-juegos`;
 - reviewer: `rubrica-de-revision-de-juegos`.
 
-Esas 6 están activas; las otras 14 están en borrador y no se cargan hasta revisarlas.
+Esas 6 y las 13 de las plantillas de «Crea un clásico» están activas y pasan el banco de pruebas
+(`python -m pruebas.probar_skills`). Las otras 7 están en borrador y no se cargan.
 
-Vienen apagadas (`use_skills: false`) porque suman entre 550 y 2.800 tokens por llamada, según el rol. Con el plan
+Vienen apagadas (`use_skills: false`) porque suman entre 930 y 2.800 tokens por llamada, según el rol. Con el plan
 gratis de Groq, eso hace que más solicitudes caigan en el respaldo. Se prenden con la casilla
 **skills** de la interfaz o en `config/unit.json`. La excepción es `skills_siempre`: hoy,
 `estado-para-pruebas` en el developer de «Crea un clásico» (ver [Skills por plantilla](#criterios-de-aceptación-por-plantilla)).

@@ -5,11 +5,16 @@ Uso:  python -m pruebas.probar_skills [nombre ...]
 Para cada skill:
 - frontmatter con name igual a la carpeta, description y metadata.estado;
 - 150 líneas como máximo y una sección «## Cómo se verifica»;
-- ningún nombre de config/marcas.json;
-- cada bloque ```js pasa `node --check`;
-- si existe pruebas/skills/<nombre>.js, arma una página con un canvas, esa preparación (lo que va antes
-  de «// @pruebas»), los bloques de la skill (cada uno en su <script>) y las comprobaciones (lo que va
-  después), la abre en el navegador sin interfaz y junta los resultados de prueba(nombre, condición).
+- ningún nombre de config/marcas.json ni algo que parezca el nombre de una persona («Nombre Apellido» a
+  mitad de frase, fuera del código; los términos técnicos que no son personas van en NO_PERSONAS);
+- cada bloque ```js pasa `node --check`, y también cada <script> de un bloque ```html;
+- con pruebas/skills/<nombre>.js arma una página con la preparación (lo que va antes de «// @pruebas»), los
+  bloques de la skill (cada uno en su <script>) y las comprobaciones (lo que va después), la abre en el
+  navegador sin interfaz y junta los resultados de prueba(nombre, condición). Si la skill trae un bloque
+  ```html (una página completa), esa es la página: la preparación va al principio del <head>, y los demás
+  bloques y las comprobaciones, antes de </body>. Si no, la página tiene un canvas #c de 480×360;
+- una skill con código necesita su archivo de pruebas. Una skill sin bloques de código (las de diseño y
+  revisión) no lo necesita, pero cumple las demás reglas.
 
 Un bloque marcado ```js sin-probar no se ejecuta y se informa. La regla es que no quede ninguno.
 """
@@ -33,20 +38,43 @@ from app.unit import skills as skill_files  # noqa: E402
 SKILLS = ROOT / "skills" / "plataforma"
 TESTS = ROOT / "pruebas" / "skills"
 MAX_LINES = 150
-BLOCK_RE = re.compile(r"```(js|javascript)([^\n]*)\n(.*?)```", re.S)
-HARNESS = """<!doctype html><html><head><meta charset="utf-8"></head><body>
+BLOCK_RE = re.compile(r"```(js|javascript|html)([^\n]*)\n(.*?)```", re.S)
+SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.S)
+HARNESS_JS = """window.__resultados = []; window.__errores = [];
+window.addEventListener('error', (e) => window.__errores.push((e.message || 'error') + ' (línea ' + e.lineno + ')'));
+function prueba(nombre, condicion) { window.__resultados.push({ nombre, ok: !!condicion }); }"""
+HARNESS = ("""<!doctype html><html><head><meta charset="utf-8"></head><body>
 <canvas id="c" width="480" height="360"></canvas>
 <script>
-window.__resultados = []; window.__errores = [];
-window.addEventListener('error', (e) => window.__errores.push((e.message || 'error') + ' (línea ' + e.lineno + ')'));
-function prueba(nombre, condicion) { window.__resultados.push({ nombre, ok: !!condicion }); }
+""" + HARNESS_JS + """
 </script>
 {scripts}
-</body></html>"""
+</body></html>""")
+# Palabras con mayúscula seguidas que no son personas.
+NO_PERSONAS = {"Web Audio", "Input Map", "Project Settings", "Default Texture Filter"}
+PERSONA_RE = re.compile(r"\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+)\b")
 
 
-def blocks(text: str) -> list[tuple[str, bool]]:
-    return [(m.group(3), "sin-probar" in m.group(2)) for m in BLOCK_RE.finditer(text)]
+def blocks(text: str) -> list[tuple[str, str, bool]]:
+    """(lenguaje, código, sin-probar) de cada bloque; js y javascript cuentan igual."""
+    return [("html" if m.group(1) == "html" else "js", m.group(3), "sin-probar" in m.group(2))
+            for m in BLOCK_RE.finditer(text)]
+
+
+def possible_people(text: str) -> list[str]:
+    """«Nombre Apellido» a mitad de frase, fuera del frontmatter, los títulos y el código."""
+    text = re.sub(r"\A---.*?\n---\n", "", text, flags=re.S)
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    text = re.sub(r"`[^`]*`", "", text)
+    found = set()
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        for m in PERSONA_RE.finditer(line):
+            before = line[:m.start()].rstrip()
+            if before and before[-1] not in ".!?:|-*>(¿¡\"«" and m.group(1) not in NO_PERSONAS:
+                found.add(m.group(1))
+    return sorted(found)
 
 
 def node_check(code: str) -> str | None:
@@ -75,10 +103,22 @@ def run_page(page_html: str) -> dict:
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(path.as_uri())
             page.wait_for_timeout(300)
-            out = page.evaluate("() => ({ resultados: window.__resultados, errores: window.__errores })")
+            out = page.evaluate("() => ({ resultados: window.__resultados || [], errores: window.__errores || [] })")
             browser.close()
     out["errores"] = sorted(set(out["errores"] + errors))
     return out
+
+
+def build_page(code_blocks: list[tuple[str, str, bool]], prep: str, checks: str) -> tuple[str, list[str]]:
+    """La página de prueba y los avisos (por ejemplo, más de un bloque html)."""
+    pages = [code for lang, code, skip in code_blocks if lang == "html" and not skip]
+    scripts = [f"<script>\n{code}\n</script>" for lang, code, skip in code_blocks if lang == "js" and not skip]
+    scripts.append(f"<script>\n{checks}\n</script>")
+    if not pages:
+        return HARNESS.replace("{scripts}", "\n".join([f"<script>\n{prep}\n</script>"] + scripts)), []
+    page = pages[0].replace("<head>", f"<head>\n<script>\n{HARNESS_JS}\n{prep}\n</script>", 1)
+    page = page.replace("</body>", "\n".join(scripts) + "\n</body>", 1)
+    return page, (["más de un bloque html: solo se prueba el primero"] if len(pages) > 1 else [])
 
 
 def check_skill(folder: Path) -> dict:
@@ -98,24 +138,27 @@ def check_skill(folder: Path) -> dict:
     found = marcas.find(text)
     if found:
         problems.append(f"nombra marcas: {', '.join(found)}")
+    people = possible_people(text)
+    if people:
+        problems.append(f"¿nombres de personas?: {', '.join(people)}")
     code_blocks = blocks(text)
-    untested = sum(1 for _, skip in code_blocks if skip)
+    untested = sum(1 for _, _, skip in code_blocks if skip)
     if untested:
         problems.append(f"{untested} bloque(s) marcados sin-probar")
-    for i, (code, skip) in enumerate(code_blocks, 1):
+    for i, (lang, code, skip) in enumerate(code_blocks, 1):
         if skip:
             continue
-        err = node_check(code)
-        if err:
-            problems.append(f"bloque {i}: node --check: {err}")
+        for part in (SCRIPT_RE.findall(code) if lang == "html" else [code]):
+            err = node_check(part)
+            if err:
+                problems.append(f"bloque {i}: node --check: {err}")
     test_file = TESTS / f"{name}.js"
     results = None
     if test_file.exists():
         prep, _, checks = test_file.read_text(encoding="utf-8").partition("// @pruebas")
-        scripts = [f"<script>\n{prep}\n</script>"]
-        scripts += [f"<script>\n{code}\n</script>" for code, skip in code_blocks if not skip]
-        scripts.append(f"<script>\n{checks}\n</script>")
-        results = run_page(HARNESS.replace("{scripts}", "\n".join(scripts)))
+        page, warnings = build_page(code_blocks, prep, checks)
+        problems += warnings
+        results = run_page(page)
         failed = [r["nombre"] for r in results["resultados"] if not r["ok"]]
         if results["errores"]:
             problems.append("errores al ejecutar: " + "; ".join(results["errores"][:3]))
@@ -123,7 +166,7 @@ def check_skill(folder: Path) -> dict:
             problems.append("comprobaciones que fallan: " + ", ".join(failed))
         if not results["resultados"]:
             problems.append("las comprobaciones no corrieron")
-    else:
+    elif code_blocks:
         problems.append(f"no hay pruebas en pruebas/skills/{name}.js")
     return {"skill": name, "estado": skill.status if skill else "?", "lineas": lines, "bloques": len(code_blocks),
             "comprobaciones": len(results["resultados"]) if results else 0,

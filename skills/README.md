@@ -55,8 +55,9 @@ Usa estos valores; si hace falta uno nuevo, agrégalo aquí.
 
 ## Skills de la plataforma
 
-Las 6 activas de siempre las usa el rol que va al lado. Las marcadas «plantillas» se activaron tras
-probarlas y las usan las plantillas de «Crea un clásico». Las demás siguen en borrador.
+Las 6 activas de siempre las usa el rol que va al lado; desde el 27 de noviembre de 2026 también pasan el
+banco de pruebas. Las marcadas «plantillas» se activaron tras probarlas y las usan las plantillas de
+«Crea un clásico». Las demás siguen en borrador.
 
 | Skill | Estado | Roles | Para qué |
 |---|---|---|---|
@@ -89,12 +90,15 @@ probarlas y las usan las plantillas de «Crea un clásico». Las demás siguen e
 
 **Probadas:** `python -m pruebas.probar_skills [nombre…]` revisa cada skill:
 - frontmatter, 150 líneas como máximo y la sección «Cómo se verifica»;
-- que no nombre marcas de `config/marcas.json`;
-- `node --check` de cada bloque de JavaScript;
+- que no nombre marcas de `config/marcas.json` ni personas: avisa de cada «Nombre Apellido» a mitad de
+  frase, fuera del código. Los términos técnicos que no son personas van en `NO_PERSONAS`;
+- `node --check` de cada bloque de JavaScript y de cada `<script>` de un bloque ```` ```html ````;
 - en el navegador sin interfaz, los bloques junto con las comprobaciones de `pruebas/skills/<nombre>.js`.
+  Si la skill trae una página completa (```` ```html ````), se prueba esa página.
 
 Lo que se prueba es el código del `SKILL.md`, no una copia. Un patrón que no se pudo probar se quita o se
-marca ```` ```js sin-probar ````.
+marca ```` ```js sin-probar ````. Las skills sin código (diseño, spec y rúbrica) no necesitan archivo de
+pruebas, pero cumplen las demás reglas. Hoy pasan las 19 activas, con 148 comprobaciones.
 
 ## Cómo se usan hoy (Fase 0)
 

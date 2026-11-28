@@ -4,7 +4,7 @@ description: Bucle de juego con requestAnimationFrame y paso fijo (acumulador) p
 metadata:
   capa: plataforma
   estado: activa
-  version: "2"
+  version: "3"
   roles: "developer, tester"
   generos: "todos"
   motores: "canvas2d"
@@ -14,8 +14,8 @@ metadata:
 
 # Bucle de juego con paso fijo
 
-Técnica descrita por Glenn Fiedler en "Fix Your Timestep!". La lógica avanza en pasos de tamaño fijo
-(por ejemplo 1/60 s) y el dibujo corre a la velocidad del monitor.
+La lógica avanza en pasos de tamaño fijo (por ejemplo 1/60 s) y el dibujo corre a la velocidad del
+monitor. Es la técnica clásica del paso fijo con acumulador.
 
 ## Por qué
 - Con `x += velocidad` por frame, en un monitor de 144 Hz el juego va 2,4 veces más rápido que a 60 Hz.
@@ -74,7 +74,7 @@ function dibujarEntidad(e, alfa) {
 Para un arcade simple basta con delta variable **con tope**, si todo se multiplica por `dt`:
 
 ```js
-const dt = Math.min(0.05, (ahora - anterior) / 1000);
+function deltaConTope(ahora, anterior) { return Math.min(0.05, (ahora - anterior) / 1000); }  // en segundos
 ```
 
 Aun así, `advanceTime` avanza en pasos fijos, para que la prueba no dependa del navegador:
@@ -96,3 +96,12 @@ window.advanceTime = (ms) => {
 - `advanceTime` llama a la misma `avanzar()` que el bucle: si usa otra lógica, la prueba mide otro juego.
 - No uses `setInterval` como bucle: no se sincroniza con la pantalla y sigue corriendo en pestañas ocultas.
 - Para depurar, una tecla que muestre los FPS y cuántas entidades hay.
+
+## Cómo se verifica
+- El tester simula 60 s con `advanceTime` en tramos de 250 ms: si la lógica depende de los FPS o
+  `advanceTime` usa otra lógica, los criterios con tiempo («a los 5.000 ms», «cada 10 s») no dan.
+- Los criterios de «Crea un clásico» con `ms` (temporizadores, velocidades, aparición) suponen que
+  1.000 ms de `advanceTime` son 1 s de juego.
+- En el banco de skills: 10 s a 60 Hz y a 144 Hz dan los mismos 600 pasos, cada paso recibe `PASO`, un
+  frame lento no pasa de `DT_MAX`, una pulsación no se borra en un frame sin pasos y la interpolación
+  dibuja en el punto medio con `alfa = 0,5`.
