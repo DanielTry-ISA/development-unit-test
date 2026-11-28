@@ -569,9 +569,12 @@ las reglas al spec, y si el developer las respeta.
 ## Lore desde tus historias
 
 En los dos modos, debajo del editor, el panel **📖 Lore desde tus cuentos o historias** permite subir
-textos `.txt` o `.md`, o pegarlos, hasta unos 60.000 caracteres en total (unas 25 páginas). Si se pasa,
-se rechaza con un mensaje claro. Los `.pdf` y `.docx` todavía no se leen porque no hay instalada una
-librería para eso; el mensaje pide copiar y pegar el texto.
+textos `.txt`, `.md`, `.pdf` o `.docx`, o pegarlos, hasta unos 60.000 caracteres en total (unas 25
+páginas). Si se pasa, se rechaza con un mensaje claro.
+- Los `.txt` y `.md` se leen en el navegador.
+- Los `.pdf` y `.docx` (hasta 10 MB) los lee el servidor con `pypdf` y `python-docx`, en
+  `POST /api/lore/leer`, y devuelve solo el texto. El archivo no se guarda.
+- Un PDF escaneado, con contraseña o dañado da un mensaje que pide copiar y pegar el texto.
 
 - **El lorista** (`lorista` en `config/unit.json`, agente extra de tipo notas con `after: "inicio"`,
   antes del planner) lee los textos y escribe una **biblia de lore** de hasta 1.500 caracteres: mundo,
@@ -585,6 +588,9 @@ librería para eso; el mensaje pide copiar y pegar el texto.
 - **En la corrida:** la biblia llega al planner como sección aparte, fuera del tope de 3.000
   caracteres del prompt. Cambia el título, el tema, los nombres, los textos y una pantalla corta de
   historia; no cambia la mecánica ni los números de la plantilla. Queda en `runs/<id>/biblia.md`.
+- **En la revisión:** el reviewer también recibe la biblia (≈400 tokens más por llamada) y juzga si el
+  juego la respeta: título, nombres, lugares, tono y pantalla de historia. Si la ignora o la contradice,
+  lo pone en sus problemas y baja la fidelidad al spec, sin pedir cambios de mecánica ni números.
 - **Privacidad:** los textos se guardan solo en `runs/<id>/lore/` (runs/ no va a git) y no entran en
   `request.json` ni en `metrics.json`. A los demás agentes les llega solo la biblia.
 - **Propiedad intelectual:** es el riesgo más grande, porque alguien puede subir un libro con derechos.

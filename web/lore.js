@@ -1,11 +1,13 @@
 "use strict";
 // Lore desde cuentos, historias o libros del usuario (en los dos modos). Ver app/lore.py.
-// Los textos se leen en el navegador (.txt y .md) y quedan solo en memoria: viajan al servidor para
+// Los .txt y .md se leen en el navegador; los .pdf y .docx los lee el servidor y devuelve solo el texto.
+// Los textos quedan solo en memoria: viajan al servidor para
 // escribir la biblia o al crear el juego, y se guardan solo en la carpeta de esa corrida. El lorista
 // escribe una biblia de hasta 1.500 caracteres que el usuario puede leer y editar antes de crear el juego.
 window.Lore = (() => {
   const OK_EXT = [".txt", ".md"];
-  const LATER_EXT = [".pdf", ".docx"];
+  const SERVER_EXT = [".pdf", ".docx"];
+  const MAX_FILE = 10 * 1024 * 1024;
   const BIBLE_MAX = 1500;
   let host = null;
   let root = null;
@@ -42,13 +44,13 @@ window.Lore = (() => {
     ui.file = h("input");
     ui.file.type = "file";
     ui.file.multiple = true;
-    ui.file.accept = ".txt,.md,text/plain,text/markdown";
-    ui.file.setAttribute("aria-label", "Subir textos .txt o .md");
+    ui.file.accept = ".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    ui.file.setAttribute("aria-label", "Subir textos .txt, .md, .pdf o .docx");
     ui.file.addEventListener("change", () => readFiles([...ui.file.files]));
     ui.pasteBtn = h("button", "linkish", "✎ pegar un texto");
     ui.pasteBtn.type = "button";
     ui.pasteBtn.addEventListener("click", () => { ui.pasteBox.hidden = !ui.pasteBox.hidden; if (!ui.pasteBox.hidden) ui.paste.focus(); });
-    add.append(ui.file, ui.pasteBtn, h("span", "lore-hint", ".txt o .md; los .pdf y .docx todavía no (copia y pega el texto)"));
+    add.append(ui.file, ui.pasteBtn, h("span", "lore-hint", ".txt, .md, .pdf o .docx (un PDF escaneado no tiene texto: copia y pega)"));
     ui.pasteBox = h("div", "lore-paste");
     ui.pasteBox.hidden = true;
     ui.paste = h("textarea", "sfield");
@@ -89,13 +91,37 @@ window.Lore = (() => {
     root.append(sum, lead, notice, add, ui.pasteBox, ui.files, ui.error, ui.cost, rights, make, ui.bibleBox);
   }
 
+  function toBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  // .pdf y .docx los lee el servidor (pypdf y python-docx) y devuelve solo el texto; el archivo no se guarda.
+  async function readBinary(f) {
+    const res = await fetch("/api/lore/leer", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nombre: f.name, base64: toBase64(await f.arrayBuffer()) }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `«${f.name}»: no se pudo leer.`);
+    return data.texto;
+  }
+
   async function readFiles(files) {
     const errors = [];
     for (const f of files) {
       const name = f.name.toLowerCase();
-      if (LATER_EXT.some((e) => name.endsWith(e))) { errors.push(`«${f.name}»: los ${name.slice(name.lastIndexOf("."))} todavía no se pueden leer; copia el texto y pégalo.`); continue; }
-      if (!OK_EXT.some((e) => name.endsWith(e))) { errors.push(`«${f.name}»: solo .txt y .md.`); continue; }
-      try { texts.push({ nombre: f.name, texto: (await f.text()).trim() }); } catch { errors.push(`«${f.name}»: no se pudo leer.`); }
+      const binary = SERVER_EXT.some((e) => name.endsWith(e));
+      if (!binary && !OK_EXT.some((e) => name.endsWith(e))) { errors.push(`«${f.name}»: solo .txt, .md, .pdf y .docx.`); continue; }
+      if (binary && f.size > MAX_FILE) { errors.push(`«${f.name}» pesa más de 10 MB.`); continue; }
+      try {
+        const text = binary ? await readBinary(f) : await f.text();
+        texts.push({ nombre: f.name, texto: text.trim() });
+      } catch (err) {
+        errors.push(err.message?.startsWith("«") ? err.message : `«${f.name}»: no se pudo leer.`);
+      }
     }
     ui.file.value = "";
     changed(errors.join(" "));

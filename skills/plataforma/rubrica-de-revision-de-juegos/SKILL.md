@@ -37,6 +37,10 @@ falsas alarmas, pero si de verdad es una marca, un juego o una persona real, rep
 por un nombre y una figura propios, con el lugar exacto: "el título y la pantalla de inicio usan el
 nombre de un juego comercial: cámbialo por uno inventado en `CONFIG.titulo` y en el menú".
 
+## Lore del usuario
+Si recibes una BIBLIA DE LORE, el título, los nombres, los lugares y la pantalla de historia salen de
+ella. Ignorarla o contradecirla baja la fidelidad al spec. No cambia la mecánica ni los números.
+
 ## Prueba de los 5 segundos
 Imagina a alguien que nunca vio el juego: ¿en 5 segundos entiende qué controla, qué evitar y qué buscar?
 Si no, falta claridad visual o una línea en la pantalla de inicio.

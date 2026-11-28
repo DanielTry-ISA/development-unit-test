@@ -57,6 +57,11 @@ class LoreRequest(BaseModel):
     model: str = ""
 
 
+class LoreFile(BaseModel):
+    nombre: str = Field(max_length=200)
+    base64: str = Field(max_length=15_000_000)  # 10 MB en base64
+
+
 class LoreEstimate(BaseModel):
     caracteres: list[int] = Field(default_factory=list, max_length=20)
 
@@ -112,6 +117,22 @@ async def estimate_run(req: EstimateRequest):
 async def lore_estimate(req: LoreEstimate):
     """Cuántos tokens extra gastará el lorista con textos de estos largos."""
     return {**lore.estimate(req.caracteres), "limite": lore.MAX_CHARS}
+
+
+@app.post("/api/lore/leer")
+async def lore_read(req: LoreFile):
+    """El texto de un .pdf o .docx que subió el usuario (app/lore.py → extract). El archivo no se guarda:
+    vuelve solo el texto, que la interfaz suma a los demás como si fuera un .txt."""
+    import base64
+    import binascii
+    try:
+        data = base64.b64decode(req.base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, f"«{req.nombre}» llegó dañado; vuelve a subirlo")
+    text, error = await asyncio.to_thread(lore.extract, req.nombre, data)
+    if error:
+        raise HTTPException(400, error)
+    return {"nombre": req.nombre, "texto": text, "caracteres": len(text)}
 
 
 def lorista_agent() -> dict | None:

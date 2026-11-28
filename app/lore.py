@@ -1,6 +1,6 @@
 """Lore desde historias, libros o cuentos que sube el usuario (en los dos modos).
 
-El usuario sube o pega uno o varios textos (.txt o .md; hasta MAX_CHARS caracteres en total). El
+El usuario sube o pega uno o varios textos (.txt, .md, .pdf o .docx; hasta MAX_CHARS caracteres en total). El
 agente «lorista» (config/unit.json, after "inicio") los lee y escribe una BIBLIA DE LORE de hasta
 BIBLE_MAX caracteres: mundo, tono, lugares, personajes, objetos, conflicto, nombres inventados y una
 historia corta. Si el texto es largo, la resume por partes de PART_CHARS. La biblia llega al planner
@@ -27,9 +27,12 @@ MAX_CHARS = 60_000
 PART_CHARS = 12_000
 BIBLE_MAX = 1_500
 NGRAM = 10
-EXTENSIONS = (".txt", ".md")
-# Con estos formatos hace falta una librería que no está instalada (pypdf, python-docx): pendiente.
-PENDING = (".pdf", ".docx")
+EXTENSIONS = (".txt", ".md", ".pdf", ".docx")
+# .pdf y .docx no se leen en el navegador: los lee el servidor (extract) con pypdf y python-docx, y a la
+# interfaz vuelve solo el texto. El archivo no se guarda.
+BINARY = (".pdf", ".docx")
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 200
 CHARS_PER_TOKEN = 3.6           # español, aproximado
 PROMPT_TOKENS = 600             # prompt de sistema e instrucciones por llamada
 PART_OUTPUT_TOKENS = 350        # notas por parte
@@ -55,10 +58,8 @@ def clean(raw) -> tuple[list[dict], str | None]:
             return [], "los textos de lore llegaron en un formato que no se entiende"
         name = PurePath(str(item.get("nombre") or f"texto {i + 1}")).name[:80] or f"texto {i + 1}"
         ext = PurePath(name).suffix.lower()
-        if ext in PENDING:
-            return [], f"«{name}»: los {ext} todavía no se pueden leer. Copia el texto y pégalo, o súbelo como .txt o .md."
         if ext and ext not in EXTENSIONS:
-            return [], f"«{name}»: solo se aceptan .txt y .md (o texto pegado)."
+            return [], f"«{name}»: solo se aceptan .txt, .md, .pdf y .docx (o texto pegado)."
         text = str(item.get("texto") or "").replace("\r\n", "\n").strip()
         if not text:
             continue
@@ -68,6 +69,39 @@ def clean(raw) -> tuple[list[dict], str | None]:
         return [], (f"Los textos suman {total:,} caracteres y el límite es {MAX_CHARS:,} (unas 25 páginas). "
                     "Sube solo la parte que quieres llevar al juego.").replace(",", ".")
     return out, None
+
+
+def extract(name: str, data: bytes) -> tuple[str, str | None]:
+    """El texto de un .pdf o un .docx. Devuelve (texto, error para el usuario)."""
+    name = PurePath(str(name or "archivo")).name[:80]
+    ext = PurePath(name).suffix.lower()
+    if ext not in BINARY:
+        return "", f"«{name}»: aquí solo se leen .pdf y .docx; los .txt y .md se leen en el navegador."
+    if len(data) > MAX_FILE_BYTES:
+        return "", f"«{name}» pesa más de {MAX_FILE_BYTES // (1024 * 1024)} MB. Sube solo la parte que quieres llevar al juego."
+    from io import BytesIO
+    try:
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(BytesIO(data))
+            if reader.is_encrypted and not reader.decrypt(""):
+                return "", f"«{name}» tiene contraseña: guárdalo sin contraseña o copia el texto."
+            pages = reader.pages[:MAX_PDF_PAGES]
+            text = "\n\n".join((page.extract_text() or "").strip() for page in pages)
+        else:
+            from docx import Document
+            doc = Document(BytesIO(data))
+            lines = [p.text for p in doc.paragraphs]
+            for table in doc.tables:
+                for row in table.rows:
+                    lines.append(" · ".join(cell.text.strip() for cell in row.cells if cell.text.strip()))
+            text = "\n".join(lines)
+    except Exception:  # noqa: BLE001 - un archivo roto no debe tumbar el servidor
+        return "", f"«{name}» no se pudo leer: puede estar dañado o no ser un {ext} de verdad."
+    text = re.sub(r"\n{3,}", "\n\n", text.replace("\r\n", "\n")).strip()
+    if not text:
+        return "", f"«{name}» no tiene texto que se pueda leer (¿es un escaneo o solo imágenes?). Copia el texto y pégalo."
+    return text, None
 
 
 def parts_of(texts: list[dict]) -> list[str]:

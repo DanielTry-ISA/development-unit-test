@@ -776,10 +776,15 @@ class Unit:
         if state:
             step = run.step(role, "Read", "render_game_to_text")
             run.out(step, f"estado del juego · {len(state)} caracteres")
+        if self.bible:
+            step = run.step(role, "Read", "biblia.md")
+            run.out(step, f"biblia de lore · {len(self.bible)} caracteres · revisa si el juego la respeta")
         user = (
             f"SPEC DEL JUEGO:\n\n{spec}\n\n"
             f"REPORTE DEL TESTER:\n{test['report']}\n\n"
             + (f"ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n{state}\n\n" if state else "")
+            + (f"BIBLIA DE LORE (el mundo que el usuario quiere en el juego; juzga si el juego la respeta):\n"
+               f"{self.bible}\n\n" if self.bible else "")
             + self.lookalike_block()
             + self.notes_block()
             + f"CÓDIGO ({name}):\n```html\n{code}\n```"
