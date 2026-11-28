@@ -39,7 +39,7 @@ MAX_CONTINUATIONS = 2
 MAX_TOKENS_CEILING = 32768  # tope al duplicar max_tokens cuando el modelo se queda razonando
 CONTINUE_MSG = (
     "Tu respuesta se cortó por el límite de longitud. Continúa EXACTAMENTE donde te quedaste, "
-    "sin repetir nada y sin explicaciones. Termina el archivo y cierra el bloque de código."
+    "sin repetir nada y sin explicaciones. Si estabas escribiendo un archivo, termínalo y cierra el bloque de código."
 )
 NO_HTML_FEEDBACK = (
     "Tu respuesta anterior no contenía el archivo HTML. Devuelve el juego completo dentro de un "
@@ -497,9 +497,11 @@ class Unit:
         step = run.step(O, "Route", "planner")
         run.out(step, short_model(self.models[role]))
         self.begin(role)
+        # allow_continue: con modelos que razonan (Gemini 3.x), el razonamiento puede gastar casi todo max_tokens
+        # y el spec se corta a mitad; sin continuar, el developer recibía un spec sin reglas ni puntaje.
         text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
                                + criterios.planner_block(self.criteria, self.state_fields, self.test_functions)
-                               + lore.planner_block(self.bible))
+                               + lore.planner_block(self.bible), allow_continue=True)
         spec = clean_markdown(text)
         if self.criteria:
             # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla.

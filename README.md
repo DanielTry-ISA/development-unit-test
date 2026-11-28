@@ -640,6 +640,12 @@ Límites de los planes gratis:
 - **Modelos chicos:** `allam-2-7b` tiene 4.096 tokens de contexto en total. No alcanza para un juego.
 - **Gemini (nov. 2026):** los modelos 2.5 ya no están disponibles para claves nuevas y los Pro no
   entran en el plan gratis. Responden 3.5 Flash, 3.5 Flash Lite, 3.7 Flash y 3.8 Flash.
+  - **Gemini 3.x razona** y deja el razonamiento fuera de `completion_tokens`, aunque lo cobra. Desde el
+    27 de noviembre de 2026 la diferencia con `total_tokens` cuenta como salida. Las corridas anteriores
+    con Gemini marcan menos tokens de salida que los que gastaron.
+  - **Respuestas cortadas:** el razonamiento puede gastar casi todo `max_tokens` y cortar la respuesta.
+    El developer ya pedía continuar; ahora el planner también, porque un spec cortado llegaba al
+    developer sin reglas ni puntaje.
 
 ## Qué hace cada rol
 

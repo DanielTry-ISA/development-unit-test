@@ -189,7 +189,12 @@ class OpenAICompatClient:
 
         text = "".join(parts)
         if usage_raw:
-            usage = Usage(int(usage_raw.get("prompt_tokens") or 0), int(usage_raw.get("completion_tokens") or 0))
+            prompt_tokens = int(usage_raw.get("prompt_tokens") or 0)
+            completion = int(usage_raw.get("completion_tokens") or 0)
+            # Gemini deja el razonamiento fuera de completion_tokens, pero lo cobra y lo suma en total_tokens:
+            # la diferencia cuenta como salida. Si total = entrada + salida (Groq, OpenRouter), no cambia nada.
+            hidden = int(usage_raw.get("total_tokens") or 0) - prompt_tokens - completion
+            usage = Usage(prompt_tokens, completion + max(0, hidden))
         else:
             prompt_text = "".join(str(m.get("content", "")) for m in payload["messages"])
             usage = Usage(estimate_tokens(prompt_text), estimate_tokens(text) + reasoning_chars // 4, estimated=True)
