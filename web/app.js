@@ -143,7 +143,7 @@ function buildPanels() {
       const sel = h("select", "model");
       sel.dataset.role = def.id;
       sel.title = `Modelo del ${def.name}`;
-      sel.addEventListener("change", () => { saveModels(); syncAllSelect(); });
+      sel.addEventListener("change", () => { saveModels(); syncAllSelect(); scheduleEstimate(); });
       foot.append(sel);
       panel.select = sel;
     } else if (def.id === "orchestrator") {
@@ -1011,7 +1011,7 @@ async function loadRuns() {
 }
 
 // Costo estimado de la próxima corrida, con los tokens y tiempos reales de runs/ (app/estimar.py).
-// Depende del modo, la plantilla, los agentes extra, las skills y el lore.
+// Depende del modo, la plantilla, los agentes extra, las skills, el lore y el modelo del developer.
 let estimateTimer = 0;
 function scheduleEstimate() {
   clearTimeout(estimateTimer);
@@ -1022,9 +1022,14 @@ async function updateEstimate() {
   const el = $("#estimate");
   if (!el || !state.config) return;
   const lore = window.Lore?.costInfo?.() || null;
+  const models = {};
+  for (const r of BASE_ROLES) {
+    const value = state.panels[r]?.select?.value;
+    if (value) models[r] = value;
+  }
   const body = {
     mode: state.mode, agents: teamExtras().filter((a) => a !== "lorista"), use_skills: $("#use-skills").checked,
-    lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null,
+    lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null, models,
   };
   if (state.mode === "clasico") body.clasico = state.tipoId;
   try {
@@ -1054,9 +1059,14 @@ function renderEstimate(e) {
     return;
   }
   el.append(document.createTextNode(` ≈ ${fmtEstTokens(e.tokens)} tokens · ≈ ${fmtUsd(e.usd)} con Claude · ≈ ${fmtEstTime(e.segundos)}`));
-  el.append(h("span", "dim", ` · de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"} ${e.grupo}`));
+  const model = (e.modelo || "").split(":").slice(1).join(":") || e.modelo;
+  el.append(h("span", "dim", ` · de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"} ${e.grupo}`
+    + (model && !e.otro_modelo ? ` con ${model}` : "")));
+  if (e.otro_modelo) el.append(h("span", "est-warn", ` · calculado con corridas de otro modelo (no hay con ${model})`));
+  if (e.pocas) el.append(h("span", "est-warn", ` · sale de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"}: puede variar mucho`));
   if (e.sin_datos?.length) el.append(h("span", "est-warn", ` · sin datos de ${e.sin_datos.join(", ")}: no suma`));
-  el.title = "Promedio de corridas reales terminadas (sin el demo), con las skills y los agentes elegidos.\n"
+  el.title = "Promedio de corridas reales terminadas (sin el demo) con el mismo modelo en el developer, con las skills "
+    + "y los agentes elegidos.\n"
     + "El costo usa los precios de referencia de Claude de config/unit.json; otro modelo gastaría otros tokens.\n\n"
     + (e.partes || []).map((p) => `${p.nombre}: ≈${fmtMiles(p.tokens)} tokens · ${fmtUsd(p.usd)}`
       + (p.ya_gastados ? " (ya gastados)" : "")).join("\n")
@@ -1521,6 +1531,7 @@ async function init() {
     if (!e.target.value) return;
     for (const sel of roleSelects()) sel.value = e.target.value;
     saveModels();
+    scheduleEstimate();
   });
   setInterval(tick, 110);
   await loadModels();

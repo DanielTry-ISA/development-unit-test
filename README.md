@@ -819,22 +819,33 @@ La sección **corridas** de la interfaz resume:
 ### Costo estimado antes de crear
 
 Debajo de **▶ crear juego**, en los dos modos, la interfaz muestra algo como «costo estimado ≈ 65.000
-tokens · ≈ US$0,23 con Claude · ≈ 2 min · de 4 corridas de esta plantilla». Se recalcula al cambiar de
-modo, de plantilla, de agentes extra, la casilla de skills o el lore. Lo calcula `POST /api/estimar`
-(`app/estimar.py`) con los `metrics.json` reales:
-- **De qué corridas sale:** las terminadas, aprobadas o no, sin errores ni el demo. Usa las de la misma
-  plantilla; si no hay, las del mismo modo; si tampoco, todas. Dice cuántas son. Sin ninguna, dice «sin datos».
+tokens · ≈ US$0,23 con Claude · ≈ 2 min · de 4 corridas de esta plantilla con openai/gpt-oss-120b». Se
+recalcula al cambiar de modo, de plantilla, de agentes extra, la casilla de skills, el lore o el modelo de
+algún rol. Lo calcula `POST /api/estimar` (`app/estimar.py`) con los `metrics.json` reales:
+- **De qué corridas sale:** las terminadas, aprobadas o no, sin errores ni el demo, y **con el mismo
+  proveedor y modelo en el developer**, el rol que más gasta. Cada modelo gasta otra cantidad de tokens,
+  razona o no, y tarda distinto: con Gemini las corridas tardaron el doble que con Groq.
+  - Si no hay ninguna con ese modelo, usa todas y lo dice: «calculado con corridas de otro modelo».
+  - Dentro de esas, usa las de la misma plantilla si son al menos 3; si no, las del mismo modo si son al
+    menos 3; si tampoco, todas las del modelo. Dice cuántas son y, si son 1 o 2, avisa «puede variar
+    mucho». Sin ninguna, dice «sin datos».
 - **Roles base:** el promedio de tokens y llamadas de cada rol. Se le restan las skills que tuvo cada
   corrida y se le suman las de esta (tokens por llamada × llamadas), así cuenta prender o apagar skills.
-- **Agentes extra:** el promedio de cada agente en las corridas donde corrió. Si nunca corrió, avisa
-  «sin datos de …» y no suma.
+- **Agentes extra:** el promedio de cada agente en las corridas del modelo donde corrió (si nunca corrió con
+  ese modelo, en todas, y lo dice). Si nunca corrió, avisa «sin datos de …» y no suma.
 - **Lore:** el lorista con la estimación del panel de lore, o lo que ya gastó si la biblia está hecha, y
   la biblia en el pedido del planner.
-- **Tiempo:** la duración promedio del grupo sin sus agentes extra, más la de los agentes elegidos.
+- **Tiempo:** también por modelo: la duración promedio del grupo sin sus agentes extra, más la de los agentes
+  elegidos.
 - **Costo con Claude:** los mismos precios de referencia de las métricas. Al pasar el mouse se ve el
   desglose por rol.
 
 No tiene en cuenta las vueltas máximas: el promedio ya incluye las vueltas que dieron esas corridas.
+
+Con la configuración de Gemini del 27 de noviembre de 2026 (developer `gemini-3.7-flash`), el estimado sale
+de las 4 corridas de Gemini, en cualquier plantilla: ≈50.000 tokens y ≈5 min. Esas 4 corridas se contaron
+sin el razonamiento de Gemini (ver [Proveedores y modelos](#proveedores-y-modelos)), así que el estimado
+queda por debajo de lo que gastaría una corrida nueva.
 
 `metrics.json` guarda además el modo, la plantilla, si se editó y si se pidieron los ganchos de prueba.
 En `propiedad_intelectual` anota las marcas que nombró la idea, el cambio que hizo el planner y las

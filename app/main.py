@@ -50,6 +50,8 @@ class EstimateRequest(BaseModel):
     use_skills: bool | None = None
     lore_caracteres: list[int] = Field(default_factory=list, max_length=20)
     lore_tokens_previos: dict | None = None  # si la biblia ya está hecha: lo que gastó el lorista
+    # Los modelos elegidos por rol: el estimado sale de las corridas con el mismo modelo en el developer.
+    models: dict[str, str] | None = None
 
 
 class LoreRequest(BaseModel):
@@ -116,7 +118,7 @@ async def estimate_run(req: EstimateRequest):
     """Tokens, costo con Claude y tiempo de la próxima corrida, con los datos reales de runs/ (app/estimar.py)."""
     return estimar.estimate(metrics.load_all(manager.runs), mode=req.mode, clasico=req.clasico, agents=req.agents,
                             use_skills=req.use_skills, lore_chars=req.lore_caracteres,
-                            lore_spent=req.lore_tokens_previos)
+                            lore_spent=req.lore_tokens_previos, models=req.models)
 
 
 @app.post("/api/lore/estimar")

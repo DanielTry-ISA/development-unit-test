@@ -1,17 +1,22 @@
 """Costo estimado de una corrida antes de crearla, con los tokens y los tiempos reales de runs/.
 
 Cómo se calcula (POST /api/estimar):
-- **Grupo de referencia:** las corridas terminadas (aprobadas o no; sin errores, sin cancelar y sin el demo)
-  más parecidas: de la misma plantilla; si no hay, del mismo modo; si tampoco, todas.
+- **Por modelo:** solo cuentan las corridas terminadas (aprobadas o no; sin errores, sin cancelar y sin el
+  demo) con el mismo proveedor y modelo en el developer, el rol que más gasta: cada modelo usa otra cantidad
+  de tokens, razona o no y tarda distinto. Si no hay ninguna, usa todas y lo dice («calculado con corridas
+  de otro modelo»).
+- **Grupo de referencia:** dentro de esas, las más parecidas con al menos MIN_GROUP corridas: de la misma
+  plantilla; si no alcanzan, del mismo modo; si tampoco, todas las del modelo. Si al final son 1 o 2,
+  lo advierte (`pocas`).
 - **Roles base** (planner, developer, tester, reviewer): promedio de tokens de entrada, de salida y de
   llamadas en ese grupo. A la entrada se le restan las skills que tuvo cada corrida y se le suman las de
   esta (tokens por llamada de las skills × llamadas promedio): así cuenta prender o apagar `use_skills`.
-- **Agentes extra:** el promedio de cada agente en todas las corridas en que corrió, con sus skills. Si
-  nunca corrió, va en `sin_datos` y no suma.
+- **Agentes extra:** el promedio de cada agente en las corridas del modelo en que corrió (si nunca corrió
+  con ese modelo, en todas), con sus skills. Si nunca corrió, va en `sin_datos` y no suma.
 - **Lore:** los tokens del lorista con la estimación de app/lore.py (o los que ya gastó, si la biblia
   está hecha) y la biblia en el pedido del planner. El tiempo sale de las corridas con lorista.
-- **Tiempo:** el promedio de la duración del grupo sin el tiempo de sus agentes extra, más el promedio de
-  los agentes extra elegidos.
+- **Tiempo:** también por modelo: el promedio de la duración del grupo sin el tiempo de sus agentes extra,
+  más el promedio de los agentes extra elegidos.
 - **Costo con Claude:** los mismos tokens con los precios de referencia de config/unit.json, según el
   `claude_reference` de cada rol, como en las métricas.
 """
@@ -22,6 +27,7 @@ from .unit import agents as extra_agents
 from .unit import metrics, skills
 
 FINISHED = metrics.FINISHED
+MIN_GROUP = 3  # corridas para que la plantilla o el modo alcancen como grupo propio
 
 
 def _avg(values: list[float]) -> float:
@@ -32,21 +38,34 @@ def _done(items: list[dict]) -> list[dict]:
     return [m for m in items if m.get("status") in FINISHED and not metrics.is_demo(m) and m.get("tokens")]
 
 
+def developer_model(m: dict) -> str:
+    return str((m.get("models") or {}).get("developer") or "")
+
+
+def model_pool(done: list[dict], model: str) -> tuple[list[dict], bool]:
+    """Las corridas con ese proveedor y modelo en el developer; si no hay, todas (y True: son de otro modelo)."""
+    same = [m for m in done if model and developer_model(m) == model]
+    return (same, False) if same else (done, bool(model))
+
+
 def reference_group(done: list[dict], mode: str, tipo_id: str | None) -> tuple[list[dict], str]:
-    """Las corridas que sirven de referencia y cómo se llaman en la interfaz."""
+    """Las corridas que sirven de referencia y cómo se llaman en la interfaz: la plantilla o el modo
+    cuando tienen al menos MIN_GROUP corridas; si no, todas las que llegan."""
     if mode == "clasico" and tipo_id:
         same = [m for m in done if m.get("mode") == "clasico" and m.get("clasico") == tipo_id]
-        if same:
+        if len(same) >= MIN_GROUP:
             return same, "de esta plantilla"
     if mode == "clasico":
         same = [m for m in done if m.get("mode") == "clasico"]
-        if same:
+        if len(same) >= MIN_GROUP:
             return same, "de «Crea un clásico»"
     else:
         same = [m for m in done if (m.get("mode") or "libre") == "libre"]
-        if same:
+        if len(same) >= MIN_GROUP:
             return same, "de «Libertad creativa»"
-    return done, "de los dos modos"
+    modes = {m.get("mode") or "libre" for m in done}
+    return done, "de los dos modos" if len(modes) > 1 else {"clasico": "de «Crea un clásico»"}.get(
+        next(iter(modes), ""), "de «Libertad creativa»")
 
 
 def _role_average(rows: list[dict], role: str) -> dict:
@@ -69,7 +88,8 @@ def _cost(tokens_in: float, tokens_out: float, ref: str, prices: dict) -> float:
 
 
 def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[str] | None,
-             use_skills: bool | None, lore_chars: list[int] | None = None, lore_spent: dict | None = None) -> dict:
+             use_skills: bool | None, lore_chars: list[int] | None = None, lore_spent: dict | None = None,
+             models: dict | None = None) -> dict:
     cfg = config.load_json("unit.json")
     prices = cfg.get("claude_prices_usd_per_mtok", {})
     use = bool(cfg.get("use_skills", True) if use_skills is None else use_skills)
@@ -86,10 +106,12 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         names = skills.role_names(own, template_skills.get(role), use, always.get(role))
         return skills.block_tokens(skills.for_role(names)[0])
 
-    done = _done(items)
+    done_all = _done(items)
+    model = str((models or {}).get("developer") or cfg["roles"]["developer"].get("default_model") or "")
+    done, other_model = model_pool(done_all, model)
     group, label = reference_group(done, mode, (tipo or {}).get("id"))
     if not group:
-        return {"corridas": 0, "grupo": "", "sin_datos": True}
+        return {"corridas": 0, "grupo": "", "sin_datos": True, "modelo": model}
 
     parts, missing, notes = [], [], []
 
@@ -109,6 +131,8 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
             notes.append("los tokens del lorista ya se gastaron al crear la biblia")
         else:
             seconds = _role_average(done, "lorista")
+            if not seconds["runs"]:
+                seconds = _role_average(done_all, "lorista")
             add("lorista", est["entrada"], est["salida"], lorista.get("claude_reference", ""),
                 seconds["seconds"] if seconds["runs"] else 0)
             if not seconds["runs"]:
@@ -127,6 +151,10 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
     for agent_id in chosen:
         agent = by_id[agent_id]
         avg = _role_average(done, agent_id)
+        if not avg["runs"] and not other_model:
+            avg = _role_average(done_all, agent_id)
+            if avg["runs"]:
+                notes.append(f"{agent_id}: de corridas de otro modelo")
         if not avg["runs"]:
             missing.append(agent_id)
             continue
@@ -135,9 +163,16 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
             corridas=avg["runs"])
         extra_seconds += avg["seconds"]
     lore_seconds = sum(p["segundos"] for p in parts if p["nombre"] == "lorista")
+    if other_model:
+        notes.insert(0, f"calculado con corridas de otro modelo: no hay ninguna terminada con {model} en el developer")
+    if len(group) <= 2:
+        notes.insert(0, f"sale de {len(group)} corrida{'s' if len(group) > 1 else ''}: puede variar mucho")
     return {
         "corridas": len(group),
         "grupo": label,
+        "modelo": model,
+        "otro_modelo": other_model,
+        "pocas": len(group) <= 2,
         "tokens": sum(p["tokens"] for p in parts),
         "usd": round(sum(p["usd"] for p in parts), 4),
         "segundos": round(base_seconds + extra_seconds + lore_seconds),
