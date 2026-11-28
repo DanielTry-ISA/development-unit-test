@@ -939,6 +939,11 @@ nada más:
   copia 10 o más palabras seguidas del texto subido (ver [Lore desde tus historias](#lore-desde-tus-historias)). Aunque el reviewer apruebe, una marca en el juego lo
   deja en privado. Los motivos van en `metrics.json` (`propiedad_intelectual.motivos_no_publicable`),
   y la corrida termina con el aviso «solo para jugar en privado» y el motivo.
+- **Descarga:** un juego no publicable se puede descargar igual, pero el botón **descargar ↓** sale en color
+  de aviso con «solo en privado: <motivo>», y al pulsarlo aparece «Este juego es solo para jugar en
+  privado; no lo compartas», con el motivo. Lo lee de `metrics.json`, así que vale también para una corrida
+  que se volvió a evaluar con `pruebas/reevaluar.py`. El archivo descargado trae las funciones de prueba
+  (`window.__pruebas`, `advanceTime`), como el de la vista previa.
 
 Probado con el modelo real: con la idea «Telebolito pero con futbolistas», el planner hizo un juego de
 paletas con jugadores inventados y anotó el cambio.

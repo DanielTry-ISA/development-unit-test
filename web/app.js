@@ -156,7 +156,13 @@ function buildPanels() {
       open.target = "_blank";
       open.rel = "noopener";
       const download = h("a", null, "descargar ↓");
-      links.append(open, download);
+      // Un juego no publicable se descarga igual, pero con el aviso y el motivo (markDownload).
+      const why = h("span", "private-why", "");
+      why.hidden = true;
+      download.addEventListener("click", () => {
+        if (download.dataset.privado) notice(download.dataset.privado);
+      });
+      links.append(open, download, why);
       links.hidden = true;
       foot.append(links);
       stats.replaceWith(label);
@@ -166,7 +172,7 @@ function buildPanels() {
       frame.hidden = true;
       const placeholder = h("div", "placeholder", def.empty);
       body.append(placeholder, frame);
-      state.game = { frame, placeholder, label, links, open, download };
+      state.game = { frame, placeholder, label, links, open, download, why };
     }
     el.append(head, body, foot);
     grid.append(el);
@@ -193,6 +199,26 @@ function resetView() {
   g.placeholder.hidden = false;
   g.label.textContent = "";
   g.links.hidden = true;
+  markDownload(null, true);
+}
+
+// Descarga de un juego que no se puede publicar (metrics.json → propiedad_intelectual): no se bloquea,
+// pero el botón lo dice, con el motivo, y al pulsarlo sale el aviso. Manda metrics.json (también si se
+// volvió a evaluar con pruebas/reevaluar.py); si todavía no está en la lista, el evento de la corrida.
+const PRIVATE_WARNING = "Este juego es solo para jugar en privado; no lo compartas.";
+function markDownload(fromEvent, reset = false) {
+  const g = state.game;
+  if (!g) return;
+  const m = reset ? null : [state.runsById?.get(state.runId), fromEvent].find((x) => x?.propiedad_intelectual);
+  const ip = m?.propiedad_intelectual;
+  const priv = !!ip && ip.publicable === false;
+  const reasons = (ip?.motivos_no_publicable || []).join("; ") || "sin motivo anotado";
+  g.download.classList.toggle("private", priv);
+  g.download.title = priv ? `${PRIVATE_WARNING}\nMotivo: ${reasons}` : "";
+  g.download.dataset.privado = priv ? `${PRIVATE_WARNING} Motivo: ${reasons}.` : "";
+  g.why.textContent = priv ? `solo en privado: ${reasons}` : "";
+  g.why.title = g.download.title;
+  g.why.hidden = !priv;
 }
 
 function append(panel, ...nodes) {
@@ -720,7 +746,9 @@ function onEvent(ev) {
     case "image": return addImage(ev);
     case "artifact": return showGame(ev);
     case "run": return updateRun(ev);
-    case "metrics": return loadRuns();
+    case "metrics":
+      markDownload(ev.metrics);
+      return loadRuns();
   }
 }
 
@@ -819,6 +847,7 @@ function showGame(ev) {
   g.download.href = ev.file;
   g.download.download = `juego-${state.runId}-v${ev.version}.html`;
   g.links.hidden = false;
+  markDownload(null, !ev.final);
   const p = state.panels.game;
   p.el.dataset.status = ev.final ? "done" : "working";
 }
@@ -1005,6 +1034,7 @@ async function loadRuns() {
     return;
   }
   state.runsById = new Map(data.runs.map((m) => [m.run_id, m]));
+  if (state.runId && !state.game?.links.hidden) markDownload();
   renderSummary(data.summary);
   renderTable(data.runs);
   scheduleEstimate();  // una corrida nueva cambia el promedio

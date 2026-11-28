@@ -267,6 +267,10 @@ button.icon { padding: 2px 8px; }
 .panel.game .placeholder { color: var(--dim); }
 .foot .links { display: flex; gap: 12px; }
 .foot .links a { text-decoration: none; }
+.foot .links a.private, .foot .links .private-why { color: var(--warn); }
+.panel.game .foot .glabel, .foot .links a { white-space: nowrap; }
+.panel.game .foot .links { min-width: 0; align-items: baseline; }
+.foot .links .private-why { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @keyframes blink { to { visibility: hidden; } }
 
