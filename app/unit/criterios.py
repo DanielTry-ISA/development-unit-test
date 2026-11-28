@@ -21,6 +21,9 @@ devuelve window.render_game_to_text() (o window.__juego.render_game_to_text()):
   «- M»), «entre A y B», «existe», «en a|b|c» o «forma L» (3 celdas [col, fila] que forman una L).
   Los números aceptan coma decimal.
 - si_escena: solo cuentan las fotos con esa escena (por ejemplo «juego»).
+- ms «texto»: miran el texto que ve el jugador (app/marcas.py → visible_text), no el estado. Los usan los
+  criterios del lore (app/lore.py → criteria): «contiene A|B» (aparecen todos, como palabras completas) y
+  «cuenta N de a|b|c» (aparecen al menos N).
 
 Lo automático lo decide el código (pasa, falla o sin dato). Lo demás, el tester y el playtester.
 El orquestador mete los criterios en el spec y repara el spec si el planner quitó o cambió alguno.
@@ -29,6 +32,8 @@ from __future__ import annotations
 
 import json
 import re
+
+from .. import marcas
 
 NUM = r"-?\d+(?:[.,]\d+)?"
 BETWEEN_RE = re.compile(rf"^entre\s+({NUM})\s+y\s+({NUM})$")
@@ -49,6 +54,43 @@ def actions_of(check: dict) -> list[str]:
 
 def is_auto(check: dict) -> bool:
     return check.get("ms") != "codigo" and check.get("espera") is not None
+
+
+TEXT_ALL_RE = re.compile(r"^contiene\s+(.+)$")
+TEXT_SOME_RE = re.compile(r"^cuenta\s+(\d+)\s+de\s+(.+)$")
+
+
+def _stem(word: str) -> str:
+    """Singular aproximado, para que «patitos» y «patito» cuenten igual."""
+    if len(word) > 6 and word.endswith("es"):
+        return word[:-2]
+    if len(word) > 5 and word.endswith("s"):
+        return word[:-1]
+    return word
+
+
+def _eval_text(check: dict, visible: str | None) -> tuple[bool | None, str]:
+    """Un chequeo sobre el texto visible del juego (ms «texto»)."""
+    if visible is None:
+        return None, "sin el texto del juego"
+    haystack = f" {marcas.normalize(visible)} "
+    expect = str(check.get("espera") or "").strip()
+    m = TEXT_ALL_RE.match(expect)
+    if m:
+        names = [x.strip() for x in m.group(1).split("|") if x.strip()]
+        found = [n for n in names if f" {marcas.normalize(n)} " in haystack]
+        missing = [n for n in names if n not in found]
+        note = f"aparecen {len(found)} de {len(names)}" + (f"; faltan {', '.join(missing)}" if missing else "")
+        return not missing, f"{check['campo']}: {note} en el texto visible del juego"
+    m = TEXT_SOME_RE.match(expect)
+    if m:
+        need, words = int(m.group(1)), [marcas.normalize(x) for x in m.group(2).split("|") if marcas.normalize(x)]
+        stems = {_stem(w) for w in haystack.split()}
+        found = [w for w in words if _stem(w) in stems]
+        shown = ", ".join(found[:6]) or "ninguna"
+        return len(found) >= need, (f"{check['campo']}: el texto visible usa {len(found)} de las palabras de la biblia "
+                                    f"(hacen falta {need}): {shown}")
+    return None, f"{check['campo']}: espera «{expect}» no se entiende"
 
 
 def check_problem(check) -> str | None:
@@ -232,10 +274,12 @@ def _actions_text(actions: list[str]) -> str:
     return " y ".join(f"__pruebas.{a}()" if ":" not in a else a.replace(":", " ") for a in actions)
 
 
-def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict] | None = None) -> dict[str, dict]:
+def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict] | None = None,
+             visible: str | None = None) -> dict[str, dict]:
     """Resultado automático de cada criterio: {id: {"auto": "pasa"|"falla"|None, "detalle": str}}.
     snapshots: [{"ms", "text"}] de la simulación; action_runs: [{"acciones", "antes", "fotos": [{"ms", "text"}],
-    "error"}] de las partidas de prueba (app/unit/browser_check.py)."""
+    "error"}] de las partidas de prueba (app/unit/browser_check.py); visible: el texto que ve el jugador,
+    para los chequeos con ms «texto»."""
     states = [(s["ms"], parse_state(s.get("text"))) for s in snapshots or []]
     parsed = [(ms, st) for ms, st in states if st is not None]
     by_ms = dict(parsed)
@@ -248,6 +292,11 @@ def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict
             ms, field = check.get("ms"), check["campo"]
             if not is_auto(check):
                 verdicts.append(None)
+                continue
+            if ms == "texto":
+                ok, note = _eval_text(check, visible)
+                verdicts.append(ok)
+                notes.append(note)
                 continue
             expect = parse_expect(str(check["espera"]))
             actions = actions_of(check)
@@ -333,6 +382,8 @@ def how_text(c: dict) -> str:
         actions = actions_of(check)
         if check.get("ms") == "codigo":
             parts.append(f"en el código ({check['campo']})")
+        elif check.get("ms") == "texto":
+            parts.append(f"en el texto que ve el jugador ({check['campo']}), lo mide el código")
         elif actions:
             parts.append(f"tras {_actions_text(actions)} y {check['ms']} ms: {check['campo']} {check.get('espera', '')}".strip())
         elif check.get("ms") == "siempre":

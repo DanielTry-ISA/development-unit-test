@@ -3,11 +3,16 @@
 Sirve para ver el flujo completo (y la interfaz) antes de tener una clave.
 Simula un bucle real: la versión 1 del juego trae un error que el tester
 detecta en el navegador, y la versión 2 lo corrige.
+
+Con lore, el lorista escribe una biblia fija; si el texto del usuario nombra una rana, la biblia también
+(para probar el pedido de cambio por un parecido con un clásico) y al pedírselo la cambia. El planner
+pasa la historia al spec, y la versión 2 del juego la muestra en la pantalla de inicio con los nombres.
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 
 from .base import ChatResult, DeltaFn, ModelInfo, Usage, estimate_tokens
@@ -15,6 +20,15 @@ from .base import ChatResult, DeltaFn, ModelInfo, Usage, estimate_tokens
 DATA = Path(__file__).parent / "demo_data"
 BUG_FROM = "\n  dibujarJugador();\n"
 BUG_TO = "\n  dibujarNave();\n"
+BIBLE = """Mundo: Un puerto de pescadores al anochecer, antes de una tormenta.
+Tono: Aventura tranquila con humor tierno.
+Lugares: El muelle, el faro y la lonja.
+Personajes: {heroe} como protagonista; ráfagas de viento traviesas como rivales.
+Objetos: Linterna, red y caracola.
+Conflicto: Mirna quiere encender el faro antes de que llegue la tormenta.
+Nombres: Mirna — {quien}; Rafaguín — el viento travieso; Doña Brisa — la gaviota.
+Historia: Mirna sube al faro con su linterna mientras Rafaguín sopla las velas del puerto. Doña Brisa la guía entre las olas para encender la luz antes de la tormenta."""
+START_LINE = "    texto('Enter, Espacio o clic para empezar', H / 2 + 35, 16);\n"
 
 
 class DemoClient:
@@ -56,12 +70,22 @@ class DemoClient:
 
     @staticmethod
     def _answer(role: str, prompt: str, system: str = "") -> str:
+        if role == "lorista":
+            frog = re.search(r"\branas?\b", prompt, re.I) and not prompt.startswith("Tu biblia trae")
+            return BIBLE.format(heroe="Una rana faroleta" if frog else "Una faroleta valiente",
+                                quien="la rana faroleta" if frog else "la faroleta")
         if role == "planner":
-            return (DATA / "spec.md").read_text(encoding="utf-8")
+            spec = (DATA / "spec.md").read_text(encoding="utf-8")
+            story = re.search(r"^Historia:\s*(.+)$", prompt, re.M)
+            if "BIBLIA DE LORE" in prompt and story:
+                spec += f"\n\n## Historia (pantalla de inicio)\n{story.group(1).strip()}\n"
+            return spec
         if role == "developer":
             game = (DATA / "game.html").read_text(encoding="utf-8")
             if "CÓDIGO ACTUAL" not in prompt:
                 game = game.replace(BUG_FROM, BUG_TO, 1)  # primera versión con un error
+            else:
+                game = DemoClient._with_story(game, prompt)  # y la segunda trae la historia del lore
             return f"```html\n{game}```"
         if role == "tester":
             return json.dumps({
@@ -89,3 +113,15 @@ class DemoClient:
             "- Un sonido corto al perder una vida ayuda a notarlo sin mirar el HUD.\n"
             "- Los meteoritos grandes podrían caer más lento que los chicos."
         )
+
+    @staticmethod
+    def _with_story(game: str, prompt: str) -> str:
+        """La pantalla de inicio con la historia del spec y los nombres del criterio [lore-nombres]."""
+        story = re.search(r"^## Historia \(pantalla de inicio\)\n(.+)$", prompt, re.M)
+        names = re.search(r"\[lore-nombres\][^:]*:\s*(.+?)\.?$", prompt, re.M)
+        lines = re.split(r"(?<=\.)\s+", story.group(1).strip()) if story else []
+        if names:
+            lines.append("Con " + names.group(1).strip() + ".")
+        extra = "".join(f"    texto({json.dumps(line, ensure_ascii=False)}, H / 2 + {70 + 22 * i}, 12);\n"
+                        for i, line in enumerate(lines))
+        return game.replace(START_LINE, START_LINE + extra, 1) if extra else game

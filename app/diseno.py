@@ -346,6 +346,56 @@ def user_text(prompt: str, skip_estilo: bool) -> str:
     return "\n".join(parts)
 
 
+def _rules(tipo_id: str | None) -> list[dict]:
+    data, _ = load()
+    tipo = (data.get("tipos") or {}).get(tipo_id or "")
+    return tipo["parecidos"] if tipo else []
+
+
+def _design_matches(rule: dict, design: dict | None) -> bool:
+    """La parte de diseño de un parecido (época y familias de color). Sin diseño no se cumple."""
+    if "epoca" not in rule and "colores" not in rule:
+        return True
+    if not design:
+        return False
+    if "epoca" in rule and design.get("epoca") != rule["epoca"]:
+        return False
+    if "colores" in rule:
+        colors = design.get("colores") or {}
+        if design.get("epoca") == "mono" or not all(
+                HEX_RE.match(colors.get(r) or "") and color_class(colors[r]) == cls
+                for r, cls in rule["colores"].items()):
+            return False
+    return True
+
+
+NEGATIONS = {"sin", "ni", "no", "nada", "nunca", "jamas", "evita", "evitar", "evitamos", "evitando"}
+
+
+def _affirmed(word: str, haystack: str) -> bool:
+    """¿Aparece `word` al menos una vez sin una negación en las 3 palabras de antes? Las reglas del
+    tipo dicen «nada de bolas que comen ni fantasmas», y el spec o un comentario del código las copian."""
+    start = haystack.find(f" {word} ")
+    while start != -1:
+        if not NEGATIONS & set(haystack[:start].split()[-3:]):
+            return True
+        start = haystack.find(f" {word} ", start + 1)
+    return False
+
+
+def _text_hits(rule: dict, haystack: str, *, negations: bool = False) -> list[str] | None:
+    """Las palabras que cumplen `texto` (una por grupo), o None si algún grupo no aparece. `haystack`
+    va normalizado y con espacios a los lados: se buscan palabras completas, así «rana» no aparece
+    en «verdirrana». Con `negations`, «sin ranas» o «ni fantasmas» no cuentan."""
+    hits = []
+    for group in rule["texto"]:
+        word = next((w for w in group if f" {w} " in haystack and (not negations or _affirmed(w, haystack))), None)
+        if word is None:
+            return None
+        hits.append(word)
+    return hits
+
+
 def parecidos(tipo_id: str | None, design: dict | None, prompt: str) -> list[dict]:
     """Parecidos con un clásico concreto (config/diseno.json → tipos[].parecidos) que siguen activos.
 
@@ -354,25 +404,54 @@ def parecidos(tipo_id: str | None, design: dict | None, prompt: str) -> list[dic
     `bloquea` dejan el juego para jugar en privado: no se publica en la galería. `design` solo llega
     cuando la sección Estilo es la que armó el editor (web/diseno.js → choice).
     """
-    data, _ = load()
-    tipo = (data.get("tipos") or {}).get(tipo_id or "")
-    if not tipo:
-        return []
     haystack = f" {marcas.normalize(user_text(prompt, skip_estilo=bool(design)))} "
-    colors = (design or {}).get("colores") or {}
     out = []
-    for rule in tipo["parecidos"]:
-        if ("epoca" in rule or "colores" in rule) and not design:
+    for rule in _rules(tipo_id):
+        if not _design_matches(rule, design):
             continue
-        if "epoca" in rule and design.get("epoca") != rule["epoca"]:
-            continue
-        if "colores" in rule:
-            if design.get("epoca") == "mono" or not all(
-                    HEX_RE.match(colors.get(r) or "") and color_class(colors[r]) == cls
-                    for r, cls in rule["colores"].items()):
-                continue
-        if "texto" in rule and not all(any(f" {w} " in haystack for w in group) for group in rule["texto"]):
+        if "texto" in rule and _text_hits(rule, haystack) is None:
             continue
         out.append({"nota": rule["nota"], "bloquea": rule["bloquea"],
                     "origen": "diseño" if ("epoca" in rule or "colores" in rule) else "texto"})
     return out
+
+
+# colorRana → color Rana, rana2 → rana 2: así los nombres de variables también se leen por palabras.
+WORD_JOIN_RE = re.compile(r"(?<=[a-záéíóúñü])(?=[A-ZÁÉÍÓÚÑÜ])|(?<=[A-Za-záéíóúñüÁÉÍÓÚÑÜ])(?=\d)")
+
+
+def code_words(html: str) -> str:
+    """Todo el juego como texto para buscar parecidos: lo visible y, además, las cadenas, los nombres
+    de variables y los comentarios del código. Los nombres en camelCase se parten en palabras."""
+    return WORD_JOIN_RE.sub(" ", html or "")
+
+
+def parecidos_agregados(tipo_id: str | None, design: dict | None, prompt: str, text: str, *,
+                        codigo: bool = False) -> list[dict]:
+    """Parecidos de lo escrito que trae un texto que no escribió el usuario: la biblia del lorista o el
+    juego (con `codigo`, todo el HTML: textos, nombres de variables y comentarios).
+
+    Solo miran los que tienen `texto`: los de diseño ya se revisaron en el prompt. Si además piden época
+    o colores, esa parte se mira en el diseño, como en `parecidos`. Los que ya salían en el prompt no se
+    repiten: el usuario los vio en el editor y ya cuentan allí. Todos los que quedan bloquean, también los
+    avisos (`bloquea: false`): el usuario no los vio ni los aceptó. `aviso` dice que en el editor eran
+    solo un aviso. Una palabra negada («sin ranas», «ni fantasmas») no cuenta."""
+    rules = [r for r in _rules(tipo_id) if "texto" in r]
+    if not rules or not (text or "").strip():
+        return []
+    seen = {p["nota"] for p in parecidos(tipo_id, design, prompt)}
+    haystack = f" {marcas.normalize(code_words(text) if codigo else text)} "
+    out = []
+    for rule in rules:
+        if rule["nota"] in seen or not _design_matches(rule, design):
+            continue
+        hits = _text_hits(rule, haystack, negations=True)
+        if hits is not None:
+            out.append({"nota": rule["nota"], "bloquea": True, "aviso": not rule["bloquea"], "palabras": hits,
+                        "origen": "texto"})
+    return out
+
+
+def palabras(found: list[dict]) -> str:
+    """Las palabras de unos parecidos, para el motivo: «rana, sapo»."""
+    return ", ".join(dict.fromkeys(w for p in found for w in p.get("palabras") or []))

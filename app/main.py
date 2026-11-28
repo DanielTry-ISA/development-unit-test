@@ -55,6 +55,12 @@ class EstimateRequest(BaseModel):
 class LoreRequest(BaseModel):
     textos: list[dict] = Field(default_factory=list, max_length=20)
     model: str = ""
+    # Para revisar los parecidos de la biblia con un clásico (solo en «Crea un clásico»): la plantilla, el
+    # prompt y el diseño visual, como en /api/runs.
+    mode: Literal["libre", "clasico"] = "libre"
+    clasico: str | None = Field(default=None, max_length=40)
+    prompt: str = Field(default="", max_length=clasicos.MAX_PROMPT)
+    diseno: dict | None = None
 
 
 class LoreFile(BaseModel):
@@ -178,7 +184,14 @@ async def lore_bible(req: LoreRequest):
             return res.text
         raise HTTPException(502, "el lorista no respondió")
 
-    result = await lore.make_bible(ask, texts)
+    check = None
+    tipo = clasicos.get(req.clasico) if req.mode == "clasico" and req.clasico else None
+    if tipo:
+        design = diseno.normalize_choice(req.diseno)
+
+        def check(bible: str) -> list[dict]:
+            return diseno.parecidos_agregados(tipo["id"], design, req.prompt, bible)
+    result = await lore.make_bible(ask, texts, check=check)
     return {**result, "tokens": used, "modelo": model_id, "caracteres": sum(len(t["texto"]) for t in texts)}
 
 

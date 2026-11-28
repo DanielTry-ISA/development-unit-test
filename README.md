@@ -524,6 +524,20 @@ Los **avisos por tema** son más suaves y no bloquean: una rana en cruzar el cam
 barriles en plataformas. Salen debajo del editor y el reviewer también los ve. En el laberinto, además,
 una regla del tipo pide figuras del tema y nada de bolas que comen ni fantasmas.
 
+**También en la biblia y en el juego.** Los parecidos de lo escrito se buscan, además del prompt, en lo
+que escriben los agentes (`app/diseno.py` → `parecidos_agregados`):
+- **la biblia de lore**, apenas la escribe el lorista. Si trae uno, se le pide una vez que lo cambie por
+  algo propio (otro animal, un objeto o un vehículo) y se vuelve a revisar. Si sigue igual, el juego queda
+  para jugar en privado (motivo `parecido en la biblia (…)`). La biblia que el usuario revisó y editó no se
+  reescribe, pero cuenta igual;
+- **la versión final del juego**: el texto visible y también las cadenas, los nombres de variables y los
+  comentarios del código (`colorRana` se lee «color rana»). Si aparece, el tester lo anota como
+  **ADVERTENCIA DE PARECIDO** para el reviewer y el juego queda en privado (motivo `parecido en el juego (…)`).
+
+Se buscan palabras completas («rana», no «Verdirrana») y no cuentan las negadas («sin ranas», «ni
+fantasmas»). Ahí también bloquean los avisos, porque el usuario no los vio en el editor; si el parecido ya
+estaba en el prompt, cuenta allí y no se repite.
+
 Ni la interfaz ni el texto del prompt nombran juegos: los de referencia de cada época están en
 `referencias`, que es documentación y no sale por la API (ver [Propiedad intelectual](#propiedad-intelectual)).
 
@@ -588,6 +602,12 @@ páginas). Si se pasa, se rechaza con un mensaje claro.
 - **En la corrida:** la biblia llega al planner como sección aparte, fuera del tope de 3.000
   caracteres del prompt. Cambia el título, el tema, los nombres, los textos y una pantalla corta de
   historia; no cambia la mecánica ni los números de la plantilla. Queda en `runs/<id>/biblia.md`.
+- **Criterios del lore:** con biblia, el orquestador agrega 2 criterios automáticos que mide el código en
+  el texto que ve el jugador, en los dos modos. Van al spec con su id, cuentan en el % de criterios cumplidos
+  y, si fallan, el tester marca falla, como los de la plantilla:
+  - `lore-nombres`: aparecen todos los nombres de la línea «Nombres:» de la biblia;
+  - `lore-historia`: hay pantalla de historia; el texto visible usa al menos 3 palabras de la línea
+    «Historia:» (de 5 letras o más, sin contar los nombres).
 - **En la revisión:** el reviewer también recibe la biblia (≈400 tokens más por llamada) y juzga si el
   juego la respeta: título, nombres, lugares, tono y pantalla de historia. Si la ignora o la contradice,
   lo pone en sus problemas y baja la fidelidad al spec, sin pedir cambios de mecánica ni números.
@@ -599,6 +619,9 @@ páginas). Si se pasa, se rechaza con un mensaje claro.
   - Al subir sale el aviso: «Si el texto no es tuyo, el juego se puede jugar en privado, pero no
     publicar».
   - El lorista resume con sus palabras e inventa los nombres, y la biblia pasa por el filtro de marcas.
+  - En «Crea un clásico», si la biblia trae una figura parecida al clásico de la plantilla (una rana en
+    cruza el camino), se le pide al lorista una vez que la cambie; el panel de lore lo dice (ver
+    [Diseño visual](#diseño-visual)).
   - El tester compara el texto visible del juego con los textos subidos. Si comparten **10 o más
     palabras seguidas**, lo anota como **ADVERTENCIA DE COPIA** para el reviewer y el juego no es
     publicable (motivo `el juego copia frases del texto subido`).
@@ -608,6 +631,13 @@ público). La biblia llegó al juego: título propio, pantalla de historia y los
 gastó unos 1.400 tokens. Cuando el prompt pidió copiar un verso, el planner se negó y no hubo nada que
 detectar. Con una frase propia del usuario que el prompt pedía mostrar tal cual, el chequeo encontró la copia
 y el juego quedó no publicable.
+
+**Reevaluación** (28 de noviembre de 2026): `python -m pruebas.reevaluar <ids>` (o `--gemini`, `--todas`) vuelve
+a evaluar corridas guardadas con las reglas de hoy, sin llamar a ningún modelo: parecidos en la biblia y en el
+código, criterios del lore y si se puede publicar. Con `--guardar` lo anota en `metrics.json` y deja lo de antes
+en `reevaluacion.antes`. La corrida de Gemini con la fábula pasó a no publicable («Color rana» e «iconos de rana»
+en los comentarios) y falla los 2 criterios del lore (1 de 4 nombres, sin historia); las otras 3 de Gemini
+siguen publicables.
 
 ## Proveedores y modelos
 
@@ -855,7 +885,8 @@ nada más:
   concreto, y ofrece **arreglar**. Si el usuario lo deja así, el juego queda para jugar en privado
   y el reviewer lo sabe (ver [Diseño visual](#diseño-visual)).
 - **Publicable:** al cerrar la corrida, el orquestador decide si el juego final se puede publicar en la
-  galería, en los dos modos. Queda en `publicable: false` si hay un parecido activo que bloquea, si
+  galería, en los dos modos. Queda en `publicable: false` si hay un parecido activo que bloquea (en el
+  prompt, en la biblia o en el código del juego), si
   el tester encontró una marca en esa versión, si se subió lore sin confirmar los derechos o si el juego
   copia 10 o más palabras seguidas del texto subido (ver [Lore desde tus historias](#lore-desde-tus-historias)). Aunque el reviewer apruebe, una marca en el juego lo
   deja en privado. Los motivos van en `metrics.json` (`propiedad_intelectual.motivos_no_publicable`),
@@ -906,8 +937,8 @@ config/                   unit.json (unidad), providers.json (proveedores), secc
 skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
                           opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore
-pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones) y los prompts
-                          de referencia
+pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones), los prompts
+                          de referencia y reevaluar.py (vuelve a evaluar corridas guardadas, sin API)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

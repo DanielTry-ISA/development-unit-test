@@ -12,7 +12,12 @@ demás agentes les llega solo la biblia.
 
 Propiedad intelectual: sin la casilla «el texto es mío, es de dominio público o tengo permiso» el
 juego queda para jugar en privado. El tester compara el texto visible del juego con los textos
-subidos: 10 o más palabras seguidas iguales también lo dejan en privado (`copies`).
+subidos: 10 o más palabras seguidas iguales también lo dejan en privado (`copies`). Si la biblia trae
+una figura que acerca el juego a un clásico (la rana en cruza el camino), se le pide al lorista una vez que
+la cambie (`make_bible` con `check`).
+
+Criterios del lore (`criteria`): cuando hay biblia, el juego tiene que mostrar sus nombres propios y su
+historia. Los mide el código sobre el texto visible del juego, como un criterio automático más.
 """
 from __future__ import annotations
 
@@ -21,7 +26,7 @@ import re
 from pathlib import PurePath
 from typing import Awaitable, Callable
 
-from . import marcas
+from . import diseno, marcas
 
 MAX_CHARS = 60_000
 PART_CHARS = 12_000
@@ -147,8 +152,19 @@ def tidy(text: str) -> tuple[str, bool]:
     return (cut[:cut.rfind("\n")] if "\n" in cut else cut).rstrip(), True
 
 
-async def make_bible(ask: Callable[[str], Awaitable[str]], texts: list[dict]) -> dict:
-    """Escribe la biblia. `ask(user)` llama al modelo del lorista con su prompt de sistema."""
+REWRITE = ("Tu biblia trae una figura que acerca el juego a un clásico concreto ({palabras}). {notas}\n"
+           "Cámbiala por una propia (otro animal, un objeto o un vehículo) en toda la biblia, también en los "
+           "nombres, y vuelve a escribirla completa con el mismo formato. No nombres la figura que cambias.\n\n"
+           "TU BIBLIA:\n{biblia}")
+
+
+async def make_bible(ask: Callable[[str], Awaitable[str]], texts: list[dict],
+                     check: Callable[[str], list[dict]] | None = None) -> dict:
+    """Escribe la biblia. `ask(user)` llama al modelo del lorista con su prompt de sistema.
+
+    `check(biblia)` devuelve los parecidos con un clásico que la biblia trae (app/diseno.py →
+    parecidos_agregados). Si hay alguno, se le pide al lorista una vez que la cambie y se vuelve a
+    revisar; los que quedan van en `parecidos` y dejan el juego para jugar en privado."""
     parts = parts_of(texts)
     if len(parts) == 1:
         raw = await ask(SINGLE + parts[0])
@@ -158,7 +174,16 @@ async def make_bible(ask: Callable[[str], Awaitable[str]], texts: list[dict]) ->
             notes.append(f"Notas de la parte {i}:\n{(await ask(PART.format(i=i, n=len(parts)) + part)).strip()}")
         raw = await ask(FINAL + "\n\n".join(notes))
     bible, clipped = tidy(raw)
-    return {"biblia": bible, "partes": len(parts), "recortada": clipped, "marcas": marcas.find(bible)}
+    found = check(bible) if check else []
+    first = found
+    if found:
+        fixed, fixed_clipped = tidy(await ask(REWRITE.format(
+            palabras=diseno.palabras(found), notas=" ".join(p["nota"] for p in found), biblia=bible)))
+        if fixed:
+            bible, clipped = fixed, fixed_clipped
+            found = check(bible)
+    return {"biblia": bible, "partes": len(parts), "recortada": clipped, "marcas": marcas.find(bible),
+            "parecidos": found, "reescrita": bool(first), "parecidos_antes": first}
 
 
 def planner_block(bible: str) -> str:
@@ -202,3 +227,60 @@ def copies(visible: str, idx: set[tuple[str, ...]], limit: int = 3) -> list[str]
         else:
             i += 1
     return found
+
+
+# ── criterios del lore: los mide el código sobre el texto visible del juego ─────────
+NAMES_RE = re.compile(r"^\s*\**nombres\**\s*:\s*(.+)$", re.I | re.M)
+STORY_RE = re.compile(r"^\s*\**historia\**\s*:\s*(.+)$", re.I | re.M)
+STORY_MIN = 3  # palabras de la «Historia» de la biblia que tiene que usar el texto visible
+# Palabras de 5 letras o más que no dicen nada de la historia.
+STOPWORDS = set("""
+    antes ahora algun alguna algunos algunas aquel aquella cada como contra cuando cuanto desde donde durante
+    entre esta estas este estos esto hacia hasta mientras mucho mucha muchos muchas nuestro nuestra nuestros
+    nuestras otras otros otro otra para pero porque sobre tambien tanto todas todos toda todo tras unos unas
+    usted vuestro vuestra luego entonces despues siempre nunca mismo misma donde quien quienes cual cuales
+    tiene tienen debe deben puede pueden hacer hace esta estan estaba estaban ser sera seran
+""".split())
+
+
+def bible_names(bible: str) -> list[str]:
+    """Los nombres propios de la línea «Nombres:» de la biblia («Verdirrana — el protagonista; …»)."""
+    m = NAMES_RE.search(bible or "")
+    if not m:
+        return []
+    out = []
+    for item in re.split(r"[;\n]", m.group(1)):
+        name = re.split(r"\s+[—–-]\s+|\s*[—–:(,]", item.strip(), maxsplit=1)[0].strip(" .«»\"'*")
+        if name and len(name) <= 40 and marcas.normalize(name):
+            out.append(name)
+    return list(dict.fromkeys(out))[:8]
+
+
+def story_words(bible: str) -> list[str]:
+    """Las palabras con contenido de la línea «Historia:» (5 letras o más, sin los nombres propios)."""
+    m = STORY_RE.search(bible or "")
+    if not m:
+        return []
+    names = set(" ".join(marcas.normalize(n) for n in bible_names(bible)).split())
+    words = [w for w in marcas.normalize(m.group(1)).split() if len(w) >= 5 and w not in STOPWORDS and w not in names]
+    return list(dict.fromkeys(words))
+
+
+def criteria(bible: str) -> list[dict]:
+    """Criterios automáticos que salen de la biblia (en los dos modos). Van al spec y se miden como los de
+    la plantilla: cuentan en el % de criterios cumplidos y, si fallan, el tester marca falla."""
+    out = []
+    names = bible_names(bible)
+    if names:
+        listed = ", ".join(names[:-1]) + f" y {names[-1]}" if len(names) > 1 else names[0]
+        out.append({"id": "lore-nombres",
+                    "texto": f"Los nombres propios de la biblia de lore aparecen en el texto que ve el jugador: {listed}.",
+                    "como_verificar": [{"campo": "nombres", "ms": "texto", "espera": "contiene " + "|".join(names)}]})
+    words = story_words(bible)
+    if words:
+        need = min(STORY_MIN, len(words))
+        out.append({"id": "lore-historia",
+                    "texto": "Antes de jugar, una pantalla corta de historia cuenta la «Historia» de la biblia de lore.",
+                    "como_verificar": [{"campo": "historia", "ms": "texto",
+                                        "espera": f"cuenta {need} de " + "|".join(words)}]})
+    return out

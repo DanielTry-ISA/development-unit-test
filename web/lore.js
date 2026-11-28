@@ -170,6 +170,13 @@ window.Lore = (() => {
     if (used) info.push(`el lorista gastó ${fmt(used.entrada + used.salida)} tokens`);
     if (stale) info.push("los textos cambiaron: vuelve a crearla o se escribe sola al crear el juego");
     if (ui.marcas?.length) info.push(`nombra ${ui.marcas.join(", ")}: cámbialo por un nombre propio`);
+    // Parecidos con un clásico (app/diseno.py → parecidos_agregados): si el lorista no los cambió, el juego
+    // queda para jugar en privado.
+    if (ui.rewritten && !ui.parecidos?.length) info.push("traía una figura parecida a un clásico y el lorista la cambió");
+    if (ui.parecidos?.length) {
+      const words = [...new Set(ui.parecidos.flatMap((p) => p.palabras || []))].join(", ");
+      info.push(`sigue con «${words}»: el juego quedará para jugar en privado. ${ui.parecidos[0].nota}`);
+    }
     ui.bibleInfo.textContent = info.join(" · ");
   }
 
@@ -180,7 +187,7 @@ window.Lore = (() => {
     try {
       const res = await fetch("/api/lore", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ textos: texts, model: host.model() }),
+        body: JSON.stringify({ textos: texts, model: host.model(), ...(host.context?.() || {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "no se pudo crear la biblia");
@@ -188,6 +195,8 @@ window.Lore = (() => {
       bibleOf = signature();
       used = data.tokens || null;
       ui.marcas = data.marcas || [];
+      ui.parecidos = data.parecidos || [];
+      ui.rewritten = !!data.reescrita;
       ui.status.textContent = data.recortada ? "lista (se recortó a 1.500 caracteres)" : "lista";
     } catch (err) {
       ui.status.textContent = "";

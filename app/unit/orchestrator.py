@@ -22,7 +22,7 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import config, lore, marcas
+from .. import config, diseno, lore, marcas
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
@@ -97,6 +97,12 @@ class Unit:
         self.game_brands: dict[int, list[str]] = {}
         # Parecidos con un clásico concreto que el usuario dejó activos (app/diseno.py → parecidos).
         self.lookalikes: list[dict] = [p for p in request.get("parecidos") or [] if isinstance(p, dict)]
+        # Y los que traen la biblia del lorista o el juego sin que el usuario los escribiera
+        # (diseno.parecidos_agregados): bloquean la publicación.
+        self.design: dict | None = request.get("diseno") if isinstance(request.get("diseno"), dict) else None
+        self.bible_lookalikes: list[dict] = []
+        self.bible_rewritten = False
+        self.game_lookalikes: dict[int, list[dict]] = {}
         # ¿Se puede publicar en la galería? Se decide al cerrar, cuando ya está la versión final
         # (publish_blockers): un parecido que bloquea o una marca en el juego lo dejan para jugar en privado.
         self.publishable = True
@@ -108,6 +114,8 @@ class Unit:
         self.lore_texts: list[str] = ([f.read_text(encoding="utf-8") for f in sorted(lore_dir.glob("*.txt"))]
                                       if self.lore and lore_dir.is_dir() else [])
         self.bible: str = self.lore.get("biblia") or ""
+        # Criterios automáticos que salen de la biblia (lore.criteria): nombres propios y pantalla de historia.
+        self.lore_criteria: list[dict] = []
         self.lore_index = lore.index(self.lore_texts) if self.lore_texts else set()
         self.game_copies: dict[int, list[str]] = {}  # fragmentos copiados del texto subido, por versión
         self.order = extra_agents.flow_order(self.extra)
@@ -155,6 +163,22 @@ class Unit:
             return True, f"{', '.join(readers)} lee el estado"
         return False, ""
 
+    @property
+    def all_criteria(self) -> list[dict]:
+        """Los de la plantilla y los del lore: van al spec, se miden y cuentan en el % igual."""
+        return self.criteria + self.lore_criteria
+
+    def criteria_label(self) -> str:
+        if self.criteria and self.lore_criteria:
+            return "criterios de la plantilla y del lore"
+        return "criterios del lore" if self.lore_criteria else "criterios de la plantilla"
+
+    def lookalike_check(self, text: str, *, codigo: bool = False) -> list[dict]:
+        """Parecidos con un clásico que trae un texto que no escribió el usuario (solo en «Crea un clásico»)."""
+        if self.mode != "clasico" or not self.clasico:
+            return []
+        return diseno.parecidos_agregados(self.clasico, self.design, self.prompt, text, codigo=codigo)
+
     def role_cfg(self, role: str) -> dict:
         return self.extra_by_id.get(role) or self.cfg["roles"][role]
 
@@ -173,7 +197,7 @@ class Unit:
         v = self.crit.get(version) or {"auto": {}, "tester": {}, "agents": {}}
         agents = v.get("agents") or {}
         other = agents.get("playtester") or next((x for x in agents.values() if x), {})
-        return criterios.summary(self.criteria, v.get("auto") or {}, v.get("tester") or {}, other)
+        return criterios.summary(self.all_criteria, v.get("auto") or {}, v.get("tester") or {}, other)
 
     def lookalike_block(self) -> str:
         """Los parecidos que el usuario dejó activos, para el reviewer."""
@@ -198,6 +222,11 @@ class Unit:
             reasons.append("lore subido sin confirmar derechos")
         if self.game_copies.get(self.final_version):
             reasons.append("el juego copia frases del texto subido")
+        if self.bible_lookalikes:
+            reasons.append(f"parecido en la biblia ({diseno.palabras(self.bible_lookalikes)})")
+        found = self.game_lookalikes.get(self.final_version) or []
+        if found:
+            reasons.append(f"parecido en el juego ({diseno.palabras(found)})")
         return reasons
 
     def issue(self, role: str, kind: str, detail: str) -> None:
@@ -500,15 +529,16 @@ class Unit:
         # allow_continue: con modelos que razonan (Gemini 3.x), el razonamiento puede gastar casi todo max_tokens
         # y el spec se corta a mitad; sin continuar, el developer recibía un spec sin reglas ni puntaje.
         text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
-                               + criterios.planner_block(self.criteria, self.state_fields, self.test_functions)
+                               + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions)
                                + lore.planner_block(self.bible), allow_continue=True)
         spec = clean_markdown(text)
-        if self.criteria:
-            # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla.
-            spec, missing, changed = criterios.ensure_in_spec(spec, self.criteria, self.state_fields, self.test_functions)
-            step = run.step(O, "Check", "criterios de la plantilla")
+        if self.all_criteria:
+            # El planner puede agregar criterios, pero no quitar ni cambiar los de la plantilla ni los del lore.
+            spec, missing, changed = criterios.ensure_in_spec(spec, self.all_criteria, self.state_fields,
+                                                              self.test_functions)
+            step = run.step(O, "Check", self.criteria_label())
             fixed = missing + changed
-            run.out(step, f"{len(self.criteria)} en el spec" + (f" · repuse {len(fixed)}: {', '.join(fixed)}" if fixed else " tal cual"),
+            run.out(step, f"{len(self.all_criteria)} en el spec" + (f" · repuse {len(fixed)}: {', '.join(fixed)}" if fixed else " tal cual"),
                     ok=not fixed)
             if missing:
                 self.issue(role, "criterio_quitado", ", ".join(missing))
@@ -552,16 +582,32 @@ class Unit:
                     + (f" (≈{fmt_tokens(int(before.get('entrada') or 0) + int(before.get('salida') or 0))} tokens)" if before else ""))
         else:
             texts = [{"nombre": f"texto {i}", "texto": t} for i, t in enumerate(self.lore_texts, 1)]
-            result = await lore.make_bible(lambda user: self.call(role, user), texts)
+            result = await lore.make_bible(lambda user: self.call(role, user), texts, check=self.lookalike_check)
             self.bible = result["biblia"]
+            self.bible_rewritten = result["reescrita"]
+            self.bible_lookalikes = result["parecidos"]
             step = run.step(role, "Write", "biblia.md")
             run.out(step, f"{len(self.bible)} caracteres · {result['partes']} parte(s)" + (" · recortada" if result["recortada"] else ""),
                     ok=bool(self.bible))
             if result["marcas"]:
                 run.text(role, f"la biblia nombra {', '.join(result['marcas'])}: el planner los cambia", tone="warn")
+            if result["reescrita"]:
+                step = run.step(O, "Check", "parecidos en la biblia")
+                run.out(step, f"traía {diseno.palabras(result['parecidos_antes'])} · se le pidió al lorista que la cambie"
+                        + ("" if self.bible_lookalikes else " · la cambió"), ok=not self.bible_lookalikes)
+        if self.bible and not self.bible_rewritten and not self.bible_lookalikes:
+            # La biblia que revisó el usuario no se reescribe (es suya), pero cuenta para publicar.
+            self.bible_lookalikes = self.lookalike_check(self.bible)
+        if self.bible_lookalikes:
+            run.text(O, clip(f"la biblia sigue con {diseno.palabras(self.bible_lookalikes)}: solo para jugar en privado · "
+                             f"{self.bible_lookalikes[0]['nota']}", 200), tone="warn")
         (run.folder / "biblia.md").write_text(self.bible, encoding="utf-8")
         for line in self.bible.splitlines()[:3]:
             run.text(role, clip(line, 120), tone="muted")
+        self.lore_criteria = lore.criteria(self.bible)
+        if self.lore_criteria:
+            step = run.step(O, "Check", "criterios del lore")
+            run.out(step, " · ".join(c["id"] for c in self.lore_criteria) + " · los mide el código en el texto del juego")
         self.end(role)
 
     async def phase_developer(self, rnd: int, spec: str, prev_code: str, prev_version: int, feedback: str | None) -> str:
@@ -623,6 +669,17 @@ class Unit:
             run.out(step, "canvas · sin assets externos · html completo", ok=True)
         brands = static.get("brands") or []
         self.game_brands[rnd] = brands
+        # Parecidos con un clásico en todo el juego: textos, nombres de variables y comentarios.
+        lookalikes = self.lookalike_check(code, codigo=True)
+        self.game_lookalikes[rnd] = lookalikes
+        if self.mode == "clasico" and self.clasico:
+            step = run.step(role, "Grep", "parecidos con un clásico")
+            if lookalikes:
+                run.out(step, f"el código trae {diseno.palabras(lookalikes)} · el juego no se puede publicar", ok=False)
+                run.text(role, clip(lookalikes[0]["nota"], 130), tone="warn")
+                self.issue(role, "parecido_juego", diseno.palabras(lookalikes))
+            else:
+                run.out(step, "ninguno en textos, variables ni comentarios", ok=True)
         if self.lore_index:
             found = lore.copies(marcas.visible_text(code), self.lore_index)
             self.game_copies[rnd] = found
@@ -682,16 +739,21 @@ class Unit:
 
         problems = static["problems"] + b_problems
         report = checks.report_text(static, browser)
+        if lookalikes:
+            report += ("\n- ADVERTENCIA DE PARECIDO: el código (textos, nombres de variables o comentarios) usa "
+                       + ", ".join(f"«{w}»" for w in diseno.palabras(lookalikes).split(", "))
+                       + ". " + " ".join(p["nota"] for p in lookalikes)
+                       + " Mientras siga así, el juego queda para jugar en privado.")
         if self.game_copies.get(rnd):
             report += ("\n- ADVERTENCIA DE COPIA: los textos del juego repiten 10 o más palabras seguidas del texto que "
                        "subió el usuario: " + "; ".join(f"«{f}»" for f in self.game_copies[rnd])
                        + ". Hay que reescribirlos con otras palabras.")
-        auto = (criterios.evaluate(self.criteria, (browser.get("state_text") or {}).get("snapshots") or [],
-                                   browser.get("acciones")) if self.criteria else {})
+        auto = (criterios.evaluate(self.all_criteria, (browser.get("state_text") or {}).get("snapshots") or [],
+                                   browser.get("acciones"), visible=marcas.visible_text(code)) if self.all_criteria else {})
         self.crit[rnd] = {"auto": auto, "tester": {}, "agents": {}}
-        if self.criteria:
+        if self.all_criteria:
             values = [r["auto"] for r in auto.values()]
-            step = run.step(role, "Check", f"criterios de la plantilla ({len(self.criteria)})")
+            step = run.step(role, "Check", f"{self.criteria_label()} ({len(self.all_criteria)})")
             run.out(step, f"automático: {values.count('pasa')} pasan · {values.count('falla')} fallan · "
                           f"{values.count(None)} los juzga el modelo", ok=not values.count("falla"))
             for cid, r in auto.items():
@@ -700,14 +762,15 @@ class Unit:
 
         # Criterios automáticos que fallan: con falla_automatica_bloquea, son problemas del tester. El modelo
         # igual se llama (si el código no encontró otras fallas) para que juzgue los criterios «codigo».
-        crit_problems = [f"criterio de la plantilla [{cid}] falla en la prueba automática: {r['detalle']}"
+        crit_problems = [f"criterio {'del lore' if cid.startswith('lore-') else 'de la plantilla'} [{cid}] falla en "
+                         f"la prueba automática: {r['detalle']}"
                          for cid, r in auto.items() if r["auto"] == "falla"] if self.auto_blocks else []
 
         # 3) Veredicto del modelo, solo si el código no encontró fallas.
         if problems:
             run.text(role, "veredicto por código: no se llama al modelo", tone="muted")
         else:
-            crit_block = criterios.tester_block(self.criteria, auto)
+            crit_block = criterios.tester_block(self.all_criteria, auto)
             user = (
                 f"SPEC Y CRITERIOS DE ACEPTACIÓN:\n\n{spec}\n\n"
                 f"REPORTE AUTOMÁTICO:\n{report}\n{self.notes_block()}\n"
@@ -716,7 +779,7 @@ class Unit:
             )
             text = await self.call(role, user)
             data = parse_json_obj(text)
-            self.crit[rnd]["tester"] = criterios.read_verdicts(data, self.criteria)
+            self.crit[rnd]["tester"] = criterios.read_verdicts(data, self.all_criteria)
             if data is None:
                 self.issue(role, "json_invalido", strip_think(text))
                 run.text(role, "respuesta sin JSON válido · se usa el resultado automático", tone="warn")
@@ -729,7 +792,7 @@ class Unit:
                 run.text(role, clip(str(data["notas"]), 130), tone="muted")
         if crit_problems:
             step = run.step(role, "Gate", "criterios automáticos")
-            run.out(step, f"{len(crit_problems)} criterio(s) de la plantilla fallan → falla (falla_automatica_bloquea)", ok=False)
+            run.out(step, f"{len(crit_problems)} criterio(s) fallan → falla (falla_automatica_bloquea)", ok=False)
             problems += [p for p in crit_problems if p not in problems]
 
         passed = not problems
@@ -863,9 +926,9 @@ class Unit:
             state = checks.state_text(test.get("browser") or {})
             return ("ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n" + state if state
                     else "ESTADO DEL JUEGO: el juego no expone window.render_game_to_text().")
-        if key == "criterios" and self.criteria:
+        if key == "criterios" and self.all_criteria:
             auto = ((test.get("criterios") or {}).get("auto")) or {}
-            return criterios.tester_block(self.criteria, auto) + f"\nAgrega a tu JSON{criterios.CRITERIA_FORMAT}."
+            return criterios.tester_block(self.all_criteria, auto) + f"\nAgrega a tu JSON{criterios.CRITERIA_FORMAT}."
         if key == "revision" and review:
             problems = "".join(f"\n- {p}" for p in review.get("problems") or [])
             return (f"REVISIÓN DEL REVIEWER: aprobado, {review.get('score', '?')}/10."
@@ -914,8 +977,8 @@ class Unit:
                 approved = False
             problems = [clip(str(p), 300) for p in (data.get("problemas") or []) if str(p).strip()][:8]
             instructions = str(data.get("instrucciones") or "").strip()
-        if "criterios" in agent["inputs"] and self.criteria and rnd in self.crit:
-            self.crit[rnd]["agents"][role] = criterios.read_verdicts(data, self.criteria)
+        if "criterios" in agent["inputs"] and self.all_criteria and rnd in self.crit:
+            self.crit[rnd]["agents"][role] = criterios.read_verdicts(data, self.all_criteria)
         name = f"{role}{suffix}.json"
         result = {"kind": "gate", "approved": approved, "score": score, "problems": problems, "instructions": instructions}
         (run.folder / name).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1014,17 +1077,22 @@ class Unit:
             # Lore: sin los textos (quedan solo en runs/<id>/lore/).
             "lore": ({**{k: v for k, v in self.lore.items() if k != "biblia"},
                       "biblia_caracteres": len(self.bible),
+                      "biblia_reescrita": self.bible_rewritten,
+                      "criterios_lore": [c["id"] for c in self.lore_criteria],
                       "copia_literal": self.game_copies.get(self.final_version, [])} if self.lore else None),
             "criterios_omitidos": self.run.request.get("criterios_omitidos") or [],
             # % de criterios de la plantilla cumplidos en la versión final (y en cada versión probada).
-            "criterios": self.criteria_summary(self.final_version) if self.criteria else None,
-            "criterios_por_version": {str(v): self.criteria_summary(v)["pct"] for v in sorted(self.crit)} if self.criteria else None,
+            "criterios": self.criteria_summary(self.final_version) if self.all_criteria else None,
+            "criterios_por_version": ({str(v): self.criteria_summary(v)["pct"] for v in sorted(self.crit)}
+                                      if self.all_criteria else None),
             "propiedad_intelectual": {
                 "marcas_en_idea": self.idea_brands,
                 "ajuste_del_planner": self.ip_note or None,
                 "marcas_en_el_juego": self.game_brands.get(self.final_version, []),
                 # La galería solo debe aceptar juegos con publicable true.
                 "parecidos": self.lookalikes,
+                "parecidos_biblia": self.bible_lookalikes,
+                "parecidos_juego": self.game_lookalikes.get(self.final_version, []),
                 "publicable": self.publishable,
                 "motivos_no_publicable": self.publish_reasons,
             },

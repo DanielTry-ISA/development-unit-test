@@ -1430,6 +1430,13 @@ async function init() {
   // Diseño visual: lee y escribe la sección Estilo del prompt a través de estas funciones.
   window.Lore?.init({
     model: () => state.panels.lorista?.select?.value || state.panels.planner?.select?.value || "",
+    // Para revisar si la biblia trae una figura parecida a un clásico de la plantilla elegida.
+    context: () => {
+      if (state.mode !== "clasico" || !state.tipoId) return { mode: state.mode };
+      const prompt = $("#prompt").value;
+      const design = window.Diseno?.choice(state.tipoId, parsePrompt(prompt).estilo);
+      return { mode: "clasico", clasico: state.tipoId, prompt: prompt.slice(0, MAX_PROMPT), ...(design ? { diseno: design } : {}) };
+    },
     onChange: () => syncPanels(),
     notice: (msg) => notice(msg, "error"),
   });
