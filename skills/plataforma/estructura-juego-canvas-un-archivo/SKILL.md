@@ -10,8 +10,8 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "arquitectura, plantilla, escenas, estado, hidpi, iframe, escalado, ganchos-de-prueba"
+  huella: 'devicePixelRatio'
 ---
-
 # Estructura de un juego en un solo HTML
 
 ## Orden del archivo

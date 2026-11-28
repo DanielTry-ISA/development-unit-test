@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "loop, delta-time, paso-fijo, fisica, determinismo, rendimiento"
+  huella: 'while\s*\(\s*\w*(acum|acc|lag|resto)\w*\s*>='
 ---
 
 # Bucle de juego con paso fijo

@@ -87,8 +87,16 @@
     <label class="field">vueltas máx.
       <input id="rounds" type="number" min="1" max="6" value="3">
     </label>
+    <label class="field" id="skills-modo-field">skills
+      <select id="skills-modo">
+        <option value="fijas">fijas</option>
+        <option value="mixto">mixto</option>
+        <option value="bajo_demanda">bajo demanda</option>
+        <option value="ninguna">ninguna</option>
+      </select>
+    </label>
     <label class="field check" id="skills-field">
-      <input id="use-skills" type="checkbox" checked> skills
+      <input id="use-skills" type="checkbox" checked> todas
     </label>
     <span class="grow"></span>
     <span id="status" class="status"></span>

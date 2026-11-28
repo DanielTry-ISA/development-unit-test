@@ -302,8 +302,22 @@ function runOrder(m) {
   return BASE_ROLES.slice();
 }
 
+const SKILLS_MODO_HELP = {
+  fijas: "fijas: las skills van pegadas al final del prompt de cada rol. Con «todas», las del rol o de la plantilla; sin «todas», solo las de siempre.",
+  mixto: "mixto: las de siempre van pegadas; el resto llega como un catálogo corto (nombre y descripción) y cada agente lee las que quiera con leer_skill, hasta 3 por respuesta.",
+  bajo_demanda: "bajo demanda: nada pegado; cada agente recibe el catálogo y lee las que quiera con leer_skill, hasta 3 por respuesta.",
+  ninguna: "ninguna: sin skills, tampoco las de siempre.",
+};
+
+function updateSkillsMode() {
+  const mode = $("#skills-modo").value;
+  $("#use-skills").disabled = mode !== "fijas";
+  $("#skills-field").classList.toggle("dim", mode !== "fijas");
+  $("#skills-modo-field").title = SKILLS_MODO_HELP[mode] + "\nEl valor por defecto está en config/unit.json (skills_modo).";
+}
+
 function updateSkillsTitle() {
-  $("#skills-field").title = "Skills fijas por rol (config/unit.json):\n"
+  $("#skills-field").title = "Solo en el modo «fijas». Skills fijas por rol (config/unit.json):\n"
     + ROLES.map((r) => `${r}: ${(state.config.roles[r]?.skills || []).join(", ") || "—"}`).join("\n")
     + "\nEn «Crea un clásico» mandan las de la plantilla."
     + Object.entries(state.config.skills_siempre || {}).map(([modo, roles]) =>
@@ -981,7 +995,7 @@ async function startRun() {
   }
   const body = {
     prompt, models, max_rounds: Number($("#rounds").value) || null, use_skills: $("#use-skills").checked,
-    agents: extras, mode: state.mode,
+    skills_modo: $("#skills-modo").value, agents: extras, mode: state.mode,
   };
   if (state.mode === "clasico") {
     body.clasico = state.tipoId;
@@ -1059,7 +1073,7 @@ async function updateEstimate() {
   }
   const body = {
     mode: state.mode, agents: teamExtras().filter((a) => a !== "lorista"), use_skills: $("#use-skills").checked,
-    lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null, models,
+    skills_modo: $("#skills-modo").value, lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null, models,
   };
   if (state.mode === "clasico") body.clasico = state.tipoId;
   try {
@@ -1206,6 +1220,22 @@ function renderCompare(s) {
       ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
     ], "plantillas con sus skills por rol contra las mismas plantillas sin skills; «solo las de siempre»: skills apagadas salvo skills_siempre (config/unit.json); sin demo"));
   }
+  const bySm = s.by_skills_modo || {};
+  const smKeys = ["fijas", "mixto", "bajo_demanda", "ninguna"].filter((k) => bySm[k]);
+  if (smKeys.length) {
+    parts.push(groupTable("por modo de skills", smKeys.map((k) => [k.replace("_", " "), bySm[k]]), [
+      ["corridas", (g) => String(g.runs)],
+      ["aprobadas", (g) => pctOf(g.approved_pct)],
+      ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+      ["criterios automáticos cumplidos", (g) => pctOf(g.criterios_auto_pct)],
+      ["tokens", (g) => fmtTok(g.avg_tokens)],
+      ["de ellos, skills", (g) => (g.avg_skills_tokens ? `≈${fmtTok(g.avg_skills_tokens)}` : "—")],
+      ["skills leídas", (g) => String(g.avg_reads ?? "—")],
+      ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
+    ], "solo las corridas que registran skills_modo; sin demo"));
+  }
+  const asked = s.skills_pedidas || {};
+  if (asked.runs) parts.push(skillRequestsTable(asked));
   const modes = s.by_mode || {};
   if (modes.clasico) {
     const cols = [["libertad creativa", modes.libre], ["crea un clásico", modes.clasico]].filter(([, g]) => g);
@@ -1249,6 +1279,38 @@ function renderCompare(s) {
   }
   box.hidden = !parts.length;
   box.append(...parts);
+}
+
+// ¿Los agentes piden las skills? Las más leídas, por rol y por plantilla, y las que nunca se piden.
+function skillRequestsTable(asked) {
+  const name = (id) => (id === "libre" ? "libertad creativa" : state.catalog.tipos.find((t) => t.id === id)?.nombre || id);
+  const list = (obj, label = (k) => k) => Object.entries(obj).map(([k, n]) => `${label(k)} ${n}`).join(" · ");
+  const table = h("table");
+  const head = h("tr");
+  for (const label of ["skills pedidas", "leída", "en catálogos", "por rol", "por plantilla"]) head.append(h("th", null, label));
+  const thead = h("thead");
+  thead.append(head);
+  const tbody = h("tbody");
+  for (const row of asked.skills || []) {
+    const tr = h("tr");
+    tr.append(h("td", null, row.nombre), h("td", null, `${row.leida}×`), h("td", null, String(row.en_catalogo)),
+      h("td", null, list(row.roles)), h("td", null, list(row.plantillas, name)));
+    tbody.append(tr);
+  }
+  if (!(asked.skills || []).length) {
+    const tr = h("tr");
+    const td = h("td", "dim", "Ningún agente pidió una skill todavía.");
+    td.colSpan = 5;
+    tr.append(td);
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  const wrap = h("div");
+  wrap.append(table);
+  const never = asked.nunca || [];
+  wrap.append(h("div", "note", `de ${asked.runs} corrida(s) con catálogo (bajo demanda o mixto)`
+    + (never.length ? ` · nunca pedidas: ${never.join(", ")}` : "")));
+  return wrap;
 }
 
 function renderTable(runs) {
@@ -1306,6 +1368,13 @@ function renderTable(runs) {
 }
 
 function skillsCell(m) {
+  if (m.skills_modo && m.skills_modo !== "fijas") {
+    const reads = Object.entries(m.skills || {}).flatMap(([r, s]) => (s.leidas || []).map((x) => `${r}: leyó ${x.nombre} (vuelta ${x.vuelta})`));
+    const td = h("td", "num" + (m.skills_modo === "ninguna" ? " dim" : ""),
+      m.skills_modo === "ninguna" ? "ninguna" : `${m.skills_modo.replace("_", " ")} · ${reads.length} leída(s)`);
+    td.title = reads.join(" · ") || "ningún agente leyó una skill";
+    return td;
+  }
   if (m.use_skills == null) return h("td", "num dim", "—");
   if (!m.use_skills && !m.skills_tokens_total) return h("td", "num dim", "no");
   const td = h("td", m.use_skills ? "num" : "num dim", m.skills_tokens_total ? `≈${fmtTok(m.skills_tokens_total)}` : "sí");
@@ -1511,6 +1580,8 @@ async function init() {
   restorePrefs();
   $("#rounds").value = cfg.max_rounds;
   $("#use-skills").checked = cfg.use_skills !== false;
+  $("#skills-modo").value = cfg.skills_modo || "fijas";
+  updateSkillsMode();
   renderAgents();
   renderCards();
   renderMode();
@@ -1552,6 +1623,7 @@ async function init() {
   $("#reset-template").addEventListener("click", resetTemplate);
   $("#start").addEventListener("click", startRun);
   $("#use-skills").addEventListener("change", scheduleEstimate);
+  $("#skills-modo").addEventListener("change", () => { updateSkillsMode(); scheduleEstimate(); });
   $("#cancel").addEventListener("click", cancelRun);
   $("#refresh").addEventListener("click", loadModels);
   $("#prompt").addEventListener("keydown", (e) => {

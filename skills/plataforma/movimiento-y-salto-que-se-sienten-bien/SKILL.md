@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d, godot"
   lenguajes: "javascript, gdscript"
   tags: "salto, plataformas, coyote-time, buffer, game-feel, movimiento, inercia"
+  huella: 'coyote|buffer_?salto|bufferDeSalto|ALTURA_SALTO|TIEMPO_A_CIMA'
 ---
 
 # Movimiento y salto que se sienten bien

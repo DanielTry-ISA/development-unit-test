@@ -122,20 +122,40 @@ class Unit:
         self.all_roles = list(config.ROLES) + [a["id"] for a in self.extra]
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
         self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
-        # Skills fijas por rol (Fase 0). La corrida puede apagarlas para comparar; las de skills_siempre
-        # (config/unit.json, por modo y rol) se cargan igual.
+        # Skills por rol (app/unit/skills.py). skills_modo (la corrida o config/unit.json): fijas (la lista
+        # del rol o de la plantilla si use_skills está encendido, y las de skills_siempre, pegadas en el
+        # prompt), bajo_demanda (solo el catálogo con leer_skill), mixto (skills_siempre pegadas y el
+        # catálogo) o ninguna.
         use = request.get("use_skills")
         self.use_skills = bool(self.cfg.get("use_skills", True) if use is None else use)
+        self.skills_mode = skills.mode_of(self.cfg, request.get("skills_modo"))
+        self.skills_protocol = skills.protocol_of(self.cfg)
         self.always_skills = skills.always(self.cfg, self.mode, self.all_roles)
         self.skills: dict[str, dict] = {}
         template_skills = request.get("skills_plantilla") or {}
         for role in self.all_roles:
-            names = skills.role_names(self.role_cfg(role).get("skills"), template_skills.get(role),
-                                      self.use_skills, self.always_skills.get(role))
-            loaded, omitted = skills.for_role(names)
-            self.skills[role] = {"loaded": loaded, "omitted": omitted,
-                                 "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded)}
+            own = self.role_cfg(role).get("skills")
+            fixed = skills.role_names(own, template_skills.get(role), self.use_skills, self.always_skills.get(role))
+            loaded, omitted = skills.for_role(skills.mode_names(self.skills_mode, fixed, self.always_skills.get(role)))
+            entries = []
+            if self.skills_mode in ("bajo_demanda", "mixto"):
+                # Primero las del rol y de la plantilla (y las de siempre, si no van pegadas), después las
+                # activas que le sirven, con la capa del usuario antes que las demás.
+                mine = list(self.always_skills.get(role) or []) + list(template_skills.get(role) or own or [])
+                entries = skills.catalog(self.skill_aliases(role), mine, {s.name for s in loaded},
+                                         int(self.cfg.get("skills_catalogo_max") or skills.CATALOG_MAX))
+            self.skills[role] = {"loaded": loaded, "omitted": omitted, "catalog": entries,
+                                 "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded),
+                                 "catalog_tokens": estimate_tokens(skills.catalog_block(entries, self.skills_protocol))}
         self.skills_shown: set[str] = set()
+        # Lecturas bajo demanda: por rol, cada skill leída (vuelta, tokens, por herramienta o por texto), los
+        # pedidos que solo sirvieron para pedir skills y lo que costaron. no_tools: modelos que rechazaron la
+        # herramienta en esta corrida (pasan al protocolo de texto).
+        self.skill_reads: dict[str, list[dict]] = {r: [] for r in self.all_roles}
+        self.skill_requests: dict[str, dict] = {r: {"pedidos": 0, "tokens": 0} for r in self.all_roles}
+        self.skill_protocol_used: dict[str, set[str]] = {r: set() for r in self.all_roles}
+        self.no_tools: set[str] = set()
+        self.current_round = 0
         # Modelo de respaldo para las solicitudes que no caben en el plan del modelo elegido
         # (413 de Groq: entrada + salida superan los tokens por minuto). Vacío = sin respaldo.
         self.fallback_model: str = str(self.cfg.get("fallback_model") or "")
@@ -184,6 +204,14 @@ class Unit:
 
     def role_cfg(self, role: str) -> dict:
         return self.extra_by_id.get(role) or self.cfg["roles"][role]
+
+    def skill_aliases(self, role: str) -> list[str]:
+        """Los roles de metadata.roles que le sirven a un rol para su catálogo. Un agente extra usa su id y,
+        si es un filtro (gate), también las del reviewer; los de notas, solo las suyas."""
+        agent = self.extra_by_id.get(role)
+        if not agent:
+            return [role]
+        return [role] + (["reviewer"] if agent["kind"] == "gate" else [])
 
     def notes_block(self, *, plan: bool = True, current: bool = True) -> str:
         """Notas de los agentes extra de tipo notes, para el mensaje de los roles siguientes."""
@@ -254,10 +282,43 @@ class Unit:
         info = self.skills[role]
         for skill in info["loaded"]:
             step = self.run.step(role, "Skill", skill.name)
-            self.run.out(step, f"≈{fmt_tokens(skills.estimate_tokens(skill.block()))} tokens · {skill.layer} v{skill.version}")
+            self.run.out(step, f"fija en el prompt · ≈{fmt_tokens(skills.estimate_tokens(skill.block()))} tokens · "
+                               f"{skill.layer} v{skill.version}")
         for item in info["omitted"]:
             step = self.run.step(role, "Skill", item["name"])
             self.run.out(step, f"omitida: {item['reason']}", ok=False)
+        if info["catalog"]:
+            names = [s.name for s in info["catalog"]]
+            step = self.run.step(role, "Catalog", f"{len(names)} skills")
+            self.run.out(step, f"puede leerlas con {skills.TOOL_NAME} · ≈{fmt_tokens(info['catalog_tokens'])} tokens por llamada")
+            self.run.text(role, clip(", ".join(names), 160), tone="muted")
+
+    def deliver_skill(self, role: str, name: str, taken: list[str], via: str) -> str:
+        """Lo que recibe el rol al pedir una skill: su contenido o por qué no. Registra la lectura y la
+        muestra en su panel («leyó la skill X»). `taken`: las que ya leyó en esta llamada."""
+        name = (name or "").strip().lower()
+        info = self.skills[role]
+        if any(s.name == name for s in info["loaded"]):
+            return f"La skill «{name}» ya está completa al final de tus instrucciones; no hace falta leerla."
+        if name in taken:
+            return f"Ya leíste «{name}» en esta respuesta: está más arriba."
+        if len(taken) >= int(self.cfg.get("skills_lecturas_max") or skills.READS_MAX):
+            return f"Ya leíste {len(taken)} skills, el máximo por respuesta. Responde con lo que tienes."
+        skill = skills.find(name)
+        if skill is None or skill.status != "activa":
+            self.issue(role, "skill_inexistente", name or "(sin nombre)")
+            step = self.run.step(role, "Skill", name or "?")
+            self.run.out(step, "pidió una skill que no existe", ok=False)
+            return f"No hay una skill activa llamada «{name}». Las del catálogo son: " + ", ".join(s.name for s in info["catalog"])
+        taken.append(name)
+        tokens = estimate_tokens(skill.block())
+        in_catalog = any(s.name == name for s in info["catalog"])
+        self.skill_reads[role].append({"nombre": name, "vuelta": self.current_round, "tokens": tokens, "via": via,
+                                       "en_catalogo": in_catalog})
+        step = self.run.step(role, "Skill", name)
+        self.run.out(step, f"leyó la skill · ≈{fmt_tokens(tokens)} tokens · vuelta {self.current_round}"
+                           + (" · por texto" if via == "texto" else "") + ("" if in_catalog else " · fuera del catálogo"))
+        return skill.block()
 
     def end(self, role: str, status: str = "done") -> None:
         self.run.agents[role].stop(status)
@@ -268,26 +329,88 @@ class Unit:
                    followup: list[dict] | None = None) -> str:
         """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe.
         `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido)."""
-        role_cfg = self.role_cfg(role)
-        base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
-        system = base + self.skills[role]["block"]
         client, model = self.registry.resolve(self.models[role])
+        protocol = None
+        if self.skills[role]["catalog"]:
+            protocol = "texto" if self.skills_protocol == "texto" or model in self.no_tools else "funciones"
+        try:
+            return await self._call_role(role, client, model, user, followup, allow_continue, protocol)
+        except ModelError as err:
+            # El proveedor no acepta herramientas (o rechaza el pedido que sigue a una): se repite la llamada
+            # desde el principio con el protocolo de texto, y el modelo queda anotado para el resto de la corrida.
+            low = str(err).lower()
+            if protocol != "funciones" or err.status not in (400, 422) or not any(k in low for k in ("tool", "function")):
+                raise
+            self.no_tools.add(model)
+            self.issue(role, "skills_sin_herramientas", str(err))
+            step = self.run.step(O, "Skills", f"{role} · protocolo de texto")
+            self.run.out(step, f"{short_model(model)} rechazó la herramienta {skills.TOOL_NAME}: pide las skills con "
+                               "«LEER_SKILL: nombre»", ok=False)
+            return await self._call_role(role, client, model, user, followup, allow_continue, "texto")
+
+    async def _call_role(self, role: str, client, model: str, user: str, followup: list[dict] | None,
+                         allow_continue: bool, protocol: str | None) -> str:
+        """Una llamada del rol, con su catálogo si tiene. Con «funciones», cada pedido de leer_skill se responde
+        y se vuelve a llamar (hasta 3 skills y 3 rondas; después tool_choice=none). Con cualquier protocolo,
+        una respuesta que es solo «LEER_SKILL: nombre» se responde una vez. Luego, la respuesta normal, que
+        se continúa si se corta."""
+        role_cfg = self.role_cfg(role)
+        info = self.skills[role]
+        base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
+        system = base + info["block"] + (skills.catalog_block(info["catalog"], protocol) if protocol else "")
+        tools = [skills.tool_spec(info["catalog"])] if protocol == "funciones" else None
+        if protocol:
+            self.skill_protocol_used[role].add(protocol)
+        max_reads = int(self.cfg.get("skills_lecturas_max") or skills.READS_MAX)
         messages = [{"role": "user", "content": user}] + list(followup or [])
-        text = ""
-        for part in range(1 + (MAX_CONTINUATIONS if allow_continue else 0)):
+        taken: list[str] = []
+        tool_rounds, text_round, part, text = 0, False, 0, ""
+        while True:
+            closed = bool(tools) and (part > 0 or len(taken) >= max_reads or tool_rounds >= max_reads)
             res = await self._call_once(role, client, model, system, messages,
                                         int(role_cfg.get("max_tokens", 4096)), role_cfg.get("temperature"),
-                                        role_cfg.get("reasoning_effort"))
+                                        role_cfg.get("reasoning_effort"), tools=tools,
+                                        tool_choice="none" if closed else None)
+            if tools and res.tool_calls and not closed:
+                tool_rounds += 1
+                self.skill_requests[role]["pedidos"] += 1
+                self.skill_requests[role]["tokens"] += res.usage.input_tokens + res.usage.output_tokens
+                replies = []
+                for tc in res.tool_calls:
+                    name = skills.tool_arg(tc) if (tc.get("function") or {}).get("name") == skills.TOOL_NAME else ""
+                    content = (self.deliver_skill(role, name, taken, "herramienta") if name else
+                               f"Solo existe la herramienta {skills.TOOL_NAME}(nombre).")
+                    replies.append({"role": "tool", "tool_call_id": tc.get("id", ""), "name": skills.TOOL_NAME,
+                                    "content": content})
+                messages = messages + [{"role": "assistant", "content": res.text or "", "tool_calls": res.tool_calls}] + replies
+                continue
+            wanted = skills.text_requests(res.text) if protocol and part == 0 and not text_round else []
+            if wanted:
+                # Pedido por texto (o un modelo que escribió el pedido en vez de usar la herramienta): una ronda.
+                text_round = True
+                self.skill_requests[role]["pedidos"] += 1
+                self.skill_requests[role]["tokens"] += res.usage.input_tokens + res.usage.output_tokens
+                self.skill_protocol_used[role].add("texto")
+                bodies = [self.deliver_skill(role, n, taken, "texto") for n in wanted[:max_reads]]
+                messages = messages + [
+                    {"role": "assistant", "content": res.text},
+                    {"role": "user", "content": "SKILLS QUE PEDISTE:\n\n" + "\n\n".join(bodies)
+                     + "\n\nAhora responde lo que se te pidió al principio, con el formato pedido. No vuelvas a "
+                       "escribir LEER_SKILL."},
+                ]
+                continue
             text += res.text if part == 0 else strip_leading_fence(res.text)
             if res.finish_reason != "length":
                 break
             self.issue(role, "respuesta_cortada", f"se cortó en {fmt_tokens(res.usage.output_tokens)} tokens")
             if not allow_continue or part == MAX_CONTINUATIONS:
                 break
+            part += 1
             messages = messages + [{"role": "assistant", "content": res.text}, {"role": "user", "content": CONTINUE_MSG}]
         return text
 
-    async def _call_once(self, role, client, model, system, messages, max_tokens, temperature, effort) -> ChatResult:
+    async def _call_once(self, role, client, model, system, messages, max_tokens, temperature, effort, *,
+                         tools: list[dict] | None = None, tool_choice: str | None = None) -> ChatResult:
         run = self.run
         state = run.agents[role]
         step = run.step(role, "Model", short_model(model))
@@ -317,7 +440,8 @@ class Unit:
             t0 = time.time()
             try:
                 res = await client.chat(model, system, messages, max_tokens=max_tokens, temperature=temperature,
-                                        reasoning_effort=effort, on_delta=on_delta, role=role)
+                                        reasoning_effort=effort, on_delta=on_delta, role=role,
+                                        **({"tools": tools, "tool_choice": tool_choice} if tools else {}))
             except ModelError as err:
                 state.live_out = 0
                 if err.usage:  # los intentos fallidos también gastan tokens: cuentan en las métricas
@@ -368,7 +492,9 @@ class Unit:
             state.calls += 1
             approx = "≈" if res.usage.estimated else ""
             cut = res.finish_reason == "length"
+            asked = [skills.tool_arg(tc) for tc in res.tool_calls] if tools and tool_choice != "none" else []
             run.out(step, f"{approx}{fmt_tokens(res.usage.output_tokens)} tokens · {fmt_duration(time.time() - t0)}"
+                    + (f" · pide {', '.join(a or '?' for a in asked)}" if asked else "")
                     + (" · cortada por largo" if cut else ""), ok=not cut)
             run.agent(role)
             self.check_budget()
@@ -451,7 +577,16 @@ class Unit:
             step = run.step(O, "Hooks", "advanceTime · render_game_to_text")
             run.out(step, f"se piden al planner · {self.hooks_reason}")
         step = run.step(O, "Skills", "por rol")
-        if self.use_skills:
+        catalogs = {r: len(i["catalog"]) for r, i in self.skills.items() if i["catalog"]}
+        if self.skills_mode == "ninguna":
+            run.out(step, "modo ninguna: sin skills, ni siquiera las de siempre")
+        elif self.skills_mode in ("bajo_demanda", "mixto"):
+            fixed = " · ".join(f"{', '.join(s.name for s in info['loaded'])} ({role})"
+                               for role, info in self.skills.items() if info["loaded"])
+            run.out(step, f"modo {self.skills_mode.replace('_', ' ')}: catálogo con {skills.TOOL_NAME} en "
+                          f"{', '.join(f'{r} ({n})' for r, n in catalogs.items()) or 'ningún rol'}"
+                          + (f" · fijas: {fixed}" if fixed else "") + f" · protocolo {self.skills_protocol}")
+        elif self.use_skills:
             count = sum(len(s["loaded"]) for s in self.skills.values())
             omitted = sum(len(s["omitted"]) for s in self.skills.values())
             run.out(step, f"{count} skills fijas · ≈{fmt_tokens(sum(s['tokens'] for s in self.skills.values()))} tokens de prompt"
@@ -488,6 +623,7 @@ class Unit:
         await self.run_extras("planner", 0, {"spec": spec})
         code, version, feedback = "", 0, None
         for rnd in range(1, self.max_rounds + 1):
+            self.current_round = rnd
             run.set_status("running", round=rnd, max_rounds=self.max_rounds)
             step = run.step(O, "Route", "developer")
             run.out(step, f"vuelta {rnd}/{self.max_rounds}" + (" · con feedback" if feedback else ""))
@@ -1084,6 +1220,24 @@ class Unit:
         run.set_status(status, error=error, round=len(self.history), max_rounds=self.max_rounds)
         run.finish()
 
+    def footprint_report(self) -> dict:
+        """Huellas en la versión final del juego: por cada skill activa con metadata.huella, si el patrón está
+        en el código y cómo le llegó al developer (fija, leida, catalogo o no), con los roles que la leyeron."""
+        src = self.run.folder / f"game_v{self.final_version}.html" if self.final_version else None
+        if not src or not src.exists():
+            return {}
+        code = src.read_text(encoding="utf-8")
+        dev = self.skills.get("developer") or {"loaded": [], "catalog": []}
+        found = skills.footprints(code, skills.all_active())
+        out = {}
+        for name, present in sorted(found.items()):
+            readers = sorted(r for r, reads in self.skill_reads.items() if any(x["nombre"] == name for x in reads))
+            how = ("fija" if any(s.name == name for s in dev["loaded"]) else
+                   "leida" if "developer" in readers else
+                   "catalogo" if any(s.name == name for s in dev["catalog"]) else "no")
+            out[name] = {"presente": present, "developer": how, "leida_por": readers}
+        return out
+
     def metrics(self, status: str, error: str | None, clean: bool) -> dict:
         prices = self.cfg.get("claude_prices_usd_per_mtok", {})
         tokens, claude_cost = {}, 0.0
@@ -1093,16 +1247,27 @@ class Unit:
                             "seconds": round(agent.elapsed, 1)}
             ref = prices.get(self.role_cfg(role).get("claude_reference", ""), {})
             claude_cost += agent.tokens_in / 1e6 * ref.get("input", 0) + agent.tokens_out / 1e6 * ref.get("output", 0)
-        # Skills: qué recibió cada rol y cuántos tokens de entrada suman (≈ por llamada × llamadas).
+        # Skills: qué recibió cada rol y cuántos tokens de entrada suman (≈ por llamada × llamadas). Con
+        # catálogo: qué tenía, qué leyó (vuelta y tokens) y lo que costaron los pedidos que solo pedían skills.
         skills_used = {}
         for role in self.all_roles:
             info, calls = self.skills[role], self.run.agents[role].calls
+            reads = self.skill_reads[role]
+            catalog_total = info["catalog_tokens"] * calls if info["catalog"] else 0
             skills_used[role] = {
                 "names": [s.name for s in info["loaded"]],
                 "omitted": info["omitted"],
                 "tokens_per_call": info["tokens"],
                 "calls": calls,
-                "tokens_total": info["tokens"] * calls,
+                "catalogo": [s.name for s in info["catalog"]],
+                "catalogo_tokens_por_llamada": info["catalog_tokens"] if info["catalog"] else 0,
+                "protocolo": sorted(self.skill_protocol_used[role]),
+                "leidas": reads,
+                "tokens_leidas": sum(r["tokens"] for r in reads),
+                "pedidos_de_skills": self.skill_requests[role]["pedidos"],
+                "tokens_pedidos_de_skills": self.skill_requests[role]["tokens"],
+                # Lo que entra al modelo por las skills: fijas y catálogo en cada llamada, y cada skill leída.
+                "tokens_total": info["tokens"] * calls + catalog_total + sum(r["tokens"] for r in reads),
             }
         return {
             "run_id": self.run.id,
@@ -1158,6 +1323,9 @@ class Unit:
             "tokens_total": self.tokens_total(),
             "claude_cost_usd_est": round(claude_cost, 4),
             "use_skills": self.use_skills,
+            "skills_modo": self.skills_mode,
+            "skills_protocolo": self.skills_protocol if any(i["catalog"] for i in self.skills.values()) else None,
+            "huellas": self.footprint_report(),
             # Las de skills_siempre que sí se cargaron en esta corrida (también con use_skills apagado).
             "skills_siempre": {r: [n for n in names if n in skills_used[r]["names"]]
                                for r, names in self.always_skills.items() if r in skills_used},

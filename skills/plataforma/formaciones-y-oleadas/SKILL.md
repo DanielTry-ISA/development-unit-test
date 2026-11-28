@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "formacion, oleadas, patrones, picada, jefe, enemigos"
+  huella: 'b[eé]zier|\(1\s*-\s*\w+\)\s*\*\s*\(1\s*-\s*\w+\)|lanzarPicada|moverFormacion|relojDePicadas'
 ---
 
 # Formaciones y oleadas

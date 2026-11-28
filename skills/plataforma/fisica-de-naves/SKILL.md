@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "inercia, empuje, envoltura, gravedad, aterrizaje, combustible"
+  huella: 'function\s+(envolver|pilotar|partir|reaparecer)\b|Math\.pow\([^)]*\bdt\b'
 ---
 
 # Física de naves

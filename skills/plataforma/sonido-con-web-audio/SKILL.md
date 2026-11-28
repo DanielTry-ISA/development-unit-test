@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d, webaudio"
   lenguajes: "javascript"
   tags: "sonido, audio, web-audio, sfx, musica, ritmo, autoplay"
+  huella: 'AudioContext'
 ---
 
 # Sonido con Web Audio

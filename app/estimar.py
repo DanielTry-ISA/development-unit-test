@@ -89,7 +89,7 @@ def _cost(tokens_in: float, tokens_out: float, ref: str, prices: dict) -> float:
 
 def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[str] | None,
              use_skills: bool | None, lore_chars: list[int] | None = None, lore_spent: dict | None = None,
-             models: dict | None = None) -> dict:
+             models: dict | None = None, skills_modo: str | None = None) -> dict:
     cfg = config.load_json("unit.json")
     prices = cfg.get("claude_prices_usd_per_mtok", {})
     use = bool(cfg.get("use_skills", True) if use_skills is None else use_skills)
@@ -102,9 +102,21 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
     template_skills = (tipo or {}).get("skills") or {}
     always = skills.always(cfg, mode, list(config.ROLES) + list(by_id))
 
-    def skill_tokens(role: str, own: list[str] | None) -> int:
-        names = skills.role_names(own, template_skills.get(role), use, always.get(role))
-        return skills.block_tokens(skills.for_role(names)[0])
+    skill_mode = skills.mode_of(cfg, skills_modo)
+    protocol = skills.protocol_of(cfg)
+
+    def skill_tokens(role: str, own: list[str] | None, aliases: list[str] | None = None) -> int:
+        """Lo que suman las skills a cada llamada del rol según el modo: las fijas y, con catálogo, el catálogo.
+        Las que lea bajo demanda no se saben de antemano y no cuentan."""
+        fixed = skills.role_names(own, template_skills.get(role), use, always.get(role))
+        loaded = skills.for_role(skills.mode_names(skill_mode, fixed, always.get(role)))[0]
+        tokens = skills.block_tokens(loaded)
+        if skill_mode in ("bajo_demanda", "mixto"):
+            mine = list(always.get(role) or []) + list(template_skills.get(role) or own or [])
+            entries = skills.catalog(aliases or [role], mine, {s.name for s in loaded},
+                                     int(cfg.get("skills_catalogo_max") or skills.CATALOG_MAX))
+            tokens += skills.estimate_tokens(skills.catalog_block(entries, protocol))
+        return tokens
 
     done_all = _done(items)
     model = str((models or {}).get("developer") or cfg["roles"]["developer"].get("default_model") or "")
@@ -158,13 +170,16 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         if not avg["runs"]:
             missing.append(agent_id)
             continue
-        extra_in = skill_tokens(agent_id, agent.get("skills")) * avg["calls"]
+        extra_in = skill_tokens(agent_id, agent.get("skills"),
+                                [agent_id] + (["reviewer"] if agent.get("kind") == "gate" else [])) * avg["calls"]
         add(agent_id, avg["input"] + extra_in, avg["output"], agent.get("claude_reference", ""), avg["seconds"],
             corridas=avg["runs"])
         extra_seconds += avg["seconds"]
     lore_seconds = sum(p["segundos"] for p in parts if p["nombre"] == "lorista")
     if other_model:
         notes.insert(0, f"calculado con corridas de otro modelo: no hay ninguna terminada con {model} en el developer")
+    if skill_mode in ("bajo_demanda", "mixto"):
+        notes.append("cuenta el catálogo de skills, no las que lean los agentes")
     if len(group) <= 2:
         notes.insert(0, f"sale de {len(group)} corrida{'s' if len(group) > 1 else ''}: puede variar mucho")
     return {
@@ -177,6 +192,7 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         "usd": round(sum(p["usd"] for p in parts), 4),
         "segundos": round(base_seconds + extra_seconds + lore_seconds),
         "skills": use,
+        "skills_modo": skill_mode,
         "partes": parts,
         "sin_datos": missing,
         "notas": notes,

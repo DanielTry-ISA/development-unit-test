@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d, dom"
   lenguajes: "javascript"
   tags: "ui, hud, menus, accesibilidad, daltonismo, contraste, pantallas"
+  huella: 'prefers-reduced-motion|reducir_?movimiento|function\s+(contraste|luminancia)|puedeDestellar'
 ---
 
 # UI, HUD y accesibilidad

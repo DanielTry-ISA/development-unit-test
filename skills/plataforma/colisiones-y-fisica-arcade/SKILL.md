@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "colisiones, fisica, aabb, circulos, tilemap, hitbox, grilla-espacial, tunneling"
+  huella: 'chocan(Rect|Circ)|moverConColision|construirGrilla|reboteEnPaleta'
 ---
 
 # Colisiones y física arcade

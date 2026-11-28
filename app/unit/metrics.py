@@ -86,6 +86,8 @@ def summarize(items: list[dict]) -> dict:
         "by_clasico": compare_classics(finished),
         "by_opciones": compare_options(finished),
         "by_skills_clasico": compare_skills_classics(finished),
+        "by_skills_modo": compare_skill_modes(finished),
+        "skills_pedidas": skill_requests(finished),
     }
 
 
@@ -219,3 +221,59 @@ def compare_skills(finished: list[dict]) -> dict:
             "hooks_pct": round(100 * sum(1 for m in rows if (m.get("tester") or {}).get("hooks_final")) / n, 1),
         }
     return groups
+
+
+def compare_skill_modes(finished: list[dict]) -> dict:
+    """Corridas por skills_modo (fijas, bajo_demanda, mixto, ninguna). Solo las que lo registran: las
+    anteriores eran todas «fijas», pero con otros criterios y otro reviewer, y no se mezclan."""
+    out = {}
+    for key in ("fijas", "mixto", "bajo_demanda", "ninguna"):
+        group = [m for m in finished if m.get("skills_modo") == key]
+        if not group:
+            continue
+
+        def avg(values: list[float], digits: int = 1) -> float | None:
+            values = [v for v in values if v is not None]
+            return round(sum(values) / len(values), digits) if values else None
+
+        out[key] = {
+            "runs": len(group),
+            "approved_pct": round(100 * sum(1 for m in group if m.get("approved")) / len(group), 1),
+            "avg_rounds": avg([m.get("rounds", 0) for m in group]),
+            "criterios_auto_pct": avg([(m.get("criterios") or {}).get("pct_auto") for m in group]),
+            "avg_tokens": avg([m.get("tokens_total", 0) for m in group], 0),
+            "avg_skills_tokens": avg([m.get("skills_tokens_total", 0) for m in group], 0),
+            "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
+            "avg_reads": avg([sum(len(s.get("leidas") or []) for s in (m.get("skills") or {}).values()) for m in group]),
+        }
+    return out
+
+
+def skill_requests(finished: list[dict]) -> dict:
+    """¿Los agentes piden las skills? En las corridas con catálogo (bajo_demanda o mixto): por skill, cuántas
+    veces estuvo en un catálogo y cuántas se leyó, por rol y por plantilla («libre» en Libertad creativa).
+    `nunca`: las que estuvieron en algún catálogo y nadie leyó."""
+    rows = [m for m in finished if any((s.get("catalogo") for s in (m.get("skills") or {}).values()))]
+    offered: Counter = Counter()
+    read: Counter = Counter()
+    by_role: dict[str, Counter] = {}
+    by_template: dict[str, Counter] = {}
+    for m in rows:
+        where = m.get("clasico") or "libre"
+        for role, s in (m.get("skills") or {}).items():
+            for name in s.get("catalogo") or []:
+                offered[name] += 1
+            for r in s.get("leidas") or []:
+                read[r["nombre"]] += 1
+                by_role.setdefault(role, Counter())[r["nombre"]] += 1
+                by_template.setdefault(where, Counter())[r["nombre"]] += 1
+    return {
+        "runs": len(rows),
+        "skills": [{"nombre": n, "leida": read[n], "en_catalogo": offered[n],
+                    "roles": {r: c[n] for r, c in by_role.items() if c[n]},
+                    "plantillas": {t: c[n] for t, c in by_template.items() if c[n]}}
+                   for n in sorted(set(offered) | set(read), key=lambda n: (-read[n], -offered[n], n)) if read[n]],
+        "por_rol": {r: c.most_common(5) for r, c in by_role.items()},
+        "por_plantilla": {t: c.most_common(5) for t, c in by_template.items()},
+        "nunca": sorted(n for n in offered if not read[n]),
+    }

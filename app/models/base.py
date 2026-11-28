@@ -6,7 +6,7 @@ implementar esta interfaz y registrarlo en config/providers.json.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
 # on_delta(tipo, fragmento): tipo es "text" (respuesta) o "reasoning" (razonamiento del modelo).
@@ -49,6 +49,10 @@ class ChatResult:
     usage: Usage
     finish_reason: str | None = None  # "length" = la respuesta se cortó por max_tokens
     model: str = ""
+    # Llamadas a herramientas que pidió el modelo, en el formato de Chat Completions:
+    # {"id", "type": "function", "function": {"name", "arguments"}} y lo que el proveedor agregue
+    # (Gemini 3 manda la firma del razonamiento en extra_content y hay que devolverla tal cual).
+    tool_calls: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -82,6 +86,8 @@ class ModelClient(Protocol):
         reasoning_effort: str | None = None,
         on_delta: DeltaFn | None = None,
         role: str = "",
+        tools: list[dict] | None = None,       # herramientas (formato Chat Completions), p. ej. leer_skill
+        tool_choice: str | None = None,        # "none" = no llamar herramientas en esta respuesta
     ) -> ChatResult: ...
 
 

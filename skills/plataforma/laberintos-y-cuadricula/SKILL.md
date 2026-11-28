@@ -10,8 +10,8 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "cuadricula, laberinto, persecucion, bfs, movimiento-por-casillas"
+  huella: '\bbfs\b|(cola|queue|frontera)\.shift\(|function\s+distancias|function\s+generarLaberinto'
 ---
-
 # Laberintos y cuadrícula
 
 La regla de oro: **la lógica vive en casillas enteras; los píxeles son solo para dibujar.** Una entidad

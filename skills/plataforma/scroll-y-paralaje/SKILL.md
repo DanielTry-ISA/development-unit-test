@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "scroll, paralaje, distancia, generacion, puntos-de-control"
+  huella: 'paralaje|parallax|PX_POR_METRO|avanzarMundo|generarAdelante'
 ---
 
 # Scroll y paralaje

@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "arte, pixel-art, paleta, sprites, offscreen-canvas, parallax, legibilidad"
+  huella: 'OffscreenCanvas|createElement\(.canvas.\)|crearSprite|imageSmoothingEnabled\s*=\s*false'
 ---
 
 # Arte con código

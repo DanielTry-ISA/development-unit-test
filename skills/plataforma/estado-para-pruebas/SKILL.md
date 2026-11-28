@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "pruebas, render_game_to_text, advanceTime, estado, criterios"
+  huella: 'window\.__pruebas\s*='
 ---
 
 # Estado para las pruebas

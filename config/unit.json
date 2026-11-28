@@ -8,6 +8,11 @@
   "fallback_model": "gemini:gemini-3.5-flash",
   "_skills_info": "Skills fijas por rol (Fase 0): roles.<rol>.skills se agregan al final del prompt de sistema del rol. Solo se cargan las que están en estado activa. use_skills=false las apaga (también hay una casilla en la interfaz) para comparar corridas.",
   "use_skills": false,
+  "_skills_modo_info": "Cómo llegan las skills a cada rol (también se elige por corrida): fijas = las de siempre, pegadas al final del prompt (la lista del rol o de la plantilla si use_skills está encendido, más skills_siempre); bajo_demanda = nada pegado: un catálogo corto (nombre y descripción, hasta skills_catalogo_max entradas: primero las del rol y la plantilla, luego las activas que le sirven, con la capa usuario antes que plataforma y comunidad) y la herramienta leer_skill(nombre), hasta skills_lecturas_max por llamada; mixto = skills_siempre pegadas más el catálogo; ninguna = sin skills, tampoco las de siempre. skills_protocolo: funciones (llamadas a funciones de la API) o texto (el agente escribe «LEER_SKILL: nombre» y se le devuelven en una ronda); si un proveedor rechaza la herramienta, la corrida pasa sola a texto con ese modelo.",
+  "skills_modo": "fijas",
+  "skills_protocolo": "funciones",
+  "skills_catalogo_max": 15,
+  "skills_lecturas_max": 3,
   "_skills_siempre_info": "Skills que se cargan aunque use_skills esté apagado, por modo (libre | clasico) y por rol. Con use_skills encendido se suman a las del rol o de la plantilla, sin repetir. estado-para-pruebas suma ≈1.150 tokens por llamada del developer (entre 1 y 3 llamadas por corrida) y es la que conecta el juego con los criterios de la plantilla.",
   "skills_siempre": {
     "clasico": {

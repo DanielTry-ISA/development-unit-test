@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "game-feel, juice, screen-shake, hit-stop, particulas, easing, camara, feedback"
+  huella: 'trauma|hit_?stop|conHitStop|easeOut'
 ---
 
 # Game feel y "jugo"

@@ -7,6 +7,9 @@ detecta en el navegador, y la versión 2 lo corrige.
 Con lore, el lorista escribe una biblia fija; si el texto del usuario nombra una rana, la biblia también
 (para probar el pedido de cambio por un parecido con un clásico) y al pedírselo la cambia. El planner
 pasa la historia al spec, y la versión 2 del juego la muestra en la pantalla de inicio con los nombres.
+
+Con skills bajo demanda, el planner y el developer leen una skill de su catálogo en su primera respuesta: con
+la herramienta leer_skill si se la ofrecen, o con una línea «LEER_SKILL: nombre» si el catálogo pide texto.
 """
 from __future__ import annotations
 
@@ -56,9 +59,18 @@ class DemoClient:
         reasoning_effort: str | None = None,
         on_delta: DeltaFn | None = None,
         role: str = "",
+        tools: list[dict] | None = None,
+        tool_choice: str | None = None,
     ) -> ChatResult:
         prompt = "".join(str(m.get("content", "")) for m in messages)
-        text = self._answer(role, prompt, system)
+        wanted = self._skill_wanted(role, system, messages, tools, tool_choice)
+        if wanted and tools:
+            await asyncio.sleep(0.3)
+            call = {"id": f"demo-{role}-1", "type": "function",
+                    "function": {"name": "leer_skill", "arguments": json.dumps({"nombre": wanted})}}
+            return ChatResult(text="", usage=Usage(estimate_tokens(system + prompt), 12, estimated=True),
+                              finish_reason="tool_calls", model=model, tool_calls=[call])
+        text = f"LEER_SKILL: {wanted}" if wanted else self._answer(role, prompt, system)
         await asyncio.sleep(0.8)  # "pensando"
         step = 60 if role == "developer" else 25
         for i in range(0, len(text), step):
@@ -67,6 +79,23 @@ class DemoClient:
             await asyncio.sleep(0.03)
         usage = Usage(estimate_tokens(system + prompt), estimate_tokens(text), estimated=True)
         return ChatResult(text=text, usage=usage, finish_reason="stop", model=model)
+
+    @staticmethod
+    def _skill_wanted(role: str, system: str, messages: list[dict], tools: list[dict] | None,
+                      tool_choice: str | None) -> str:
+        """La skill que pide el demo, si le ofrecen un catálogo y todavía no leyó ninguna en esta llamada."""
+        if role not in ("planner", "developer") or tool_choice == "none":
+            return ""
+        if any(m.get("role") == "tool" or "SKILLS QUE PEDISTE" in str(m.get("content", "")) for m in messages):
+            return ""
+        if tools:
+            names = (((tools[0].get("function") or {}).get("parameters") or {}).get("properties") or {})                 .get("nombre", {}).get("enum") or []
+        elif "LEER_SKILL: nombre" in system:
+            names = re.findall(r"^- ([a-z0-9-]+): ", system.split("# Skills que puedes leer", 1)[-1], re.M)
+        else:
+            return ""
+        prefer = {"developer": "bucle-de-juego-paso-fijo", "planner": "spec-verificable-para-juegos"}[role]
+        return prefer if prefer in names else (names[0] if names else "")
 
     @staticmethod
     def _answer(role: str, prompt: str, system: str = "") -> str:

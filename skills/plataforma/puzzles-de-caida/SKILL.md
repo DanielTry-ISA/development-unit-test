@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "pozo, piezas, rotacion, gravedad, cadenas, combos"
+  huella: 'buscarLineas|function\s+gravedad|function\s+cabe\b'
 ---
 
 # Puzzles de caída

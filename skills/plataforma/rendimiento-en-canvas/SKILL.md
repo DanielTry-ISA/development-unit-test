@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d, pixijs"
   lenguajes: "javascript"
   tags: "rendimiento, fps, pooling, garbage-collector, culling, optimizacion"
+  huella: 'crearPool|\bpool\w*\b'
 ---
 
 # Rendimiento en Canvas

@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "azar, procedural, semilla, prng, shuffle-bag, generacion-de-niveles, justicia"
+  huella: 'mulberry32|crearBolsa|\bbarajar\b|fisher|\bsemilla\b'
 ---
 
 # Azar justo y generación procedural

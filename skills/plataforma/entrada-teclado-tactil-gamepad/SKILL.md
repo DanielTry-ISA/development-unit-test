@@ -10,6 +10,7 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "entrada, teclado, tactil, movil, gamepad, controles, accesibilidad"
+  huella: 'addEventListener\(\s*.blur.|getGamepads|ZONA_MUERTA|bufferDeSalto'
 ---
 
 # Entrada: teclado, táctil y gamepad

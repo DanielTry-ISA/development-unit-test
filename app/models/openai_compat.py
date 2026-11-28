@@ -99,6 +99,8 @@ class OpenAICompatClient:
         reasoning_effort: str | None = None,
         on_delta: DeltaFn | None = None,
         role: str = "",
+        tools: list[dict] | None = None,
+        tool_choice: str | None = None,
     ) -> ChatResult:
         await self._wait_turn()
         payload: dict = {
@@ -107,6 +109,11 @@ class OpenAICompatClient:
             "max_tokens": max_tokens,
             "stream": True,
         }
+        if tools:
+            # Si el proveedor no acepta herramientas responde 400: el orquestador pasa al protocolo de texto.
+            payload["tools"] = tools
+            if tool_choice:
+                payload["tool_choice"] = tool_choice
         if temperature is not None:
             payload["temperature"] = temperature
         if reasoning_effort:
@@ -143,6 +150,7 @@ class OpenAICompatClient:
         reasoning_chars = 0
         usage_raw: dict | None = None
         finish: str | None = None
+        calls: dict[int, dict] = {}  # llamadas a herramientas, armadas por partes
         model_used = payload["model"]
         timeout = httpx.Timeout(connect=20.0, read=180.0, write=30.0, pool=30.0)
         try:
@@ -175,6 +183,8 @@ class OpenAICompatClient:
                                 parts.append(text)
                                 if on_delta:
                                     on_delta("text", text)
+                            for pos, part in enumerate(delta.get("tool_calls") or []):
+                                _merge_tool_call(calls, pos, part)
                             thinking = delta.get("reasoning") or delta.get("reasoning_content")
                             if thinking:
                                 reasoning_chars += len(thinking)
@@ -188,6 +198,7 @@ class OpenAICompatClient:
             raise ModelError(f"error de red: {exc}", retryable=True, kind="network")
 
         text = "".join(parts)
+        tool_calls = [_finish_tool_call(calls[i]) for i in sorted(calls)]
         if usage_raw:
             prompt_tokens = int(usage_raw.get("prompt_tokens") or 0)
             completion = int(usage_raw.get("completion_tokens") or 0)
@@ -198,7 +209,7 @@ class OpenAICompatClient:
         else:
             prompt_text = "".join(str(m.get("content", "")) for m in payload["messages"])
             usage = Usage(estimate_tokens(prompt_text), estimate_tokens(text) + reasoning_chars // 4, estimated=True)
-        if not text.strip():
+        if not text.strip() and not tool_calls:
             if finish == "length":
                 # Los modelos que razonan pueden gastar todo max_tokens antes de responder.
                 raise ModelError(
@@ -207,10 +218,48 @@ class OpenAICompatClient:
                 )
             raise ModelError(f"el modelo devolvió una respuesta vacía (finish_reason={finish})",
                              retryable=True, kind="empty", usage=usage)
-        return ChatResult(text=text, usage=usage, finish_reason=finish, model=model_used)
+        return ChatResult(text=text, usage=usage, finish_reason=finish, model=model_used, tool_calls=tool_calls)
 
 
 # ── utilidades ──────────────────────────────────────────────────────
+def _merge_tool_call(calls: dict[int, dict], pos: int, part: dict) -> None:
+    """Junta los pedazos de una llamada a herramienta que llegan por streaming. OpenAI y Groq mandan el
+    nombre una vez y los argumentos por partes, con `index`; Gemini la manda entera, a veces sin `index`,
+    y con su firma en `extra_content`, que se guarda tal cual para devolverla en el siguiente pedido."""
+    if not isinstance(part, dict):
+        return
+    idx = part.get("index")
+    idx = idx if isinstance(idx, int) else pos
+    slot = calls.setdefault(idx, {"id": "", "type": "function", "function": {"name": ""}, "_args": []})
+    if part.get("id"):
+        slot["id"] = part["id"]
+    fn = part.get("function") or {}
+    if fn.get("name") and not slot["function"]["name"]:
+        slot["function"]["name"] = fn["name"]
+    if fn.get("arguments"):
+        slot["_args"].append(fn["arguments"] if isinstance(fn["arguments"], str) else json.dumps(fn["arguments"]))
+    for key, value in part.items():
+        if key not in ("index", "id", "type", "function"):
+            slot[key] = value
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _finish_tool_call(slot: dict) -> dict:
+    pieces = slot.pop("_args")
+    args = "".join(pieces)
+    if pieces and not _is_json(args) and _is_json(pieces[-1]):
+        args = pieces[-1]  # algún proveedor repite los argumentos completos en cada pedazo
+    slot["function"]["arguments"] = args or "{}"
+    if not slot["id"]:
+        slot["id"] = f"llamada_{abs(hash(args)) % 10**8}"
+    return slot
 def _is_free(item: dict) -> bool:
     if str(item.get("id", "")).endswith(":free"):
         return True

@@ -27,6 +27,8 @@ class RunRequest(BaseModel):
     models: dict[str, str]
     max_rounds: int | None = Field(default=None, ge=1, le=6)
     use_skills: bool | None = None  # None = lo que diga config/unit.json
+    # Cómo llegan las skills (app/unit/skills.py): fijas, bajo_demanda, mixto o ninguna. None = config/unit.json.
+    skills_modo: Literal["fijas", "bajo_demanda", "mixto", "ninguna"] | None = None
     # Agentes extra elegidos para esta corrida. None = los que tienen enabled en config/unit.json
     # (o los de la plantilla, en modo clásico).
     agents: list[str] | None = Field(default=None, max_length=20)
@@ -48,6 +50,7 @@ class EstimateRequest(BaseModel):
     clasico: str | None = Field(default=None, max_length=40)
     agents: list[str] | None = Field(default=None, max_length=20)
     use_skills: bool | None = None
+    skills_modo: Literal["fijas", "bajo_demanda", "mixto", "ninguna"] | None = None
     lore_caracteres: list[int] = Field(default_factory=list, max_length=20)
     lore_tokens_previos: dict | None = None  # si la biblia ya está hecha: lo que gastó el lorista
     # Los modelos elegidos por rol: el estimado sale de las corridas con el mismo modelo en el developer.
@@ -99,6 +102,7 @@ async def get_config():
         "max_rounds": cfg.get("max_rounds", 3),
         "max_tokens_per_run": cfg.get("max_tokens_per_run", 0),
         "use_skills": cfg.get("use_skills", True),
+        "skills_modo": skills.mode_of(cfg),
         "skills_siempre": {mode: always for mode in ("libre", "clasico")
                            if (always := skills.always(cfg, mode, list(roles)))},
         "roles": roles,
@@ -117,7 +121,7 @@ async def get_diseno():
 async def estimate_run(req: EstimateRequest):
     """Tokens, costo con Claude y tiempo de la próxima corrida, con los datos reales de runs/ (app/estimar.py)."""
     return estimar.estimate(metrics.load_all(manager.runs), mode=req.mode, clasico=req.clasico, agents=req.agents,
-                            use_skills=req.use_skills, lore_chars=req.lore_caracteres,
+                            use_skills=req.use_skills, skills_modo=req.skills_modo, lore_chars=req.lore_caracteres,
                             lore_spent=req.lore_tokens_previos, models=req.models)
 
 
@@ -246,7 +250,7 @@ async def create_run(req: RunRequest):
         models[role] = model_id
     prompt = req.prompt.strip()
     request = {"prompt": prompt, "models": models, "max_rounds": req.max_rounds,
-               "use_skills": req.use_skills, "agents": chosen, "mode": req.mode}
+               "use_skills": req.use_skills, "skills_modo": req.skills_modo, "agents": chosen, "mode": req.mode}
     if tipo:
         # Opciones elegidas: el prompt «sin editar» es el que arman esas opciones.
         opts = clasicos.normalize_choice(tipo, req.opciones)
