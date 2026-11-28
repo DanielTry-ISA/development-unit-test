@@ -1448,6 +1448,7 @@ async function init() {
   });
   window.Diseno?.init(design, {
     ok: () => state.schema.some((s) => s.id === "estilo" && !s.lista),
+    figuras: () => (state.mode === "clasico" ? window.Opciones?.figuras(state.tipoId) || {} : {}),
     estilo: () => parsePrompt($("#prompt").value).estilo || "",
     plantilla: () => (currentTipo() ? window.Opciones?.estilo(currentTipo()) ?? parsePrompt(currentTipo().prompt).estilo ?? "" : ""),
     reglas: () => parsePrompt($("#prompt").value).reglas || [],

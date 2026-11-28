@@ -345,7 +345,11 @@ def _options(raw, plantilla: dict, where: str, warnings: list[str]) -> dict:
         if isinstance(t, dict) and t.get("id") and t.get("id") != OWN_THEME and isinstance(t.get("valores"), dict):
             out["temas"].append({"id": str(t["id"]), "nombre": str(t.get("nombre") or t["id"]),
                                  "resumen": str(t.get("resumen") or ""),
-                                 "valores": {str(k): str(v) for k, v in t["valores"].items()}})
+                                 "valores": {str(k): str(v) for k, v in t["valores"].items()},
+                                 # Figuras para la vista previa del diseño (papel de la escena → forma de
+                                 # web/diseno.js). Sin figuras, la escena dibuja las del primer tema.
+                                 "figuras": {str(k): str(v) for k, v in (t.get("figuras") or {}).items()}
+                                 if isinstance(t.get("figuras"), dict) else {}})
     if out["temas"]:
         slots = set(out["temas"][0]["valores"])
         for t in out["temas"][1:]:
@@ -444,6 +448,13 @@ def param_sections(tipo: dict, opts: dict) -> dict[str, set[str]]:
             if name in params:
                 out[name].add(sid)
     return out
+
+
+def estado_for(tipo: dict, opts: dict) -> dict:
+    """El contrato del estado con las palabras del tema elegido en las descripciones. Los nombres de los
+    campos no cambian: son los que leen los criterios."""
+    values = option_values(tipo.get("opciones") or {}, opts)
+    return {k: fill(str(v), values) for k, v in (tipo.get("estado") or {}).items()}
 
 
 def criteria_for(tipo: dict, opts: dict, personalized: list[str]) -> tuple[list[dict], list[str]]:

@@ -29,32 +29,32 @@
       ],
       "plantilla": {
         "idea": "Juego tipo rompe-ladrillos (pelota y paleta), arcade clásico de partidas cortas.",
-        "tema": "un taller de vitrales; una paleta de cobre devuelve una chispa de luz contra paneles de vidrio de colores.",
-        "objetivo": "romper todos los paneles de cada nivel sin dejar caer la chispa.",
+        "tema": "{tema}",
+        "objetivo": "romper todos los {paneles} de cada nivel sin dejar caer la {chispa}.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 480×640. Arriba, un muro de 6 filas × 10 columnas de paneles.",
-          "La chispa rebota en las paredes y el techo; si cae por debajo de la paleta, se pierde una vida.",
+          "Canvas de 480×640. Arriba, un muro de 6 filas × 10 columnas de {paneles}.",
+          "La {chispa} rebota en las paredes y el techo; si cae por debajo de la paleta, se pierde una vida.",
           "El ángulo de rebote depende de dónde toca la paleta: al centro sale recta y en los bordes sale inclinada (máximo 60°).",
-          "Las 2 filas de arriba son de vidrio grueso: necesitan 2 golpes y se agrietan con el primero.",
-          "Al romper un panel hay {prob_capsula} % de probabilidad de que caiga una cápsula que alarga la paleta durante {capsula_s} s."
+          "Las 2 filas de arriba son de {grueso}: necesitan 2 golpes y se agrietan con el primero.",
+          "Al romper un {panel} hay {prob_capsula} % de probabilidad de que caiga una cápsula que alarga la paleta durante {capsula_s} s."
         ],
-        "puntaje": "10 por panel y 30 por panel grueso.",
+        "puntaje": "10 por {panel} y 30 por {panel} grueso.",
         "vidas": "{vidas}. Al perder la última, pantalla de fin con el puntaje.",
-        "dificultad": "la chispa empieza a {vel_chispa} px/s, sube 4 % cada 10 golpes y su tope es {vel_tope} px/s. Cada nivel agrega una fila.",
+        "dificultad": "la {chispa} empieza a {vel_chispa} px/s, sube 4 % cada 10 golpes y su tope es {vel_tope} px/s. Cada nivel agrega una fila.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y nivel; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "fondo azul noche, paneles de colores con borde claro y partículas de vidrio al romperse."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
         "puntos": "puntaje actual",
         "vidas": "vidas que quedan",
         "nivel": "nivel actual",
-        "vel_chispa": "rapidez de la chispa en px/s (la de lanzamiento si todavía no salió)",
+        "vel_chispa": "rapidez de la {chispa} en px/s (la de lanzamiento si todavía no salió)",
         "chispa": "{x, y} en px",
         "paleta": "{x, ancho} en px",
-        "paneles": "paneles que quedan en el muro",
-        "paneles_gruesos": "paneles de 2 golpes que quedan sin romper"
+        "paneles": "{paneles} que quedan en el muro",
+        "paneles_gruesos": "{paneles} de 2 golpes que quedan sin romper"
       },
       "criterios": [
         {
@@ -70,7 +70,7 @@
         },
         {
           "id": "muro-inicial",
-          "texto": "El muro empieza con 6 filas × 10 columnas: 60 paneles.",
+          "texto": "El muro empieza con 6 filas × 10 columnas: 60 {paneles}.",
           "como_verificar": [
             {
               "campo": "paneles",
@@ -81,7 +81,7 @@
         },
         {
           "id": "vel-inicial",
-          "texto": "La chispa sale a {vel_chispa} px/s.",
+          "texto": "La {chispa} sale a {vel_chispa} px/s.",
           "como_verificar": [
             {
               "campo": "vel_chispa",
@@ -92,7 +92,7 @@
         },
         {
           "id": "vel-tope",
-          "texto": "La chispa nunca pasa de {vel_tope} px/s.",
+          "texto": "La {chispa} nunca pasa de {vel_tope} px/s.",
           "como_verificar": [
             {
               "campo": "vel_chispa",
@@ -114,7 +114,7 @@
         },
         {
           "id": "rebote-angulo",
-          "texto": "Al centro de la paleta la chispa sale recta; en los bordes, inclinada hasta 60°.",
+          "texto": "Al centro de la paleta la {chispa} sale recta; en los bordes, inclinada hasta 60°.",
           "como_verificar": [
             {
               "campo": "chispa",
@@ -124,7 +124,7 @@
         },
         {
           "id": "paneles-gruesos",
-          "texto": "Los paneles de las 2 filas de arriba necesitan 2 golpes.",
+          "texto": "Los {paneles} de las 2 filas de arriba necesitan 2 golpes.",
           "como_verificar": [
             {
               "campo": "paneles_gruesos",
@@ -135,7 +135,7 @@
         },
         {
           "id": "vida-perdida",
-          "texto": "Si la chispa cae por debajo de la paleta, se pierde una vida.",
+          "texto": "Si la {chispa} cae por debajo de la paleta, se pierde una vida.",
           "como_verificar": [
             {
               "campo": "vidas",
@@ -237,17 +237,66 @@
           {
             "id": "teclado",
             "nombre": "teclado y mouse",
-            "texto": "← → o A D mueven la paleta (también sigue al mouse); Espacio o clic lanza la chispa."
+            "texto": "← → o A D mueven la paleta (también sigue al mouse); Espacio o clic lanza la {chispa}."
           },
           {
             "id": "mouse",
             "nombre": "solo mouse",
-            "texto": "el mouse mueve la paleta y el clic lanza la chispa."
+            "texto": "el mouse mueve la paleta y el clic lanza la {chispa}."
           },
           {
             "id": "tactil",
             "nombre": "táctil",
-            "texto": "arrastrar el dedo mueve la paleta; tocar la pantalla lanza la chispa."
+            "texto": "arrastrar el dedo mueve la paleta; tocar la pantalla lanza la {chispa}."
+          }
+        ],
+        "temas": [
+          {
+            "id": "vitrales",
+            "nombre": "Taller de vitrales",
+            "resumen": "una chispa de luz rompe paneles de vidrio",
+            "valores": {
+              "tema": "un taller de vitrales; una paleta de cobre devuelve una chispa de luz contra paneles de vidrio de colores.",
+              "estilo": "fondo azul noche, paneles de colores con borde claro y partículas de vidrio al romperse.",
+              "paneles": "paneles",
+              "panel": "panel",
+              "chispa": "chispa",
+              "grueso": "vidrio grueso"
+            }
+          },
+          {
+            "id": "invernadero",
+            "nombre": "Invernadero helado",
+            "resumen": "una semilla rompe bloques de hielo",
+            "valores": {
+              "tema": "un invernadero congelado; una paleta de madera devuelve una semilla brillante contra bloques de hielo que encierran las plantas.",
+              "estilo": "fondo verde pálido, bloques de hielo celestes con borde blanco, semilla dorada y escarcha que salta al romperse.",
+              "paneles": "bloques",
+              "panel": "bloque",
+              "chispa": "semilla",
+              "grueso": "hielo doble"
+            },
+            "figuras": {
+              "bola": "semilla",
+              "ladrillo": "hielo"
+            }
+          },
+          {
+            "id": "confiteria",
+            "nombre": "Confitería",
+            "resumen": "una gota de miel rompe bombones",
+            "valores": {
+              "tema": "una confitería de noche; una paleta de repostería devuelve una gota de miel contra una pared de bombones de colores.",
+              "estilo": "fondo café oscuro, bombones de colores con brillo claro, gota de miel dorada y migas que saltan al romperse.",
+              "paneles": "bombones",
+              "panel": "bombón",
+              "chispa": "gota de miel",
+              "grueso": "chocolate amargo"
+            },
+            "figuras": {
+              "bola": "gota",
+              "ladrillo": "bombon"
+            }
           }
         ]
       },
@@ -541,6 +590,10 @@
               "c1": "verde",
               "c2": "parda",
               "c3": "dorada"
+            },
+            "figuras": {
+              "jugador": "espantapajaros",
+              "enemigo": "langosta"
             }
           },
           {
@@ -562,6 +615,10 @@
               "c1": "gris",
               "c2": "violeta",
               "c3": "blanca"
+            },
+            "figuras": {
+              "jugador": "trineo",
+              "enemigo": "nube"
             }
           }
         ]
@@ -592,21 +649,21 @@
       ],
       "plantilla": {
         "idea": "Juego tipo disparos multidireccionales con inercia, arcade clásico.",
-        "tema": "un dron de limpieza orbital destruye chatarra espacial que flota alrededor de un planeta.",
-        "objetivo": "limpiar cada oleada de chatarra sin chocar.",
+        "tema": "{tema}",
+        "objetivo": "limpiar cada oleada de {chatarra} sin chocar.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 800×600. Lo que sale por un borde entra por el opuesto (dron, disparos y chatarra).",
-          "El dron tiene inercia: acelera a 300 px/s², pierde un 1 % de velocidad por cuadro y no pasa de 400 px/s.",
-          "Cada oleada empieza con {chatarra_inicial} chatarras grandes. Una grande se parte en 2 medianas y una mediana en 3 pequeñas, más rápidas.",
+          "Canvas de 800×600. Lo que sale por un borde entra por el opuesto ({nave}, disparos y {chatarra}).",
+          "El {nave} tiene inercia: acelera a 300 px/s², pierde un 1 % de velocidad por cuadro y no pasa de 400 px/s.",
+          "Cada oleada empieza con {chatarra_inicial} {chatarras} grandes. Una grande se parte en 2 medianas y una mediana en 3 pequeñas, más rápidas.",
           "Cada disparo dura 1 s y hay como máximo {max_disparos} a la vez.",
-          "Desde la oleada 3, cada {iman_s} s aparece un imán que flota despacio y durante 4 s atrae hacia el dron la chatarra cercana; se destruye con 3 disparos."
+          "Desde la oleada 3, cada {iman_s} s aparece un {iman} que flota despacio y durante 4 s atrae hacia el {nave} la {chatarra} cercana; se destruye con 3 disparos."
         ],
-        "puntaje": "15 por chatarra grande, 40 por mediana, 90 por pequeña y 250 por imán. Vida extra al completar cada 4 oleadas.",
-        "vidas": "{vidas}. Tras perder una, el dron reaparece en el centro con 2 s de invulnerabilidad.",
-        "dificultad": "cada oleada suma una chatarra grande y la chatarra va un {aumento} % más rápido.",
+        "puntaje": "15 por {chatarra} grande, 40 por mediana, 90 por pequeña y 250 por {iman}. Vida extra al completar cada 4 oleadas.",
+        "vidas": "{vidas}. Tras perder una, el {nave} reaparece en el centro con 2 s de invulnerabilidad.",
+        "dificultad": "cada oleada suma una {chatarra} grande y la {chatarra} va un {aumento} % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas y oleada; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "formas rellenas de color: dron blanco y celeste, chatarra gris y óxido con bordes claros, fondo azul muy oscuro con un planeta grande a un costado."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -615,7 +672,7 @@
         "oleada": "oleada actual",
         "chatarra": "{grandes, medianas, pequenas}: cuántas hay de cada tamaño",
         "dron": "{x, y, vel} en px y px/s",
-        "disparos": "lista de los disparos del dron en pantalla, cada uno con {x, y}",
+        "disparos": "lista de los disparos del {nave} en pantalla, cada uno con {x, y}",
         "escudo": "true si el escudo está activo"
       },
       "criterios": [
@@ -632,7 +689,7 @@
         },
         {
           "id": "oleada-inicial",
-          "texto": "La primera oleada empieza con {chatarra_inicial} chatarras grandes.",
+          "texto": "La primera oleada empieza con {chatarra_inicial} {chatarras} grandes.",
           "como_verificar": [
             {
               "campo": "chatarra.grandes",
@@ -643,7 +700,7 @@
         },
         {
           "id": "vel-max",
-          "texto": "El dron nunca pasa de 400 px/s.",
+          "texto": "El {nave} nunca pasa de 400 px/s.",
           "como_verificar": [
             {
               "campo": "dron.vel",
@@ -665,7 +722,7 @@
         },
         {
           "id": "envoltura",
-          "texto": "Lo que sale por un borde entra por el opuesto: el dron siempre está dentro del canvas de 800×600.",
+          "texto": "Lo que sale por un borde entra por el opuesto: el {nave} siempre está dentro del canvas de 800×600.",
           "como_verificar": [
             {
               "campo": "dron.x",
@@ -681,7 +738,7 @@
         },
         {
           "id": "partirse",
-          "texto": "Una chatarra grande se parte en 2 medianas y una mediana en 3 pequeñas.",
+          "texto": "Una {chatarra} grande se parte en 2 medianas y una mediana en 3 pequeñas.",
           "como_verificar": [
             {
               "campo": "chatarra.grandes",
@@ -714,7 +771,7 @@
         },
         {
           "id": "reaparecer",
-          "texto": "Tras perder una vida, el dron reaparece en el centro con 2 s de invulnerabilidad.",
+          "texto": "Tras perder una vida, el {nave} reaparece en el centro con 2 s de invulnerabilidad.",
           "como_verificar": [
             {
               "campo": "dron",
@@ -823,12 +880,61 @@
           {
             "id": "teclado",
             "nombre": "teclado",
-            "texto": "← → o A D giran el dron; ↑ o W acelera; Espacio o clic dispara; ↓ o S activa un escudo de 2 s que se recarga en 8 s."
+            "texto": "← → o A D giran el {nave}; ↑ o W acelera; Espacio o clic dispara; ↓ o S activa un escudo de 2 s que se recarga en 8 s."
           },
           {
             "id": "tactil",
             "nombre": "táctil",
             "texto": "botones en pantalla para girar a cada lado, acelerar, disparar y un escudo de 2 s que se recarga en 8 s."
+          }
+        ],
+        "temas": [
+          {
+            "id": "orbita",
+            "nombre": "Órbita sucia",
+            "resumen": "un dron limpia chatarra espacial",
+            "valores": {
+              "tema": "un dron de limpieza orbital destruye chatarra espacial que flota alrededor de un planeta.",
+              "estilo": "formas rellenas de color: dron blanco y celeste, chatarra gris y óxido con bordes claros, fondo azul muy oscuro con un planeta grande a un costado.",
+              "chatarras": "chatarras",
+              "chatarra": "chatarra",
+              "nave": "dron",
+              "iman": "imán"
+            }
+          },
+          {
+            "id": "invernadero",
+            "nombre": "Invernadero sin gravedad",
+            "resumen": "un colibrí robot poda fruta gigante",
+            "valores": {
+              "tema": "un colibrí robot poda la fruta gigante que flota en un invernadero sin gravedad.",
+              "estilo": "formas rellenas de color: colibrí verde metálico, frutas moradas y naranjas con hojitas, fondo verde muy oscuro con lianas a los costados.",
+              "chatarras": "frutas",
+              "chatarra": "fruta",
+              "nave": "colibrí",
+              "iman": "remolino"
+            },
+            "figuras": {
+              "jugador": "colibri",
+              "enemigo": "fruta"
+            }
+          },
+          {
+            "id": "puerto",
+            "nombre": "Puerto lunar",
+            "resumen": "un remolcador desarma carga perdida",
+            "valores": {
+              "tema": "un remolcador de un puerto lunar desarma la carga perdida que flota a la deriva entre los muelles.",
+              "estilo": "formas rellenas de color: remolcador amarillo y negro, cajas de carga naranjas y verdes que giran, fondo gris azulado con grúas lejanas.",
+              "chatarras": "cargas",
+              "chatarra": "carga",
+              "nave": "remolcador",
+              "iman": "gancho"
+            },
+            "figuras": {
+              "jugador": "remolcador",
+              "enemigo": "caja"
+            }
           }
         ]
       },
@@ -858,21 +964,21 @@
       ],
       "plantilla": {
         "idea": "Juego tipo nave con scroll vertical (shoot 'em up), arcade clásico.",
-        "tema": "una libélula mecánica sobrevuela un bosque y enfrenta enjambres de avispas robot.",
-        "objetivo": "llegar al final del tramo y derrotar al jefe, una colmena blindada.",
+        "tema": "{tema}",
+        "objetivo": "llegar al final del tramo y derrotar al jefe, {jefe_desc}.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 480×720. El bosque se desplaza hacia abajo a {vel_scroll} px/s.",
-          "Oleadas de 5 a 8 avispas con 3 patrones: fila recta, zigzag y círculo.",
-          "Las avispas rojas sueltan una mejora: el disparo pasa de 1 a 2 y luego a 3 rayos en abanico.",
+          "Canvas de 480×720. El {fondo} se desplaza hacia abajo a {vel_scroll} px/s.",
+          "Oleadas de 5 a 8 {enemigos} con 3 patrones: fila recta, zigzag y círculo.",
+          "Las {enemigos} rojas sueltan una mejora: el disparo pasa de 1 a 2 y luego a 3 rayos en abanico.",
           "A los {jefe_s} s aparece el jefe: {jefe_pv} puntos de vida, va de lado a lado y dispara ráfagas en abanico.",
-          "Un impacto quita una vida y un nivel de mejora, y da 2 s de invulnerabilidad (la libélula parpadea)."
+          "Un impacto quita una vida y un nivel de mejora, y da 2 s de invulnerabilidad (la {jugador} parpadea)."
         ],
-        "puntaje": "50 por avispa, 500 por oleada completa y 5000 por el jefe.",
+        "puntaje": "50 por {enemigo}, 500 por oleada completa y 5000 por el jefe.",
         "vidas": "{vidas}. Tras el jefe, el tramo vuelve a empezar más difícil.",
-        "dificultad": "en cada vuelta las avispas disparan un 25 % más seguido y el jefe tiene 20 puntos de vida más.",
+        "dificultad": "en cada vuelta las {enemigos} disparan un 25 % más seguido y el jefe tiene 20 puntos de vida más.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, bombas y la vida del jefe; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "bosque verde oscuro con copas de árboles redondas, avispas amarillas y negras, disparos brillantes."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -912,7 +1018,7 @@
         },
         {
           "id": "scroll",
-          "texto": "El bosque se desplaza a {vel_scroll} px/s.",
+          "texto": "El {fondo} se desplaza a {vel_scroll} px/s.",
           "como_verificar": [
             {
               "campo": "vel_scroll",
@@ -923,7 +1029,7 @@
         },
         {
           "id": "en-pantalla",
-          "texto": "La libélula nunca sale del canvas de 480×720.",
+          "texto": "La {jugador} nunca sale del canvas de 480×720.",
           "como_verificar": [
             {
               "campo": "jugador.x",
@@ -986,7 +1092,7 @@
         },
         {
           "id": "oleadas",
-          "texto": "Las oleadas traen de 5 a 8 avispas, en fila, zigzag o círculo.",
+          "texto": "Las oleadas traen de 5 a 8 {enemigos}, en fila, zigzag o círculo.",
           "como_verificar": [
             {
               "campo": "enemigos",
@@ -1084,17 +1190,69 @@
           {
             "id": "teclado",
             "nombre": "teclado",
-            "texto": "flechas o WASD mueven la libélula por toda la pantalla; Espacio (sostenido) dispara; Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+            "texto": "flechas o WASD mueven la {jugador} por toda la pantalla; Espacio (sostenido) dispara; Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
           },
           {
             "id": "mouse",
             "nombre": "mouse",
-            "texto": "la libélula sigue al mouse; el clic sostenido dispara y Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+            "texto": "la {jugador} sigue al mouse; el clic sostenido dispara y Enter lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
           },
           {
             "id": "tactil",
             "nombre": "táctil",
-            "texto": "la libélula sigue al dedo y dispara sola; tocar con dos dedos lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+            "texto": "la {jugador} sigue al dedo y dispara sola; tocar con dos dedos lanza una bomba que borra los disparos enemigos ({bombas} por vida)."
+          }
+        ],
+        "temas": [
+          {
+            "id": "bosque",
+            "nombre": "Bosque",
+            "resumen": "una libélula mecánica contra avispas robot",
+            "valores": {
+              "tema": "una libélula mecánica sobrevuela un bosque y enfrenta enjambres de avispas robot.",
+              "estilo": "bosque verde oscuro con copas de árboles redondas, avispas amarillas y negras, disparos brillantes.",
+              "jefe_desc": "una colmena blindada",
+              "enemigos": "avispas",
+              "enemigo": "avispa",
+              "jugador": "libélula",
+              "fondo": "bosque"
+            }
+          },
+          {
+            "id": "arrecife",
+            "nombre": "Arrecife nocturno",
+            "resumen": "una raya luminosa contra anguilas",
+            "valores": {
+              "tema": "una raya luminosa nada sobre un arrecife de noche y enfrenta bancos de anguilas eléctricas.",
+              "estilo": "arrecife azul profundo con corales redondos, anguilas verdes y amarillas, disparos de luz celeste.",
+              "jefe_desc": "una caracola gigante",
+              "enemigos": "anguilas",
+              "enemigo": "anguila",
+              "jugador": "raya",
+              "fondo": "arrecife"
+            },
+            "figuras": {
+              "jugador": "raya",
+              "enemigo": "pez"
+            }
+          },
+          {
+            "id": "valle",
+            "nombre": "Valle de cometas",
+            "resumen": "una cometa de papel contra urracas",
+            "valores": {
+              "tema": "una cometa de papel vuela sobre un valle y esquiva bandadas de urracas traviesas.",
+              "estilo": "valle verde claro con campos a cuadros, cometa de colores con cola, urracas blancas y negras, disparos de luz amarilla.",
+              "jefe_desc": "una nube de tormenta",
+              "enemigos": "urracas",
+              "enemigo": "urraca",
+              "jugador": "cometa",
+              "fondo": "valle"
+            },
+            "figuras": {
+              "jugador": "cometa",
+              "enemigo": "pajaro"
+            }
           }
         ]
       },
@@ -1123,37 +1281,37 @@
       ],
       "plantilla": {
         "idea": "Juego tipo defensa antimisiles, arcade clásico.",
-        "tema": "un arrecife de coral se defiende de erizos que bajan desde la superficie; dos torres de burbujas los revientan.",
-        "objetivo": "proteger los 4 corales del fondo durante el mayor número de oleadas.",
+        "tema": "{tema}",
+        "objetivo": "proteger los 4 {protegidos} del fondo durante el mayor número de oleadas.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 800×600. Abajo hay 4 corales y 2 torres que comparten una reserva de {reserva} burbujas; la reserva recupera 1 burbuja cada {recarga_s} s, hasta {reserva}.",
-          "La burbuja viaja hasta el punto apuntado y explota en un círculo que crece hasta {radio} px de radio en 0,4 s y luego se achica.",
-          "Todo erizo que toca el círculo revienta. Los erizos bajan con estela, en línea recta o en curva suave, hacia un coral o una torre.",
-          "Un erizo que toca un coral lo destruye; una torre alcanzada queda fuera de servicio 5 s.",
-          "Cada oleada trae entre 10 y 16 erizos; desde la oleada 3 algunos se dividen en 2 a mitad de camino."
+          "Canvas de 800×600. Abajo hay 4 {protegidos} y 2 torres que comparten una reserva de {reserva} {proyectiles}; la reserva recupera 1 {proyectil} cada {recarga_s} s, hasta {reserva}.",
+          "La {proyectil} viaja hasta el punto apuntado y explota en un círculo que crece hasta {radio} px de radio en 0,4 s y luego se achica.",
+          "Todo {amenaza} que toca el círculo revienta. Los {amenazas} bajan con estela, en línea recta o en curva suave, hacia un {protegido} o una torre.",
+          "Un {amenaza} que toca un {protegido} lo destruye; una torre alcanzada queda fuera de servicio 5 s.",
+          "Cada oleada trae entre 10 y 16 {amenazas}; desde la oleada 3 algunos se dividen en 2 a mitad de camino."
         ],
-        "puntaje": "15 por erizo, multiplicado por cuántos revienta la misma burbuja (×2, ×3…), y 60 por coral en pie al cerrar la oleada.",
-        "vidas": "sin vidas; la partida termina cuando caen los 4 corales. Reventar 4 erizos con una sola burbuja recupera un coral perdido.",
-        "dificultad": "en cada oleada los erizos bajan un {aumento} % más rápido y llegan más juntos.",
-        "pantallas": "inicio con los controles; juego con puntaje, oleada y reserva de burbujas; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "degradado de turquesa a azul profundo, corales de colores, explosiones de burbujas blancas."
+        "puntaje": "15 por {amenaza}, multiplicado por cuántos revienta la misma {proyectil} (×2, ×3…), y 60 por {protegido} en pie al cerrar la oleada.",
+        "vidas": "sin vidas; la partida termina cuando caen los 4 {protegidos}. Reventar 4 {amenazas} con una sola {proyectil} recupera un {protegido} perdido.",
+        "dificultad": "en cada oleada los {amenazas} bajan un {aumento} % más rápido y llegan más juntos.",
+        "pantallas": "inicio con los controles; juego con puntaje, oleada y reserva de {proyectiles}; fin con el puntaje. Enter o clic para reintentar.",
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
         "puntos": "puntaje actual",
         "oleada": "oleada actual",
-        "corales": "lista de los corales en pie, cada uno con {x}",
+        "corales": "lista de los {protegidos} en pie, cada uno con {x}",
         "torres": "lista de las torres en servicio, cada una con {x}",
-        "reserva": "burbujas en la reserva",
+        "reserva": "{proyectiles} en la reserva",
         "mira": "{x, y} en px",
-        "amenazas": "lista de los erizos que bajan ahora, cada uno con {x, y}",
+        "amenazas": "lista de los {amenazas} que bajan ahora, cada uno con {x, y}",
         "radio_max": "el mayor radio en px que alcanzó una explosión desde que empezó la partida"
       },
       "criterios": [
         {
           "id": "inicio",
-          "texto": "Al empezar hay 4 corales en pie y 2 torres.",
+          "texto": "Al empezar hay 4 {protegidos} en pie y 2 torres.",
           "como_verificar": [
             {
               "campo": "#corales",
@@ -1169,7 +1327,7 @@
         },
         {
           "id": "reserva-inicial",
-          "texto": "La reserva empieza con {reserva} burbujas.",
+          "texto": "La reserva empieza con {reserva} {proyectiles}.",
           "como_verificar": [
             {
               "campo": "reserva",
@@ -1191,7 +1349,7 @@
         },
         {
           "id": "corales-validos",
-          "texto": "Nunca hay más de 4 corales ni menos de 0.",
+          "texto": "Nunca hay más de 4 {protegidos} ni menos de 0.",
           "como_verificar": [
             {
               "campo": "#corales",
@@ -1242,7 +1400,7 @@
         },
         {
           "id": "fin",
-          "texto": "La partida termina cuando caen los 4 corales.",
+          "texto": "La partida termina cuando caen los 4 {protegidos}.",
           "como_verificar": [
             {
               "campo": "escena",
@@ -1338,7 +1496,62 @@
           {
             "id": "tactil",
             "nombre": "táctil",
-            "texto": "tocar donde tiene que explotar la burbuja; sale de la torre en servicio más cercana."
+            "texto": "tocar donde tiene que explotar la {proyectil}; sale de la torre en servicio más cercana."
+          }
+        ],
+        "temas": [
+          {
+            "id": "arrecife",
+            "nombre": "Arrecife",
+            "resumen": "corales contra erizos, con burbujas",
+            "valores": {
+              "tema": "un arrecife de coral se defiende de erizos que bajan desde la superficie; dos torres de burbujas los revientan.",
+              "estilo": "degradado de turquesa a azul profundo, corales de colores, explosiones de burbujas blancas.",
+              "protegidos": "corales",
+              "protegido": "coral",
+              "amenazas": "erizos",
+              "amenaza": "erizo",
+              "proyectiles": "burbujas",
+              "proyectil": "burbuja"
+            }
+          },
+          {
+            "id": "huertos",
+            "nombre": "Valle en tormenta",
+            "resumen": "graneros contra granizo, con chispas de calor",
+            "valores": {
+              "tema": "un valle de huertos se defiende de granizos que caen de una tormenta; dos torres de calor lanzan chispas que los derriten.",
+              "estilo": "cielo gris violeta con nubes, graneros de techo blanco, granizos celestes con estela y explosiones de chispas naranjas.",
+              "protegidos": "graneros",
+              "protegido": "granero",
+              "amenazas": "granizos",
+              "amenaza": "granizo",
+              "proyectiles": "chispas",
+              "proyectil": "chispa"
+            },
+            "figuras": {
+              "enemigo": "granizo",
+              "protegido": "granero"
+            }
+          },
+          {
+            "id": "playa",
+            "nombre": "Playa al atardecer",
+            "resumen": "castillos de arena contra meteoritos de juguete",
+            "valores": {
+              "tema": "una playa de castillos de arena se defiende de meteoritos de juguete; dos torres de vigía lanzan bengalas que los revientan.",
+              "estilo": "atardecer naranja y violeta sobre el mar, castillos de arena dorada, meteoritos morados con estela y explosiones de bengalas blancas y rosadas.",
+              "protegidos": "castillos",
+              "protegido": "castillo",
+              "amenazas": "meteoritos",
+              "amenaza": "meteorito",
+              "proyectiles": "bengalas",
+              "proyectil": "bengala"
+            },
+            "figuras": {
+              "enemigo": "meteorito",
+              "protegido": "castillo"
+            }
           }
         ]
       },
@@ -1368,20 +1581,20 @@
       ],
       "plantilla": {
         "idea": "Juego tipo tiro al blanco (galería de tiro), arcade clásico.",
-        "tema": "un puesto de feria donde una pistola de corcho derriba patos de lata, globos y estrellas.",
+        "tema": "{tema}",
         "objetivo": "lograr los aciertos que pide cada ronda antes de que se acabe el tiempo.",
         "controles": "{controles}",
         "reglas": [
           "Canvas de 800×600 con 3 filas de blancos que cruzan de lado a lado a distinta velocidad.",
-          "Patos: 10 puntos; globos que suben: 20; estrellas chicas y rápidas: 50. A veces pasa un gato de cartón que no hay que tocar: −50.",
-          "El cargador tiene {cargador} corchos; al vaciarse se recarga solo en 1 s, y R recarga antes.",
+          "{blanco_a}: 10 puntos; {blanco_b}: 20; {blanco_c}: 50. A veces pasa un {prohibido} que no hay que tocar: −50.",
+          "El cargador tiene {cargador} {municion}; al vaciarse se recarga solo en 1 s, y R recarga antes.",
           "Cada ronda dura {ronda_s} s y pide {aciertos} aciertos; si se logran, empieza la siguiente."
         ],
         "puntaje": "el valor de cada blanco, +5 por cada acierto seguido sin fallar y 100 por cada segundo que sobre al cumplir la ronda.",
         "vidas": "sin vidas; si una ronda termina sin los aciertos pedidos, la partida se acaba.",
         "dificultad": "cada ronda los blancos van un {aumento} % más rápido, son un 5 % más chicos y se piden 2 aciertos más.",
-        "pantallas": "inicio con los controles; juego con puntaje, tiempo, corchos y aciertos de la ronda; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "toldo a rayas rojas y blancas, fondo de madera, blancos de lata brillantes y un agujerito en cada acierto."
+        "pantallas": "inicio con los controles; juego con puntaje, tiempo, {municion} y aciertos de la ronda; fin con el puntaje. Enter o clic para reintentar.",
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -1390,14 +1603,14 @@
         "tiempo": "segundos que le quedan a la ronda",
         "aciertos": "aciertos en la ronda",
         "aciertos_pedidos": "aciertos que pide la ronda",
-        "corchos": "corchos en el cargador",
+        "corchos": "{municion} en el cargador",
         "filas": "filas de blancos",
         "mira": "{x, y} en px"
       },
       "criterios": [
         {
           "id": "cargador",
-          "texto": "El cargador empieza con {cargador} corchos.",
+          "texto": "El cargador empieza con {cargador} {municion}.",
           "como_verificar": [
             {
               "campo": "corchos",
@@ -1408,7 +1621,7 @@
         },
         {
           "id": "corchos-validos",
-          "texto": "El cargador nunca tiene más de {cargador} corchos ni menos de 0.",
+          "texto": "El cargador nunca tiene más de {cargador} {municion} ni menos de 0.",
           "como_verificar": [
             {
               "campo": "corchos",
@@ -1457,7 +1670,7 @@
         },
         {
           "id": "gato",
-          "texto": "Darle al gato de cartón resta 50 puntos.",
+          "texto": "Darle al {prohibido} resta 50 puntos.",
           "como_verificar": [
             {
               "campo": "puntos",
@@ -1584,6 +1797,60 @@
             "nombre": "táctil",
             "texto": "tocar un blanco le dispara; tocar el cargador recarga."
           }
+        ],
+        "temas": [
+          {
+            "id": "feria",
+            "nombre": "Feria",
+            "resumen": "patos de lata, globos y estrellas",
+            "valores": {
+              "tema": "un puesto de feria donde una pistola de corcho derriba patos de lata, globos y estrellas.",
+              "estilo": "toldo a rayas rojas y blancas, fondo de madera, blancos de lata brillantes y un agujerito en cada acierto.",
+              "blanco_c": "estrellas chicas y rápidas",
+              "blanco_b": "globos que suben",
+              "blanco_a": "Patos",
+              "prohibido": "gato de cartón",
+              "municion": "corchos"
+            }
+          },
+          {
+            "id": "muelle",
+            "nombre": "Feria del muelle",
+            "resumen": "peces de lata, burbujas y caracolas",
+            "valores": {
+              "tema": "una feria junto al muelle donde una cerbatana de juguete derriba peces de lata, burbujas y caracolas.",
+              "estilo": "toldo a rayas azules y blancas, fondo de tablas pintadas, blancos de lata con escamas brillantes y un agujerito en cada acierto.",
+              "blanco_c": "caracolas chicas y rápidas",
+              "blanco_b": "burbujas que suben",
+              "blanco_a": "Peces",
+              "prohibido": "pulpo de cartón",
+              "municion": "dardos"
+            },
+            "figuras": {
+              "blanco_a": "pez",
+              "blanco_b": "burbuja",
+              "blanco_c": "concha"
+            }
+          },
+          {
+            "id": "kermes",
+            "nombre": "Kermés espacial",
+            "resumen": "platillos, cohetes y cometas de lata",
+            "valores": {
+              "tema": "una kermés con decorado espacial donde un lanzador de discos de goma derriba platillos de lata, cohetes y cometas.",
+              "estilo": "toldo a rayas violetas y amarillas, fondo de cartón azul con estrellas pintadas, blancos de lata plateados y un agujerito en cada acierto.",
+              "blanco_c": "cometas chicos y rápidos",
+              "blanco_b": "cohetes que suben",
+              "blanco_a": "Platillos",
+              "prohibido": "astronauta de cartón",
+              "municion": "discos"
+            },
+            "figuras": {
+              "blanco_a": "platillo",
+              "blanco_b": "cohete",
+              "blanco_c": "cometa_astro"
+            }
+          }
         ]
       },
       "pruebas": {
@@ -1611,30 +1878,30 @@
       ],
       "plantilla": {
         "idea": "Juego tipo corredor que salta y dispara (scroll lateral), arcade clásico.",
-        "tema": "un mensajero en una tabla flotante cruza un pantano de noche, salta charcos y troncos y espanta murciélagos con bengalas.",
+        "tema": "{tema}",
         "objetivo": "llegar lo más lejos posible; cada {control_m} m hay un punto de control.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 800×450. El pantano avanza hacia la izquierda a {vel_avance} px/s y la tabla va en el tercio izquierdo.",
-          "Charcos de lodo que hay que saltar, troncos que se saltan o se rompen con 1 bengala y murciélagos que bajan en picada (solo la bengala hacia arriba los espanta).",
+          "Canvas de 800×450. El {mundo} avanza hacia la izquierda a {vel_avance} px/s y la {vehiculo} va en el tercio izquierdo.",
+          "{pozos} que hay que saltar, {obstaculos} que se saltan o se rompen con 1 bengala y {voladores} que bajan en picada (solo la bengala hacia arriba los espanta).",
           "El salto dura 0,8 s, con gravedad de 1800 px/s²."
         ],
-        "puntaje": "1 por metro, 40 por tronco roto, 80 por murciélago espantado y 300 por cada punto de control.",
+        "puntaje": "1 por metro, 40 por {obstaculo} roto, 80 por {volador} espantado y 300 por cada punto de control.",
         "vidas": "{vidas}. Al perder una, se vuelve al último punto de control.",
         "dificultad": "en cada punto de control la velocidad sube un {aumento} % y aparecen más obstáculos.",
         "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y próximo punto de control; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "pantano verde oscuro con niebla, dos capas de árboles retorcidos al fondo con paralaje, luciérnagas y una tabla con luces de colores."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
         "puntos": "puntaje actual",
         "vidas": "vidas que quedan",
         "distancia": "metros recorridos",
-        "vel_avance": "velocidad del pantano en px/s",
+        "vel_avance": "velocidad del {mundo} en px/s",
         "jugador": "{x, y} en px",
         "bengalas": "bengalas en el aire",
         "proximo_control": "metros del próximo punto de control",
-        "en_el_aire": "true mientras la tabla está saltando"
+        "en_el_aire": "true mientras la {vehiculo} está saltando"
       },
       "criterios": [
         {
@@ -1650,7 +1917,7 @@
         },
         {
           "id": "vel-inicial",
-          "texto": "El pantano avanza a {vel_avance} px/s al empezar.",
+          "texto": "El {mundo} avanza a {vel_avance} px/s al empezar.",
           "como_verificar": [
             {
               "campo": "vel_avance",
@@ -1661,7 +1928,7 @@
         },
         {
           "id": "tercio-izquierdo",
-          "texto": "La tabla se queda en el tercio izquierdo del canvas de 800 px.",
+          "texto": "La {vehiculo} se queda en el tercio izquierdo del canvas de 800 px.",
           "como_verificar": [
             {
               "campo": "jugador.x",
@@ -1822,6 +2089,66 @@
             "id": "tactil",
             "nombre": "táctil",
             "texto": "tocar la mitad izquierda salta; deslizar hacia adelante lanza una bengala hacia adelante y deslizar hacia arriba, hacia arriba (una dirección por vez)."
+          }
+        ],
+        "temas": [
+          {
+            "id": "pantano",
+            "nombre": "Pantano",
+            "resumen": "una tabla flotante entre charcos y murciélagos",
+            "valores": {
+              "tema": "un mensajero en una tabla flotante cruza un pantano de noche, salta charcos y troncos y espanta murciélagos con bengalas.",
+              "estilo": "pantano verde oscuro con niebla, dos capas de árboles retorcidos al fondo con paralaje, luciérnagas y una tabla con luces de colores.",
+              "pozos": "Charcos de lodo",
+              "obstaculos": "troncos",
+              "obstaculo": "tronco",
+              "voladores": "murciélagos",
+              "volador": "murciélago",
+              "mundo": "pantano",
+              "vehiculo": "tabla"
+            }
+          },
+          {
+            "id": "desierto",
+            "nombre": "Desierto",
+            "resumen": "una carreta de vela entre cactus y buitres",
+            "valores": {
+              "tema": "una exploradora en una carreta de vela cruza un desierto de noche, salta pozos y cactus y espanta buitres con bengalas.",
+              "estilo": "desierto violeta con dunas, dos capas de mesetas al fondo con paralaje, estrellas y una carreta con vela a rayas.",
+              "pozos": "Pozos de arena",
+              "obstaculos": "cactus",
+              "obstaculo": "cactus",
+              "voladores": "buitres",
+              "volador": "buitre",
+              "mundo": "desierto",
+              "vehiculo": "carreta"
+            },
+            "figuras": {
+              "jugador": "carreta",
+              "obstaculo": "cactus",
+              "volador": "pajaro"
+            }
+          },
+          {
+            "id": "glaciar",
+            "nombre": "Glaciar",
+            "resumen": "una moto de nieve entre témpanos y halcones",
+            "valores": {
+              "tema": "un cartero en moto de nieve cruza un glaciar de noche, salta grietas y témpanos y espanta halcones con bengalas.",
+              "estilo": "glaciar azul pálido con nieve, dos capas de montañas al fondo con paralaje, auroras verdes y una moto de nieve con faro amarillo.",
+              "pozos": "Grietas de hielo",
+              "obstaculos": "témpanos",
+              "obstaculo": "témpano",
+              "voladores": "halcones",
+              "volador": "halcón",
+              "mundo": "glaciar",
+              "vehiculo": "moto de nieve"
+            },
+            "figuras": {
+              "jugador": "moto",
+              "obstaculo": "tempano",
+              "volador": "pajaro"
+            }
           }
         ]
       },
@@ -2148,6 +2475,11 @@
               "poder": "linterna",
               "recogible": "zanahoria",
               "recogibles": "zanahorias"
+            },
+            "figuras": {
+              "jugador": "conejo",
+              "enemigo": "comadreja",
+              "premio": "zanahoria"
             }
           },
           {
@@ -2168,6 +2500,11 @@
               "poder": "concha",
               "recogible": "perla",
               "recogibles": "perlas"
+            },
+            "figuras": {
+              "jugador": "cangrejo",
+              "enemigo": "pez",
+              "premio": "perla"
             }
           }
         ]
@@ -2196,21 +2533,21 @@
       ],
       "plantilla": {
         "idea": "Juego tipo cruzar el camino, arcade clásico.",
-        "tema": "una pata lleva a sus patitos del parque al estanque cruzando una avenida y un canal.",
-        "objetivo": "llevar 3 patitos, uno por vez, a los nidos de la orilla de arriba.",
+        "tema": "{tema}",
+        "objetivo": "llevar 3 {crias}, uno por vez, a los {nidos} de la orilla de arriba.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 560×640 en filas de 40 px. Cada nivel se genera al azar: entre 3 y 6 carriles de autos, una vereda, entre 2 y 4 filas de canal y la orilla con 3 nidos en lugares al azar.",
-          "En cada carril los autos van en un sentido y a una velocidad propios (entre {vel_min_autos} y {vel_max_autos} px/s).",
-          "En el canal la pata nada, pero la corriente la arrastra de lado a {corriente} px/s; si la saca de la pantalla, pierde una vida.",
-          "Botes de papel cruzan el canal: sobre ellos no hay arrastre, pero se hunden 2 s después de que la pata se sube.",
-          "Cada intento tiene {tiempo_intento} s; al llegar a un nido, el patito se queda y la pata vuelve abajo."
+          "Canvas de 560×640 en filas de 40 px. Cada nivel se genera al azar: entre 3 y 6 carriles de {vehiculos}, una vereda, entre 2 y 4 filas de canal y la orilla con 3 {nidos} en lugares al azar.",
+          "En cada carril los {vehiculos} van en un sentido y a una velocidad propios (entre {vel_min_autos} y {vel_max_autos} px/s).",
+          "En el canal la {jugador} nada, pero la corriente la arrastra de lado a {corriente} px/s; si la saca de la pantalla, pierde una vida.",
+          "{balsas_titulo} cruzan el canal: sobre ellos no hay arrastre, pero se hunden 2 s después de que la {jugador} se sube.",
+          "Cada intento tiene {tiempo_intento} s; al llegar a un {nido}, el {cria} se queda y la {jugador} vuelve abajo."
         ],
-        "puntaje": "5 por cada fila nueva, 120 por nido, 3 por segundo sobrante y 400 al llenar los 3 nidos.",
-        "vidas": "{vidas}. Un choque, ser arrastrada fuera de la pantalla, hundirse con un bote o quedarse sin tiempo quitan una vida.",
-        "dificultad": "con los 3 nidos llenos empieza otro nivel generado de nuevo, con un carril más (hasta 6) y todo un 12 % más rápido.",
+        "puntaje": "5 por cada fila nueva, 120 por {nido}, 3 por segundo sobrante y 400 al llenar los 3 {nidos}.",
+        "vidas": "{vidas}. Un choque, ser arrastrada fuera de la pantalla, hundirse con un {balsa} o quedarse sin tiempo quitan una vida.",
+        "dificultad": "con los 3 {nidos} llenos empieza otro nivel generado de nuevo, con un carril más (hasta 6) y todo un 12 % más rápido.",
         "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel y barra de tiempo; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "asfalto gris con líneas blancas, autos de colores, agua azul con remolinos que muestran la corriente y botes de papel."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -2219,14 +2556,14 @@
         "nivel": "nivel actual",
         "tiempo": "segundos que le quedan al intento",
         "jugador": "{col, fila} del jugador",
-        "carriles": "lista de los carriles de autos del nivel, cada uno con {fila, dir, vel}",
+        "carriles": "lista de los carriles de {vehiculos} del nivel, cada uno con {fila, dir, vel}",
         "filas_canal": "lista de las filas de canal del nivel (número de fila)",
-        "nidos": "lista de los nidos, cada uno con {col, lleno}",
-        "nidos_llenos": "cuántos nidos tienen ya un patito",
+        "nidos": "lista de los {nidos}, cada uno con {col, lleno}",
+        "nidos_llenos": "cuántos {nidos} tienen ya un {cria}",
         "vel_autos_min": "velocidad del carril más lento en px/s",
         "vel_autos_max": "velocidad del carril más rápido en px/s",
         "corriente": "arrastre del canal en px/s",
-        "en_bote": "true si la pata está sobre un bote"
+        "en_bote": "true si la {jugador} está sobre un {balsa}"
       },
       "criterios": [
         {
@@ -2242,7 +2579,7 @@
         },
         {
           "id": "nidos",
-          "texto": "Hay 3 nidos y ninguno está lleno al empezar.",
+          "texto": "Hay 3 {nidos} y ninguno está lleno al empezar.",
           "como_verificar": [
             {
               "campo": "#nidos",
@@ -2274,7 +2611,7 @@
         },
         {
           "id": "vel-autos",
-          "texto": "Los autos van entre {vel_min_autos} y {vel_max_autos} px/s.",
+          "texto": "Los {vehiculos} van entre {vel_min_autos} y {vel_max_autos} px/s.",
           "como_verificar": [
             {
               "campo": "vel_autos_min",
@@ -2333,7 +2670,7 @@
         },
         {
           "id": "bote",
-          "texto": "Los botes se hunden 2 s después de que la pata se sube.",
+          "texto": "Los {balsas} se hunden 2 s después de que la {jugador} se sube.",
           "como_verificar": [
             {
               "campo": "en_bote",
@@ -2455,7 +2792,7 @@
           {
             "id": "teclado",
             "nombre": "teclado y táctil",
-            "texto": "flechas o WASD; cada pulsación mueve una casilla (mantener apretado no repite). En pantallas táctiles, tocar arriba, abajo o a los lados de la pata."
+            "texto": "flechas o WASD; cada pulsación mueve una casilla (mantener apretado no repite). En pantallas táctiles, tocar arriba, abajo o a los lados de la {jugador}."
           },
           {
             "id": "solo-teclado",
@@ -2465,7 +2802,72 @@
           {
             "id": "tactil",
             "nombre": "solo táctil",
-            "texto": "tocar arriba, abajo o a los lados de la pata la mueve una casilla."
+            "texto": "tocar arriba, abajo o a los lados de la {jugador} la mueve una casilla."
+          }
+        ],
+        "temas": [
+          {
+            "id": "parque",
+            "nombre": "Parque",
+            "resumen": "una pata lleva a sus patitos al estanque",
+            "valores": {
+              "tema": "una pata lleva a sus patitos del parque al estanque cruzando una avenida y un canal.",
+              "estilo": "asfalto gris con líneas blancas, autos de colores, agua azul con remolinos que muestran la corriente y botes de papel.",
+              "balsas_titulo": "Botes de papel",
+              "crias": "patitos",
+              "cria": "patito",
+              "jugador": "pata",
+              "vehiculos": "autos",
+              "balsas": "botes",
+              "balsa": "bote",
+              "nidos": "nidos",
+              "nido": "nido"
+            }
+          },
+          {
+            "id": "playa",
+            "nombre": "Playa",
+            "resumen": "una tortuga lleva sus huevos a las dunas",
+            "valores": {
+              "tema": "una tortuga lleva sus huevos de la playa a los nidos de las dunas cruzando un paseo con carritos y un canal de marea.",
+              "estilo": "paseo de tablas claras, carritos de colores, agua verde azulada con remolinos y troncos flotantes.",
+              "balsas_titulo": "Troncos flotantes",
+              "crias": "huevos",
+              "cria": "huevo",
+              "jugador": "tortuga",
+              "vehiculos": "carritos",
+              "balsas": "troncos",
+              "balsa": "tronco",
+              "nidos": "nidos",
+              "nido": "nido"
+            },
+            "figuras": {
+              "jugador": "tortuga",
+              "balsa": "tronco"
+            }
+          },
+          {
+            "id": "granja",
+            "nombre": "Granja",
+            "resumen": "una oveja lleva a sus corderos al corral",
+            "valores": {
+              "tema": "una oveja lleva a sus corderos del prado al corral cruzando un camino rural con tractores y una acequia.",
+              "estilo": "camino de tierra con huellas, tractores de colores, agua azul con remolinos y fardos de paja que flotan.",
+              "balsas_titulo": "Fardos de paja",
+              "crias": "corderos",
+              "cria": "cordero",
+              "jugador": "oveja",
+              "vehiculos": "tractores",
+              "balsas": "fardos",
+              "balsa": "fardo",
+              "nidos": "corrales",
+              "nido": "corral"
+            },
+            "figuras": {
+              "jugador": "oveja",
+              "balsa": "fardo",
+              "vehiculo": "tractor"
+            }
           }
         ]
       },
@@ -2495,36 +2897,36 @@
       ],
       "plantilla": {
         "idea": "Juego tipo serpiente, arcade clásico.",
-        "tema": "un tren de juguete recorre la alfombra de un cuarto y suma vagones al recoger cajas de regalo.",
-        "objetivo": "hacer el tren lo más largo posible sin chocar.",
+        "tema": "{tema}",
+        "objetivo": "hacer el {cuerpo} lo más largo posible sin chocar.",
         "controles": "{controles}",
         "reglas": [
-          "Cuadrícula de 24×24 casillas de 24 px. El tren empieza en el centro con la locomotora y 2 vagones, hacia la derecha.",
-          "Siempre hay 1 caja de regalo en una casilla libre al azar; al recogerla se suma un vagón al final.",
-          "Cada 5 cajas aparece por {estrella_s} s una estrella dorada que vale más y no suma vagón.",
-          "Desde las 10 cajas aparece un bloque de juguete cada 5 cajas, nunca justo delante de la locomotora.",
-          "Chocar con el borde, con un bloque o con el propio tren termina la partida."
+          "Cuadrícula de 24×24 casillas de 24 px. El {cuerpo} empieza en el centro con la {cabeza} y 2 {segmentos}, hacia la derecha.",
+          "Siempre hay 1 {recogible} en una casilla libre al azar; al recogerla se suma un {segmento} al final.",
+          "Cada 5 {recogibles_corto} aparece por {estrella_s} s una estrella dorada que vale más y no suma {segmento}.",
+          "Desde las 10 {recogibles_corto} aparece un {obstaculo} cada 5 {recogibles_corto}, nunca justo delante de la {cabeza}.",
+          "Chocar con el borde, con un {obstaculo_corto} o con el propio {cuerpo} termina la partida."
         ],
-        "puntaje": "10 por caja y 50 por estrella.",
-        "vidas": "1 (partidas rápidas); el fin muestra el puntaje y el largo del tren.",
-        "dificultad": "empieza a {vel_inicial} casillas por segundo y sube {aumento_vel} cada 5 cajas, hasta {vel_tope}.",
+        "puntaje": "10 por {recogible_corto} y 50 por estrella.",
+        "vidas": "1 (partidas rápidas); el fin muestra el puntaje y el largo del {cuerpo}.",
+        "dificultad": "empieza a {vel_inicial} casillas por segundo y sube {aumento_vel} cada 5 {recogibles_corto}, hasta {vel_tope}.",
         "pantallas": "inicio con los controles; juego con puntaje y largo; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "alfombra a cuadros suaves, locomotora roja con chimenea y vagones de colores alternados."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
         "puntos": "puntaje actual",
-        "largo": "locomotora más vagones",
+        "largo": "{cabeza} más {segmentos}",
         "vel": "velocidad en casillas/s",
-        "cabeza": "{col, fila} de la locomotora",
-        "cajas": "lista de las cajas de regalo en el tablero, cada una con {col, fila}",
+        "cabeza": "{col, fila} de la {cabeza}",
+        "cajas": "lista de las {recogibles} en el tablero, cada una con {col, fila}",
         "estrella": "true si hay una estrella",
-        "bloques": "lista de los bloques de juguete, cada uno con {col, fila}"
+        "bloques": "lista de los {obstaculos}, cada uno con {col, fila}"
       },
       "criterios": [
         {
           "id": "largo-inicial",
-          "texto": "El tren empieza con la locomotora y 2 vagones: largo 3.",
+          "texto": "El {cuerpo} empieza con la {cabeza} y 2 {segmentos}: largo 3.",
           "como_verificar": [
             {
               "campo": "largo",
@@ -2557,7 +2959,7 @@
         },
         {
           "id": "una-caja",
-          "texto": "Mientras se juega siempre hay 1 caja de regalo.",
+          "texto": "Mientras se juega siempre hay 1 {recogible}.",
           "como_verificar": [
             {
               "campo": "#cajas",
@@ -2569,7 +2971,7 @@
         },
         {
           "id": "en-cuadricula",
-          "texto": "La locomotora siempre está dentro de la cuadrícula de 24×24.",
+          "texto": "La {cabeza} siempre está dentro de la cuadrícula de 24×24.",
           "como_verificar": [
             {
               "campo": "cabeza.col",
@@ -2609,7 +3011,7 @@
         },
         {
           "id": "choque",
-          "texto": "Chocar con el borde, con un bloque o con el propio tren termina la partida.",
+          "texto": "Chocar con el borde, con un {obstaculo_corto} o con el propio {cuerpo} termina la partida.",
           "como_verificar": [
             {
               "campo": "escena",
@@ -2623,7 +3025,7 @@
         },
         {
           "id": "estrella",
-          "texto": "Cada 5 cajas aparece por {estrella_s} s una estrella dorada que no suma vagón.",
+          "texto": "Cada 5 {recogibles_corto} aparece por {estrella_s} s una estrella dorada que no suma {segmento}.",
           "como_verificar": [
             {
               "campo": "estrella",
@@ -2717,6 +3119,78 @@
             "nombre": "táctil",
             "texto": "deslizar el dedo cambia la dirección (no se puede dar media vuelta de golpe); tocar con dos dedos pausa."
           }
+        ],
+        "temas": [
+          {
+            "id": "juguetes",
+            "nombre": "Cuarto de juguetes",
+            "resumen": "un tren de juguete junta cajas de regalo",
+            "valores": {
+              "tema": "un tren de juguete recorre la alfombra de un cuarto y suma vagones al recoger cajas de regalo.",
+              "estilo": "alfombra a cuadros suaves, locomotora roja con chimenea y vagones de colores alternados.",
+              "recogibles": "cajas de regalo",
+              "recogible": "caja de regalo",
+              "recogibles_corto": "cajas",
+              "recogible_corto": "caja",
+              "obstaculos": "bloques de juguete",
+              "obstaculo": "bloque de juguete",
+              "obstaculo_corto": "bloque",
+              "segmentos": "vagones",
+              "segmento": "vagón",
+              "cabeza": "locomotora",
+              "cuerpo": "tren"
+            }
+          },
+          {
+            "id": "huerto",
+            "nombre": "Huerto",
+            "resumen": "un ciempiés come hojas tiernas",
+            "valores": {
+              "tema": "un ciempiés recorre un huerto y suma segmentos al comer hojas tiernas.",
+              "estilo": "tierra marrón a cuadros suaves, ciempiés verde con antenas y segmentos amarillos alternados, hojas verdes brillantes y hongos violetas.",
+              "recogibles": "hojas tiernas",
+              "recogible": "hoja tierna",
+              "recogibles_corto": "hojas",
+              "recogible_corto": "hoja",
+              "obstaculos": "hongos venenosos",
+              "obstaculo": "hongo venenoso",
+              "obstaculo_corto": "hongo",
+              "segmentos": "segmentos",
+              "segmento": "segmento",
+              "cabeza": "cabeza",
+              "cuerpo": "ciempiés"
+            },
+            "figuras": {
+              "cuerpo": "ciempies",
+              "premio": "hoja",
+              "obstaculo": "hongo"
+            }
+          },
+          {
+            "id": "fiesta",
+            "nombre": "Fiesta de faroles",
+            "resumen": "un dragón de papel junta velas",
+            "valores": {
+              "tema": "un dragón de papel desfila por una plaza en fiesta y suma farolillos al recoger velas encendidas.",
+              "estilo": "plaza de baldosas a cuadros, dragón rojo y dorado con farolillos de colores alternados, velas con llama amarilla y charcos azules.",
+              "recogibles": "velas encendidas",
+              "recogible": "vela encendida",
+              "recogibles_corto": "velas",
+              "recogible_corto": "vela",
+              "obstaculos": "charcos de agua",
+              "obstaculo": "charco de agua",
+              "obstaculo_corto": "charco",
+              "segmentos": "farolillos",
+              "segmento": "farolillo",
+              "cabeza": "cabeza",
+              "cuerpo": "dragón de papel"
+            },
+            "figuras": {
+              "cuerpo": "farolillo",
+              "premio": "vela",
+              "obstaculo": "charco"
+            }
+          }
         ]
       },
       "pruebas": {
@@ -2745,22 +3219,22 @@
       ],
       "plantilla": {
         "idea": "Juego tipo plataformas de una sola pantalla, arcade clásico.",
-        "tema": "una ardilla recorre las ramas de un árbol gigante para juntar bellotas antes de que llegue el invierno.",
-        "objetivo": "recoger las 5 bellotas repartidas por el árbol en cada nivel.",
+        "tema": "{tema}",
+        "objetivo": "recoger las 5 {recogibles} repartidas {por_el_lugar} en cada nivel.",
         "controles": "{controles}",
         "reglas": [
-          "Canvas de 720×540. 6 ramas horizontales a distintas alturas y un suelo de musgo; caer al suelo no hace daño.",
-          "2 ramas se mueven de lado a lado y 1 es frágil: se quiebra {fragil_s} s después de pisarla y vuelve a crecer a los 5 s.",
-          "Las 5 bellotas aparecen en lugares distintos en cada nivel, siempre alcanzables saltando.",
-          "Hojas secas cruzan la pantalla de lado a lado, empujadas por el viento, a distintas alturas; tocar una quita una vida.",
-          "Desde el nivel 2, una ardilla rival patrulla una rama de punta a punta; tocarla quita una vida, y se la puede saltar.",
+          "Canvas de 720×540. 6 {plataformas} horizontales a distintas alturas y un {suelo}; caer al suelo no hace daño.",
+          "2 {plataformas} se mueven de lado a lado y 1 es frágil: se quiebra {fragil_s} s después de pisarla y {renace} a los 5 s.",
+          "Las 5 {recogibles} aparecen en lugares distintos en cada nivel, siempre alcanzables saltando.",
+          "{peligros} cruzan la pantalla de lado a lado, empujadas por el viento, a distintas alturas; tocar una quita una vida.",
+          "Desde el nivel 2, una {jugador} rival patrulla una {plataforma} de punta a punta; tocarla quita una vida, y se la puede saltar.",
           "Salto de 100 px de alto con gravedad de 1400 px/s² y control en el aire."
         ],
-        "puntaje": "25 por bellota y, al juntar las 5, 2 por cada segundo que sobre de {tiempo_nivel}.",
-        "vidas": "{vidas}. Al perder una, la ardilla vuelve al suelo con 2 s de invulnerabilidad; al perder la última, termina la partida.",
-        "dificultad": "en cada nivel las hojas pasan un {aumento} % más seguido y más rápido, y las ramas móviles se aceleran; desde el nivel 3 hay 2 ardillas rivales.",
-        "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel, bellotas juntadas y tiempo; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "tronco marrón y hojas verdes al fondo, ardilla naranja de cola grande, bellotas doradas y hojas secas que giran."
+        "puntaje": "25 por {recogible} y, al juntar las 5, 2 por cada segundo que sobre de {tiempo_nivel}.",
+        "vidas": "{vidas}. Al perder una, la {jugador} vuelve al suelo con 2 s de invulnerabilidad; al perder la última, termina la partida.",
+        "dificultad": "en cada nivel las {peligros_corto} pasan un {aumento} % más seguido y más rápido, y las {plataformas} móviles se aceleran; desde el nivel 3 hay 2 {jugadores} rivales.",
+        "pantallas": "inicio con los controles; juego con puntaje, vidas, nivel, {recogibles} juntadas y tiempo; fin con el puntaje. Enter o clic para reintentar.",
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -2769,12 +3243,12 @@
         "nivel": "nivel actual",
         "tiempo": "segundos de nivel",
         "jugador": "{x, y} en px",
-        "ramas": "lista de las ramas, cada una con {x, y, ancho, tipo}: tipo «fija», «movil» o «fragil»",
-        "ramas_moviles": "ramas que se mueven",
-        "ramas_fragiles": "ramas frágiles",
-        "bellotas_restantes": "bellotas por recoger",
-        "rivales": "lista de las ardillas rivales, cada una con {x, y}",
-        "rama_fragil_rota": "true mientras la rama frágil está quebrada"
+        "ramas": "lista de las {plataformas}, cada una con {x, y, ancho, tipo}: tipo «fija», «movil» o «fragil»",
+        "ramas_moviles": "{plataformas} que se mueven",
+        "ramas_fragiles": "{plataformas} frágiles",
+        "bellotas_restantes": "{recogibles} por recoger",
+        "rivales": "lista de las {jugadores} rivales, cada una con {x, y}",
+        "rama_fragil_rota": "true mientras la {plataforma} frágil está quebrada"
       },
       "criterios": [
         {
@@ -2790,7 +3264,7 @@
         },
         {
           "id": "ramas",
-          "texto": "Hay 6 ramas: 2 se mueven y 1 es frágil.",
+          "texto": "Hay 6 {plataformas}: 2 se mueven y 1 es frágil.",
           "como_verificar": [
             {
               "campo": "#ramas",
@@ -2811,7 +3285,7 @@
         },
         {
           "id": "bellotas",
-          "texto": "Al empezar hay 5 bellotas por recoger.",
+          "texto": "Al empezar hay 5 {recogibles} por recoger.",
           "como_verificar": [
             {
               "campo": "bellotas_restantes",
@@ -2822,7 +3296,7 @@
         },
         {
           "id": "sin-rival",
-          "texto": "En el nivel 1 no hay ardilla rival.",
+          "texto": "En el nivel 1 no hay {jugador} rival.",
           "como_verificar": [
             {
               "campo": "#rivales",
@@ -2833,7 +3307,7 @@
         },
         {
           "id": "en-pantalla",
-          "texto": "La ardilla nunca sale del canvas de 720 px de ancho.",
+          "texto": "La {jugador} nunca sale del canvas de 720 px de ancho.",
           "como_verificar": [
             {
               "campo": "jugador.x",
@@ -2865,7 +3339,7 @@
         },
         {
           "id": "fragil",
-          "texto": "La rama frágil se quiebra {fragil_s} s después de pisarla y vuelve a crecer a los 5 s.",
+          "texto": "La {plataforma} frágil se quiebra {fragil_s} s después de pisarla y {renace} a los 5 s.",
           "como_verificar": [
             {
               "campo": "rama_fragil_rota",
@@ -2972,6 +3446,78 @@
             "id": "tactil",
             "nombre": "táctil",
             "texto": "botones en pantalla: izquierda y derecha abajo a la izquierda, saltar abajo a la derecha. En el aire se puede corregir la dirección."
+          }
+        ],
+        "temas": [
+          {
+            "id": "arbol",
+            "nombre": "Árbol gigante",
+            "resumen": "una ardilla junta bellotas en las ramas",
+            "valores": {
+              "tema": "una ardilla recorre las ramas de un árbol gigante para juntar bellotas antes de que llegue el invierno.",
+              "estilo": "tronco marrón y hojas verdes al fondo, ardilla naranja de cola grande, bellotas doradas y hojas secas que giran.",
+              "peligros": "Hojas secas",
+              "peligros_corto": "hojas",
+              "renace": "vuelve a crecer",
+              "suelo": "suelo de musgo",
+              "jugadores": "ardillas",
+              "jugador": "ardilla",
+              "recogibles": "bellotas",
+              "recogible": "bellota",
+              "plataformas": "ramas",
+              "plataforma": "rama",
+              "por_el_lugar": "por el árbol"
+            }
+          },
+          {
+            "id": "cueva",
+            "nombre": "Cueva de cristal",
+            "resumen": "una lagartija junta luciérnagas en las repisas",
+            "valores": {
+              "tema": "una lagartija recorre las repisas de una cueva de cristal para juntar luciérnagas antes de que se apague la última antorcha.",
+              "estilo": "paredes de cristal violeta al fondo, lagartija verde de cola larga, luciérnagas amarillas y esporas que flotan girando.",
+              "peligros": "Esporas",
+              "peligros_corto": "esporas",
+              "renace": "vuelve a formarse",
+              "suelo": "suelo de arena",
+              "jugadores": "lagartijas",
+              "jugador": "lagartija",
+              "recogibles": "luciérnagas",
+              "recogible": "luciérnaga",
+              "plataformas": "repisas",
+              "plataforma": "repisa",
+              "por_el_lugar": "por la cueva"
+            },
+            "figuras": {
+              "jugador": "lagartija",
+              "premio": "luciernaga",
+              "peligro": "espora"
+            }
+          },
+          {
+            "id": "muelle",
+            "nombre": "Muelle viejo",
+            "resumen": "una nutria junta conchas en las tablas",
+            "valores": {
+              "tema": "una nutria recorre las tablas de un muelle viejo para juntar conchas antes de que suba la marea.",
+              "estilo": "muelle de madera gris sobre mar verde al fondo, nutria marrón de cola gruesa, conchas rosadas y redes de pesca que giran.",
+              "peligros": "Redes de pesca",
+              "peligros_corto": "redes",
+              "renace": "vuelve a aparecer",
+              "suelo": "suelo de piedra",
+              "jugadores": "nutrias",
+              "jugador": "nutria",
+              "recogibles": "conchas",
+              "recogible": "concha",
+              "plataformas": "tablas",
+              "plataforma": "tabla",
+              "por_el_lugar": "por el muelle"
+            },
+            "figuras": {
+              "jugador": "nutria",
+              "premio": "concha",
+              "peligro": "red"
+            }
           }
         ]
       },
@@ -3225,6 +3771,9 @@
               "estilo": "mesa de mármol, macarons redondos en rosa, celeste, verde, amarillo y lila, y una nube de azúcar al borrarse.",
               "item": "macaron",
               "items": "macarons"
+            },
+            "figuras": {
+              "pieza": "macaron"
             }
           },
           {
@@ -3236,6 +3785,9 @@
               "estilo": "caja de madera clara, botones redondos en rojo, azul, verde, amarillo y violeta, e hilos que vuelan al borrarse.",
               "item": "botón",
               "items": "botones"
+            },
+            "figuras": {
+              "pieza": "boton"
             }
           }
         ]
@@ -3265,21 +3817,21 @@
       ],
       "plantilla": {
         "idea": "Juego tipo carretera con tráfico (vista desde arriba), arcade clásico.",
-        "tema": "un repartidor de pizza en moto cruza la ciudad antes de que la pizza se enfríe.",
-        "objetivo": "recorrer la mayor distancia esquivando el tráfico y recogiendo cajas térmicas.",
+        "tema": "{tema}",
+        "objetivo": "recorrer la mayor distancia esquivando el tráfico y recogiendo {recargas}.",
         "controles": "{controles}",
         "reglas": [
           "Canvas de 480×720. Carretera de 4 carriles que se desplaza hacia abajo; la velocidad va de 120 a {vel_max} px/s según se acelere o frene.",
-          "Desde arriba aparecen autos lentos, camiones y taxis que a veces cambian de carril.",
-          "La barra de calor de la pizza baja {calor_baja} % por segundo; cada caja térmica la sube {caja_sube} %.",
-          "Si la moto choca o toca el borde, pierde una vida y queda invulnerable 2 s.",
+          "Desde arriba aparecen {trafico} que a veces cambian de carril.",
+          "La {barra_larga} baja {calor_baja} % por segundo; cada {recarga} la sube {caja_sube} %.",
+          "Si la {vehiculo} choca o toca el borde, pierde una vida y queda invulnerable 2 s.",
           "Cada 2000 m la carretera se angosta a 3 carriles durante 500 m."
         ],
-        "puntaje": "1 por metro, 100 por caja térmica y 50 por pasar muy cerca de un auto sin chocar.",
-        "vidas": "{vidas}. La partida también termina si la barra de calor llega a 0.",
-        "dificultad": "cada 1000 m hay un {aumento_trafico} % más de tráfico y los autos van más rápido.",
-        "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y barra de calor; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "asfalto gris con líneas blancas discontinuas, veredas con árboles y una moto roja con su caja de pizza."
+        "puntaje": "1 por metro, 100 por {recarga} y 50 por pasar muy cerca de {uno_del_trafico} sin chocar.",
+        "vidas": "{vidas}. La partida también termina si la {barra} llega a 0.",
+        "dificultad": "cada 1000 m hay un {aumento_trafico} % más de tráfico y {los_del_trafico} van más rápido.",
+        "pantallas": "inicio con los controles; juego con puntaje, distancia, vidas y {barra}; fin con el puntaje. Enter o clic para reintentar.",
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -3287,7 +3839,7 @@
         "vidas": "vidas que quedan",
         "distancia": "metros recorridos",
         "vel": "velocidad en px/s",
-        "calor": "barra de calor de 0 a 100",
+        "calor": "{barra} de 0 a 100",
         "carriles": "carriles abiertos ahora",
         "jugador": "{x, y} en px"
       },
@@ -3305,7 +3857,7 @@
         },
         {
           "id": "calor-inicial",
-          "texto": "La barra de calor empieza en 100.",
+          "texto": "La {barra} empieza en 100.",
           "como_verificar": [
             {
               "campo": "calor",
@@ -3316,7 +3868,7 @@
         },
         {
           "id": "calor-baja",
-          "texto": "La barra de calor baja con el tiempo.",
+          "texto": "La {barra} baja con el tiempo.",
           "como_verificar": [
             {
               "campo": "calor",
@@ -3327,7 +3879,7 @@
         },
         {
           "id": "calor-valido",
-          "texto": "La barra de calor siempre está entre 0 y 100.",
+          "texto": "La {barra} siempre está entre 0 y 100.",
           "como_verificar": [
             {
               "campo": "calor",
@@ -3361,7 +3913,7 @@
         },
         {
           "id": "en-pantalla",
-          "texto": "La moto nunca sale del canvas de 480 px de ancho.",
+          "texto": "La {vehiculo} nunca sale del canvas de 480 px de ancho.",
           "como_verificar": [
             {
               "campo": "jugador.x",
@@ -3475,12 +4027,73 @@
           {
             "id": "teclado",
             "nombre": "teclado",
-            "texto": "← → o A D mueven la moto de lado; ↑ o W acelera; ↓ o S frena."
+            "texto": "← → o A D mueven la {vehiculo} de lado; ↑ o W acelera; ↓ o S frena."
           },
           {
             "id": "tactil",
             "nombre": "táctil",
-            "texto": "tocar a los lados mueve la moto; mantener arriba acelera y abajo frena."
+            "texto": "tocar a los lados mueve la {vehiculo}; mantener arriba acelera y abajo frena."
+          }
+        ],
+        "temas": [
+          {
+            "id": "pizza",
+            "nombre": "Pizza caliente",
+            "resumen": "una moto reparte pizza antes de que se enfríe",
+            "valores": {
+              "tema": "un repartidor de pizza en moto cruza la ciudad antes de que la pizza se enfríe.",
+              "estilo": "asfalto gris con líneas blancas discontinuas, veredas con árboles y una moto roja con su caja de pizza.",
+              "barra_larga": "barra de calor de la pizza",
+              "barra": "barra de calor",
+              "recargas": "cajas térmicas",
+              "recarga": "caja térmica",
+              "trafico": "autos lentos, camiones y taxis",
+              "vehiculo": "moto",
+              "los_del_trafico": "los autos",
+              "uno_del_trafico": "un auto"
+            }
+          },
+          {
+            "id": "montana",
+            "nombre": "Correo de montaña",
+            "resumen": "una bicicleta baja la montaña con energía justa",
+            "valores": {
+              "tema": "una cartera en bicicleta baja por un camino de montaña antes de que se le acabe la energía.",
+              "estilo": "camino de tierra con líneas blancas gastadas, bordes con pinos y una bicicleta azul con alforjas.",
+              "barra_larga": "barra de energía de la ciclista",
+              "barra": "barra de energía",
+              "recargas": "botellas de agua",
+              "recarga": "botella de agua",
+              "trafico": "carretas lentas, rebaños y tractores",
+              "vehiculo": "bicicleta",
+              "los_del_trafico": "las carretas",
+              "uno_del_trafico": "una carreta"
+            },
+            "figuras": {
+              "jugador": "bici",
+              "premio": "botella"
+            }
+          },
+          {
+            "id": "helados",
+            "nombre": "Helados en la costanera",
+            "resumen": "una furgoneta de helados contra el calor",
+            "valores": {
+              "tema": "una furgoneta de helados cruza la costanera en pleno verano antes de que se derritan los helados.",
+              "estilo": "asfalto claro con líneas blancas discontinuas, veredas con palmeras y una furgoneta celeste con un cono gigante en el techo.",
+              "barra_larga": "barra de frío de los helados",
+              "barra": "barra de frío",
+              "recargas": "bolsas de hielo",
+              "recarga": "bolsa de hielo",
+              "trafico": "autos lentos, buses y bicicletas",
+              "vehiculo": "furgoneta",
+              "los_del_trafico": "los autos",
+              "uno_del_trafico": "un auto"
+            },
+            "figuras": {
+              "jugador": "furgoneta",
+              "premio": "hielo"
+            }
           }
         ]
       }
@@ -3504,21 +4117,21 @@
       ],
       "plantilla": {
         "idea": "Juego tipo aterrizaje con física, arcade clásico.",
-        "tema": "una sonda de rescate debe posarse en plataformas de una luna helada para recoger muestras.",
+        "tema": "{tema}",
         "objetivo": "aterrizar suave en las plataformas antes de quedarse sin combustible.",
         "controles": "{controles}",
         "reglas": [
           "Canvas de 800×600. Terreno montañoso al azar en cada intento, con 3 plataformas planas de distinto ancho.",
-          "Gravedad de {gravedad} px/s² hacia abajo. El motor empuja 100 px/s² hacia donde apunta la sonda y gasta 10 unidades de combustible por segundo; se empieza con {combustible}.",
-          "Aterrizaje correcto: velocidad vertical menor que {vel_vertical} px/s, horizontal menor que {vel_horizontal} px/s, inclinación menor que 10° y las dos patas sobre la plataforma. Si no, la sonda se estrella.",
+          "Gravedad de {gravedad} px/s² hacia abajo. El motor empuja 100 px/s² hacia donde apunta la {nave} y gasta 10 unidades de combustible por segundo; se empieza con {combustible}.",
+          "Aterrizaje correcto: velocidad vertical menor que {vel_vertical} px/s, horizontal menor que {vel_horizontal} px/s, inclinación menor que 10° y las dos patas sobre la plataforma. Si no, la {nave} se estrella.",
           "Las plataformas más angostas valen más: 50, 120 o 300 puntos, escrito encima de cada una.",
-          "Tras aterrizar o estrellarse, la sonda vuelve arriba con otro terreno. Estrellarse cuesta {castigo} unidades de combustible."
+          "Tras aterrizar o estrellarse, la {nave} vuelve arriba con otro terreno. Estrellarse cuesta {castigo} unidades de combustible."
         ],
         "puntaje": "el valor de la plataforma por cada aterrizaje, más 1 punto por cada 20 unidades de combustible que queden en ese momento.",
         "vidas": "sin vidas; la partida termina cuando se acaba el combustible.",
         "dificultad": "cada 3 aterrizajes la gravedad sube un 10 % y las plataformas se angostan.",
         "pantallas": "inicio con los controles; juego con puntaje, combustible, altura y velocidades; fin con el puntaje. Enter o clic para reintentar.",
-        "estilo": "cielo negro con estrellas, terreno de líneas celestes, llama naranja del motor y chispas al estrellarse."
+        "estilo": "{estilo}"
       },
       "estado": {
         "escena": "\"inicio\", \"juego\" o \"fin\"",
@@ -3708,12 +4321,50 @@
           {
             "id": "teclado",
             "nombre": "teclado",
-            "texto": "← → o A D rotan la sonda; ↑, W o Espacio encienden el motor."
+            "texto": "← → o A D rotan la {nave}; ↑, W o Espacio encienden el motor."
           },
           {
             "id": "tactil",
             "nombre": "táctil",
             "texto": "botones en pantalla para rotar a la izquierda, rotar a la derecha y encender el motor."
+          }
+        ],
+        "temas": [
+          {
+            "id": "luna",
+            "nombre": "Luna helada",
+            "resumen": "una sonda de rescate recoge muestras",
+            "valores": {
+              "tema": "una sonda de rescate debe posarse en plataformas de una luna helada para recoger muestras.",
+              "estilo": "cielo negro con estrellas, terreno de líneas celestes, llama naranja del motor y chispas al estrellarse.",
+              "nave": "sonda"
+            }
+          },
+          {
+            "id": "canon",
+            "nombre": "Cañón submarino",
+            "resumen": "una cápsula de buceo se posa en el fondo del mar",
+            "valores": {
+              "tema": "una cápsula de buceo debe posarse en plataformas de un cañón submarino para recoger muestras.",
+              "estilo": "agua azul muy oscura con partículas, terreno de líneas verde agua, burbujas blancas del motor y chispas al estrellarse.",
+              "nave": "cápsula"
+            },
+            "figuras": {
+              "jugador": "capsula"
+            }
+          },
+          {
+            "id": "jardin",
+            "nombre": "Jardín gigante",
+            "resumen": "una abeja mecánica se posa en un jardín gigante",
+            "valores": {
+              "tema": "una abeja mecánica debe posarse en plataformas de un jardín gigante para recoger polen.",
+              "estilo": "cielo rosado al atardecer, terreno de líneas verdes como tallos, chorro amarillo del motor y pétalos que saltan al estrellarse.",
+              "nave": "abeja"
+            },
+            "figuras": {
+              "jugador": "abeja"
+            }
           }
         ]
       },

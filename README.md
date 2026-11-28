@@ -298,8 +298,9 @@ nombre, resumen, características o texto nombran una marca de `config/marcas.js
 #### Opciones en vez de texto: la vista «Rápido»
 
 En «Crea un clásico» la vista por defecto es **⚡ rápido**:
-- **Tarjetas de tema:** solo en el laberinto, los bloques y los invasores. Hay 3 temas y la opción
-  **Propio**, para escribirlo con tus palabras.
+- **Tarjetas de tema:** en las 14 plantillas hay 3 temas y la opción **Propio**, para escribirlo con tus
+  palabras. Por ejemplo, la serpiente puede ser un tren de juguete, un ciempiés en un huerto o un dragón
+  de papel en una fiesta.
 - **Tres selectores:** dificultad (fácil, normal, difícil), ritmo (tranquilo, clásico, frenético) y
   controles.
 - **El editor de estilo de siempre** (ver [Diseño visual](#diseño-visual)).
@@ -317,7 +318,11 @@ que el diseño escribe Estilo. Debajo de los selectores se ven los números que 
     (teclado, mouse, táctil).
   - `temas`: el texto de Tema y de Estilo, y las palabras del tema (`{jugador}`, `{perseguidores}`,
     `{poder}`…). Todos los temas de una plantilla usan esas palabras con el mismo género y número,
-    así las reglas siguen bien escritas.
+    así las reglas siguen bien escritas. Las palabras del tema también van en los criterios, en los
+    controles («giran el colibrí») y en las descripciones del estado («lista de los corrales…»). Los
+    nombres de los campos del estado no cambian, porque los leen los criterios.
+  - `figuras` de cada tema: qué forma dibuja la vista previa del diseño para cada papel de la escena
+    (`{"jugador": "oveja", "balsa": "fardo"}`). El primer tema no las necesita: usa las de la escena.
 - **Por defecto no cambia nada:** con Normal + Clásico y los primeros controles y tema, el prompt es
   idéntico al de antes. `pruebas/prompts_de_referencia.json` guarda esos 14 textos y la prueba los
   compara letra por letra. Las opciones reemplazan texto de la plantilla, no lo agregan.
@@ -332,12 +337,14 @@ que el diseño escribe Estilo. Debajo de los selectores se ven los números que 
 - **Propiedad intelectual de los temas:** son propios (por ejemplo, un conejo que recoge zanahorias
   perseguido por comadrejas, o un espantapájaros contra una plaga de langostas). Evitan las figuras ya
   marcadas: bola que come, fantasmas, piezas de 4 bloques, gemas en columnas, plataformas rojas con
-  escaleras. La prueba pasa cada combinación por `config/marcas.json` y por los parecidos del diseño.
-  El tema propio es texto libre y usa los avisos que ya existen.
+  escaleras, y también las que solo dan aviso (ranas al cruzar el camino, gorilas con barriles). Los 22
+  temas nuevos (27 de noviembre de 2026) siguen las mismas reglas. La prueba pasa cada combinación por
+  `config/marcas.json` y por los parecidos del diseño. El tema propio es texto libre y usa los avisos
+  que ya existen.
 
-**Prueba:** `python -m pruebas.probar_plantillas --navegador` recorre las 405 combinaciones de las 14
+**Prueba:** `python -m pruebas.probar_plantillas --navegador` recorre las 891 combinaciones de las 14
 plantillas (dificultad × ritmo × controles × tema) y verifica:
-- que no queden espacios `{…}` sin llenar;
+- que no queden espacios `{…}` sin llenar, ni en el prompt, ni en los criterios, ni en el estado;
 - que el prompt no pase de 3.000 caracteres, también con el Estilo del editor de diseño (el más largo
   mide 2.789);
 - que no haya marcas ni parecidos con el diseño de fábrica, y que los números tengan sentido;
@@ -464,7 +471,8 @@ ladrillos, cápsulas y pelota. Cada ajuste tiene su **?**, como las secciones.
 Toma el tamaño del canvas y algunas cantidades de las reglas del prompt («Canvas de 800×600», «19×15
 casillas de 28 px», «4 filas × 9 medusas», «entre 3 y 6 carriles»). Las escenas siguen nuestras
 plantillas, no los clásicos: por ejemplo, 2 rocas en vez de 4 refugios, piezas de 3 frascos en L y ramas
-sin escaleras. Muestra el estilo; no es el juego.
+sin escaleras. Muestra el estilo; no es el juego. Dibuja las figuras del tema elegido en «Rápido»: el
+colibrí y las frutas, la oveja y los fardos, el dragón de papel y las velas.
 
 ### Reglas de diseño arcade
 

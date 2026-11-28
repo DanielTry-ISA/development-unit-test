@@ -225,7 +225,7 @@ async def create_run(req: RunRequest):
         # la plantilla: quedan en la solicitud para que la corrida no dependa de cambios futuros.
         if tipo.get("criterios"):
             criteria, omitted = clasicos.criteria_for(tipo, opts, personal)
-            request |= {"criterios": criteria, "estado": tipo.get("estado") or {}}
+            request |= {"criterios": criteria, "estado": clasicos.estado_for(tipo, opts)}
             if tipo.get("pruebas"):
                 request["pruebas"] = tipo["pruebas"]
             if omitted:

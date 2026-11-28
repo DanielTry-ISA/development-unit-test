@@ -106,6 +106,12 @@ def python_checks(catalog: dict, extra_estilo: dict[str, str] | None = None) -> 
                         problems.append(f"{label}: criterio {c['id']}: {bad}")
             if omitted:
                 problems.append(f"{label}: se omitieron criterios sin edición manual: {omitted}")
+            # El estado lleva {x, y} y {x} propios: solo cuentan los espacios de las opciones.
+            slots = set(clasicos.option_values(tipo["opciones"], opts))
+            left_state = sorted({n for v in clasicos.estado_for(tipo, opts).values()
+                                 for n in clasicos.PLACEHOLDER_RE.findall(v) if n in slots})
+            if left_state:
+                problems.append(f"{label}: estado con espacios sin llenar {left_state}")
             problems += [f"{label}: {p}" for p in number_sanity(tipo, clasicos.option_values(tipo["opciones"], opts))]
     return total, problems
 

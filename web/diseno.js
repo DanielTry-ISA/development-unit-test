@@ -651,6 +651,309 @@ window.Diseno = (() => {
     },
   };
 
+  // ── figuras de los temas ──────────────────────────────────────────
+  // config/clasicos.json → temas[].figuras: papel de la escena → forma. Todas con la misma firma: centro
+  // (x, y), tamaño s (≈ radio), color c, tiempo t y, para las que llenan una casilla, ancho y alto.
+  // Sin figuras (el primer tema o el propio), la escena dibuja las suyas de siempre.
+  const ell = (p, x, y, rx, ry, c, o) => {
+    const pts = [];
+    for (let i = 0; i < 12; i++) pts.push(x + Math.cos((i / 12) * TAU) * rx, y + Math.sin((i / 12) * TAU) * ry);
+    p.poly(pts, c, o);
+  };
+  const FIG = {
+    semilla: (p, x, y, s, c) => p.poly([x, y - s * 1.3, x + s * 0.8, y, x, y + s * 1.1, x - s * 0.8, y], c),
+    gota: (p, x, y, s, c) => S.drop(p, x, y + s * 0.4, s * 0.85, c),
+    hielo: (p, x, y, s, c, t, w = s * 1.8, hh = s * 1.8) => {
+      p.rect(x - w / 2, y - hh / 2, w, hh, c);
+      p.line(x - w * 0.3, y + hh * 0.2, x - w * 0.05, y - hh * 0.25, p.sh(c, 0.35), 2);
+    },
+    bombon: (p, x, y, s, c, t, w = s * 2, hh = s * 2) => {
+      ell(p, x, y, w * 0.45, hh * 0.55, c);
+      p.dot(x - w * 0.15, y - hh * 0.15, Math.max(2, hh * 0.2), p.sh(c, 0.35));
+    },
+    colibri: (p, x, y, s, c, t) => {
+      const f = Math.sin(t * 30) * s * 0.5;
+      p.poly([x, y, x - s * 0.9, y - s * 0.6 - f, x - s * 0.3, y + s * 0.1], p.sh(c, 0.15));
+      p.poly([x, y, x + s * 0.9, y - s * 0.6 - f, x + s * 0.3, y + s * 0.1], p.sh(c, 0.15));
+      ell(p, x, y + s * 0.1, s * 0.35, s * 0.6, c);
+      p.line(x, y - s * 0.5, x, y - s * 1.2, p.sh(c, -0.3), 2);
+    },
+    remolcador: (p, x, y, s, c) => {
+      p.poly([x - s, y, x + s, y, x + s * 0.7, y + s * 0.6, x - s * 0.7, y + s * 0.6], c);
+      p.rect(x - s * 0.4, y - s * 0.6, s * 0.8, s * 0.6, p.sh(c, -0.2));
+      p.rect(x - s * 0.1, y - s * 1, s * 0.2, s * 0.4, p.sh(c, -0.4), { flat: true });
+    },
+    fruta: (p, x, y, s, c) => {
+      p.circle(x, y, s, c);
+      p.poly([x, y - s * 0.9, x + s * 0.5, y - s * 1.4, x + s * 0.2, y - s * 0.85], p.mix("premio", "fondo", 0.2), { flat: true });
+    },
+    caja: (p, x, y, s, c, t) => {
+      const a = t * 0.4, pts = [];
+      for (let i = 0; i < 4; i++) pts.push(x + Math.cos(a + (i * TAU) / 4) * s, y + Math.sin(a + (i * TAU) / 4) * s);
+      p.poly(pts, c);
+      p.line(pts[0], pts[1], pts[4], pts[5], p.sh(c, -0.3), 2);
+    },
+    raya: (p, x, y, s, c, t) => {
+      const f = Math.sin(t * 6) * s * 0.2;
+      p.poly([x, y - s * 0.7, x + s * 1.2, y + f, x, y + s * 0.5, x - s * 1.2, y + f], c);
+      p.line(x, y + s * 0.5, x, y + s * 1.5, c, 2);
+    },
+    cometa: (p, x, y, s, c, t) => {
+      p.poly([x, y - s * 1.1, x + s * 0.7, y - s * 0.1, x, y + s * 0.9, x - s * 0.7, y - s * 0.1], c);
+      p.line(x - s * 0.7, y - s * 0.1, x + s * 0.7, y - s * 0.1, p.sh(c, -0.3), 2);
+      const sw = Math.sin(t * 5) * s * 0.3;
+      p.line(x, y + s * 0.9, x + sw, y + s * 1.6, "acento", 2);
+      p.line(x + sw, y + s * 1.6, x - sw, y + s * 2.2, "acento", 2);
+    },
+    pez: (p, x, y, s, c, t) => {
+      const f = Math.sin(t * 8) * s * 0.25;
+      p.poly([x - s * 0.7, y, x - s * 1.4, y - s * 0.5 + f, x - s * 1.4, y + s * 0.5 + f], p.sh(c, -0.12));
+      ell(p, x, y, s, s * 0.55, c);
+      p.dot(x + s * 0.5, y - s * 0.1, Math.max(2, s * 0.2), p.c("fondo"));
+    },
+    pajaro: (p, x, y, s, c, t) => {
+      const f = Math.sin(t * 9) * s * 0.6;
+      p.line(x, y, x - s * 1.1, y - f, c, Math.max(2, s * 0.25));
+      p.line(x, y, x + s * 1.1, y - f, c, Math.max(2, s * 0.25));
+      p.circle(x, y + s * 0.1, s * 0.45, c);
+      p.poly([x + s * 0.35, y + s * 0.05, x + s * 0.75, y + s * 0.2, x + s * 0.35, y + s * 0.3], "premio", { flat: true });
+    },
+    granizo: (p, x, y, s, c) => {
+      p.circle(x, y, s, c);
+      p.dot(x - s * 0.3, y - s * 0.3, Math.max(2, s * 0.35), p.sh(c, 0.4));
+    },
+    meteorito: (p, x, y, s, c, t) => S.rock(p, x, y, s * 1.1, c, 7, t),
+    granero: (p, x, y, s, c) => {
+      p.rect(x - s, y - s * 0.4, s * 2, s * 1.2, c);
+      p.poly([x - s * 1.15, y - s * 0.4, x, y - s * 1.3, x + s * 1.15, y - s * 0.4], "hud", { flat: true });
+      p.rect(x - s * 0.3, y + s * 0.2, s * 0.6, s * 0.6, p.sh(c, -0.35), { flat: true });
+    },
+    castillo: (p, x, y, s, c) => {
+      p.rect(x - s, y - s * 0.3, s * 2, s * 1.1, c);
+      for (const dx of [-0.8, 0, 0.8]) p.rect(x + dx * s - s * 0.25, y - s * (dx ? 0.8 : 1.1), s * 0.5, s * 0.6, c);
+    },
+    platillo: (p, x, y, s, c) => {
+      p.circle(x, y - s * 0.2, s * 0.45, p.mix(c, "hud", 0.4));
+      ell(p, x, y, s * 1.1, s * 0.35, c);
+    },
+    burbuja: (p, x, y, s, c) => {
+      p.ring(x, y, s, c, 3);
+      p.dot(x - s * 0.35, y - s * 0.35, Math.max(2, s * 0.25), "hud");
+    },
+    cohete: (p, x, y, s, c) => {
+      p.rect(x - s * 0.35, y - s * 0.6, s * 0.7, s * 1.3, c);
+      p.poly([x - s * 0.35, y - s * 0.6, x, y - s * 1.3, x + s * 0.35, y - s * 0.6], p.sh(c, -0.25), { flat: true });
+      p.poly([x - s * 0.35, y + s * 0.3, x - s * 0.75, y + s * 0.8, x - s * 0.35, y + s * 0.7], p.sh(c, -0.25), { flat: true });
+      p.poly([x + s * 0.35, y + s * 0.3, x + s * 0.75, y + s * 0.8, x + s * 0.35, y + s * 0.7], p.sh(c, -0.25), { flat: true });
+    },
+    concha: (p, x, y, s, c) => {
+      const pts = [x, y + s * 0.6];
+      for (let i = 0; i <= 8; i++) { const a = Math.PI + (i / 8) * Math.PI; pts.push(x + Math.cos(a) * s, y + Math.sin(a) * s * 0.9); }
+      p.poly(pts, c);
+      for (let i = 1; i < 4; i++) { const a = Math.PI + (i / 4) * Math.PI; p.line(x, y + s * 0.6, x + Math.cos(a) * s * 0.85, y + Math.sin(a) * s * 0.75, p.sh(c, -0.3), 2); }
+    },
+    cometa_astro: (p, x, y, s, c, t) => {
+      p.line(x - s * 2, y - s * 0.4, x - s * 0.5, y, p.mix(c, "fondo", 0.4), 3);
+      S.star(p, x, y, s, c, t);
+    },
+    carreta: (p, x, y, s, c) => {
+      p.rect(x - s, y - s * 0.3, s * 2, s * 0.6, c);
+      p.poly([x - s * 0.1, y - s * 0.3, x - s * 0.1, y - s * 1.6, x + s * 0.8, y - s * 0.5], "hud", { flat: true });
+      p.circle(x - s * 0.6, y + s * 0.4, s * 0.3, p.sh(c, -0.35));
+      p.circle(x + s * 0.6, y + s * 0.4, s * 0.3, p.sh(c, -0.35));
+    },
+    moto: (p, x, y, s, c) => {
+      p.rect(x - s, y - s * 0.3, s * 1.7, s * 0.55, c);
+      p.poly([x + s * 0.3, y - s * 0.3, x + s * 0.7, y - s * 0.8, x + s * 0.8, y - s * 0.3], p.mix(c, "hud", 0.5), { flat: true });
+      p.line(x - s * 1.1, y + s * 0.45, x + s * 0.9, y + s * 0.45, p.sh(c, -0.35), 3);
+      p.line(x + s * 0.9, y + s * 0.45, x + s * 1.1, y + s * 0.2, p.sh(c, -0.35), 3);
+    },
+    cactus: (p, x, y, s, c) => {
+      p.rect(x - s * 0.25, y - s * 1.1, s * 0.5, s * 2.1, c);
+      p.rect(x - s * 0.75, y - s * 0.5, s * 0.5, s * 0.25, c, { flat: true });
+      p.rect(x - s * 0.75, y - s * 0.9, s * 0.22, s * 0.6, c, { flat: true });
+      p.rect(x + s * 0.25, y - s * 0.2, s * 0.45, s * 0.25, c, { flat: true });
+      p.rect(x + s * 0.5, y - s * 0.6, s * 0.22, s * 0.6, c, { flat: true });
+    },
+    tempano: (p, x, y, s, c) => p.poly([x - s, y + s * 0.6, x - s * 0.6, y - s * 0.5, x, y - s * 0.9, x + s * 0.7, y - s * 0.4, x + s, y + s * 0.6], p.mix(c, "hud", 0.45)),
+    tortuga: (p, x, y, s, c) => {
+      for (const [dx, dy] of [[-0.7, 0.5], [0.7, 0.5], [-0.7, -0.4], [0.7, -0.4]]) p.circle(x + dx * s, y + dy * s, s * 0.25, p.sh(c, -0.2));
+      p.circle(x, y - s * 1, s * 0.35, p.sh(c, -0.2));
+      ell(p, x, y, s * 0.8, s * 0.9, c);
+      p.ring(x, y, s * 0.4, p.sh(c, -0.35), 2);
+    },
+    oveja: (p, x, y, s, c) => {
+      for (const [dx, dy] of [[-0.5, 0.2], [0.5, 0.2], [0, -0.3], [0, 0.5]]) p.circle(x + dx * s, y + dy * s, s * 0.55, p.mix(c, "hud", 0.6));
+      p.circle(x, y - s * 0.9, s * 0.35, p.sh(c, -0.4));
+    },
+    tronco: (p, x, y, s, c, t, w = s * 2, hh = s * 0.7) => {
+      p.rect(x - w / 2, y - hh / 2, w, hh, p.mix("escenario", "enemigo", 0.5));
+      p.circle(x + w / 2, y, hh / 2, p.sh(p.mix("escenario", "enemigo", 0.5), 0.2));
+    },
+    fardo: (p, x, y, s, c, t, w = s * 2, hh = s * 0.8) => {
+      p.rect(x - w / 2, y - hh / 2, w, hh, p.mix("premio", "escenario", 0.3));
+      for (const u of [-0.25, 0.25]) p.line(x + u * w, y - hh / 2, x + u * w, y + hh / 2, p.sh(p.mix("premio", "escenario", 0.3), -0.35), 2);
+    },
+    tractor: (p, x, y, s, c, t, w = s * 2, hh = s * 1.2) => {
+      p.rect(x - w * 0.45, y - hh * 0.35, w * 0.9, hh * 0.5, c);
+      p.rect(x - w * 0.1, y - hh * 0.7, w * 0.35, hh * 0.4, p.sh(c, -0.2));
+      p.circle(x - w * 0.3, y + hh * 0.2, hh * 0.32, p.sh("fondo", -0.1));
+      p.circle(x + w * 0.32, y + hh * 0.25, hh * 0.2, p.sh("fondo", -0.1));
+    },
+    ciempies: (p, x, y, s, c) => {
+      p.line(x - s * 1.1, y, x + s * 1.1, y, p.sh(c, -0.35), 2);
+      p.circle(x, y, s * 0.85, c);
+    },
+    farolillo: (p, x, y, s, c) => {
+      ell(p, x, y, s * 0.75, s * 0.95, c);
+      p.rect(x - s * 0.45, y - s * 1.05, s * 0.9, s * 0.25, p.sh(c, -0.4), { flat: true });
+      p.rect(x - s * 0.45, y + s * 0.8, s * 0.9, s * 0.25, p.sh(c, -0.4), { flat: true });
+    },
+    hoja: (p, x, y, s, c, t) => {
+      const a = Math.sin(t * 2) * 0.3;
+      const pt = (dx, dy) => [x + dx * Math.cos(a) - dy * Math.sin(a), y + dx * Math.sin(a) + dy * Math.cos(a)];
+      p.poly([...pt(0, -s * 1.1), ...pt(s * 0.6, 0), ...pt(0, s * 1.1), ...pt(-s * 0.6, 0)], c);
+      p.line(...pt(0, -s * 0.9), ...pt(0, s * 0.9), p.sh(c, -0.3), 2);
+    },
+    vela: (p, x, y, s, c, t) => {
+      p.rect(x - s * 0.3, y - s * 0.3, s * 0.6, s * 1.2, "hud");
+      p.poly([x, y - s * (1.2 + Math.sin(t * 12) * 0.15), x + s * 0.3, y - s * 0.5, x - s * 0.3, y - s * 0.5], c);
+    },
+    hongo: (p, x, y, s, c) => {
+      p.rect(x - s * 0.25, y, s * 0.5, s * 0.8, "hud", { flat: true });
+      const pts = [x - s, y + s * 0.1];
+      for (let i = 0; i <= 6; i++) { const a = Math.PI + (i / 6) * Math.PI; pts.push(x + Math.cos(a) * s, y + Math.sin(a) * s * 0.9); }
+      p.poly(pts, c);
+    },
+    charco: (p, x, y, s, c) => {
+      ell(p, x, y, s, s * 0.55, c);
+      p.line(x - s * 0.4, y - s * 0.1, x + s * 0.1, y - s * 0.1, p.sh(c, 0.35), 2);
+    },
+    lagartija: (p, x, y, s, c, t) => {
+      const w = Math.sin(t * 8) * s * 0.3;
+      p.line(x - s * 0.9, y, x - s * 2, y + w, c, Math.max(2, s * 0.3));
+      for (const dx of [-0.5, 0.5]) { p.line(x + dx * s, y, x + dx * s - s * 0.3, y + s * 0.6, c, 2); p.line(x + dx * s, y, x + dx * s + s * 0.3, y - s * 0.6, c, 2); }
+      ell(p, x, y, s * 1.1, s * 0.4, c);
+      p.circle(x + s * 1.2, y - s * 0.1, s * 0.4, c);
+    },
+    nutria: (p, x, y, s, c) => {
+      p.line(x - s * 0.8, y + s * 0.4, x - s * 1.8, y + s * 0.7, p.sh(c, -0.1), Math.max(3, s * 0.45));
+      ell(p, x, y, s * 1.05, s * 0.75, c);
+      p.circle(x + s * 0.8, y - s * 0.6, s * 0.5, c);
+      p.dot(x + s * 0.95, y - s * 0.7, Math.max(2, s * 0.18), p.c("fondo"));
+    },
+    luciernaga: (p, x, y, s, c, t) => {
+      p.ring(x, y, s * (1.2 + Math.sin(t * 6) * 0.2), p.mix(c, "fondo", 0.5), 2);
+      p.circle(x, y, s * 0.55, c);
+      p.circle(x - s * 0.5, y - s * 0.5, s * 0.35, p.mix("hud", "fondo", 0.4), { flat: true });
+      p.circle(x + s * 0.5, y - s * 0.5, s * 0.35, p.mix("hud", "fondo", 0.4), { flat: true });
+    },
+    espora: (p, x, y, s, c, t) => {
+      for (let i = 0; i < 6; i++) { const a = t * 2 + (i / 6) * TAU; p.dot(x + Math.cos(a) * s, y + Math.sin(a) * s, Math.max(2, s * 0.3), c); }
+      p.circle(x, y, s * 0.5, c);
+    },
+    red: (p, x, y, s, c, t) => {
+      const a = t * 1.5;
+      const pt = (dx, dy) => [x + dx * Math.cos(a) - dy * Math.sin(a), y + dx * Math.sin(a) + dy * Math.cos(a)];
+      for (const u of [-0.5, 0, 0.5]) { p.line(...pt(u * s, -s), ...pt(u * s, s), c, 2); p.line(...pt(-s, u * s), ...pt(s, u * s), c, 2); }
+    },
+    bici: (p, x, y, s, c, t, w = s, hh = s * 2) => {
+      p.ring(x, y - hh * 0.32, w * 0.3, p.sh(c, -0.4), 3);
+      p.ring(x, y + hh * 0.32, w * 0.3, p.sh(c, -0.4), 3);
+      p.line(x, y - hh * 0.32, x, y + hh * 0.32, c, 3);
+      p.line(x - w * 0.4, y - hh * 0.2, x + w * 0.4, y - hh * 0.2, c, 3);
+      p.circle(x, y, w * 0.28, "hud");
+    },
+    furgoneta: (p, x, y, s, c, t, w = s, hh = s * 2) => {
+      S.car(p, x, y, w, hh, c, true);
+      p.poly([x - w * 0.2, y - hh * 0.05, x + w * 0.2, y - hh * 0.05, x, y + hh * 0.3], "premio", { flat: true });
+      p.circle(x, y - hh * 0.1, w * 0.22, "hud");
+    },
+    botella: (p, x, y, s, c) => {
+      p.rect(x - s * 0.45, y - s * 0.5, s * 0.9, s * 1.4, c);
+      p.rect(x - s * 0.2, y - s * 1, s * 0.4, s * 0.5, p.sh(c, -0.2), { flat: true });
+    },
+    capsula: (p, x, y, s, c) => {
+      p.line(x - s * 0.7, y + s * 0.4, x - s * 1.2, y + s * 1.2, c, 2);
+      p.line(x + s * 0.7, y + s * 0.4, x + s * 1.2, y + s * 1.2, c, 2);
+      p.circle(x, y, s, c);
+      p.circle(x, y, s * 0.45, p.mix("fondo", "hud", 0.5), { flat: true });
+    },
+    abeja: (p, x, y, s, c, t) => {
+      const f = Math.sin(t * 25) * s * 0.2;
+      p.circle(x - s * 0.5, y - s * 0.8 - f, s * 0.5, p.mix("hud", "fondo", 0.3), { flat: true });
+      p.circle(x + s * 0.5, y - s * 0.8 - f, s * 0.5, p.mix("hud", "fondo", 0.3), { flat: true });
+      ell(p, x, y, s * 1.1, s * 0.7, c);
+      for (const u of [-0.3, 0.2]) p.rect(x + u * s, y - s * 0.65, s * 0.22, s * 1.3, p.sh(c, -0.6), { flat: true });
+      p.line(x - s * 0.5, y + s * 0.6, x - s * 0.8, y + s * 1.2, c, 2);
+      p.line(x + s * 0.5, y + s * 0.6, x + s * 0.8, y + s * 1.2, c, 2);
+    },
+    conejo: (p, x, y, s, c) => {
+      p.rect(x - s * 0.55, y - s * 1.9, s * 0.35, s * 1.2, c);
+      p.rect(x + s * 0.2, y - s * 1.9, s * 0.35, s * 1.2, c);
+      p.circle(x, y, s, c);
+      p.dot(x + s * 0.35, y - s * 0.15, Math.max(2, s * 0.25), p.c("fondo"));
+    },
+    cangrejo: (p, x, y, s, c) => {
+      for (const dx of [-1, 1]) {
+        p.line(x + dx * s * 0.6, y + s * 0.3, x + dx * s * 1.3, y + s * 0.8, c, 2);
+        p.circle(x + dx * s * 1.15, y - s * 0.55, s * 0.35, c);
+      }
+      ell(p, x, y, s, s * 0.7, c);
+      p.dot(x - s * 0.3, y - s * 0.5, Math.max(2, s * 0.22), p.c("fondo"));
+      p.dot(x + s * 0.3, y - s * 0.5, Math.max(2, s * 0.22), p.c("fondo"));
+    },
+    comadreja: (p, x, y, s, c) => {
+      p.line(x - s * 0.8, y + s * 0.2, x - s * 1.7, y - s * 0.3, c, Math.max(2, s * 0.3));
+      ell(p, x, y, s * 1.1, s * 0.6, c);
+      p.circle(x + s * 0.9, y - s * 0.4, s * 0.45, c);
+      p.dot(x + s * 1.05, y - s * 0.5, Math.max(2, s * 0.2), p.c("fondo"));
+    },
+    zanahoria: (p, x, y, s, c) => {
+      p.poly([x - s * 0.45, y - s * 0.5, x + s * 0.45, y - s * 0.5, x, y + s], c);
+      p.line(x, y - s * 0.5, x - s * 0.3, y - s * 1.1, "escenario", 2);
+      p.line(x, y - s * 0.5, x + s * 0.3, y - s * 1.1, "escenario", 2);
+    },
+    perla: (p, x, y, s, c) => {
+      p.circle(x, y, s * 0.8, p.mix(c, "hud", 0.5));
+      p.dot(x - s * 0.25, y - s * 0.25, Math.max(2, s * 0.3), "hud");
+    },
+    langosta: (p, x, y, s, c, ph) => {
+      const f = Math.sin(ph * 2) * s * 0.3;
+      p.poly([x, y, x - s * 1.4, y - s * 0.5 - f, x - s * 0.6, y + s * 0.3], p.sh(c, 0.12));
+      p.poly([x, y, x + s * 1.4, y - s * 0.5 - f, x + s * 0.6, y + s * 0.3], p.sh(c, 0.12));
+      ell(p, x, y, s * 0.5, s * 1, c);
+      p.line(x - s * 0.3, y + s * 0.6, x - s * 0.9, y + s * 1.2, c, 2);
+      p.line(x + s * 0.3, y + s * 0.6, x + s * 0.9, y + s * 1.2, c, 2);
+    },
+    espantapajaros: (p, x, y, s, c) => {
+      p.line(x, y - s * 0.6, x, y + s * 1.6, p.sh(c, -0.3), 3);
+      p.line(x - s * 1.2, y + s * 0.2, x + s * 1.2, y + s * 0.2, c, 4);
+      p.circle(x, y - s * 0.7, s * 0.5, "premio");
+      p.poly([x - s * 0.8, y - s * 1.05, x + s * 0.8, y - s * 1.05, x, y - s * 1.8], c);
+    },
+    trineo: (p, x, y, s, c) => {
+      p.rect(x - s, y - s * 0.4, s * 2, s * 0.6, c);
+      p.line(x - s * 1.1, y + s * 0.5, x + s * 1.1, y + s * 0.5, p.sh(c, -0.35), 3);
+      p.line(x + s * 1.1, y + s * 0.5, x + s * 1.3, y + s * 0.1, p.sh(c, -0.35), 3);
+    },
+    nube: (p, x, y, s, c, ph) => {
+      const k = 1 + Math.sin(ph) * 0.06;
+      for (const [dx, dy, r] of [[-0.6, 0.15, 0.55], [0.6, 0.15, 0.55], [0, -0.2, 0.75]]) p.circle(x + dx * s * k, y + dy * s, r * s, c);
+    },
+    macaron: (p, x, y, s, c) => {
+      ell(p, x, y - s * 0.35, s * 0.85, s * 0.42, c);
+      ell(p, x, y + s * 0.35, s * 0.85, s * 0.42, c);
+      p.rect(x - s * 0.75, y - s * 0.12, s * 1.5, s * 0.24, "hud", { flat: true });
+    },
+    boton: (p, x, y, s, c) => {
+      p.circle(x, y, s * 0.85, c);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) p.dot(x + dx * s * 0.22, y + dy * s * 0.22, Math.max(2, s * 0.18), p.c("fondo"));
+    },
+  };
+  let themeFig = {};  // las figuras del tema elegido, leídas una vez por cuadro
+  const fig = (slot) => FIG[themeFig[slot]] || null;
+
   // Partículas, «+puntos» y anillo, según la opción de efectos.
   function burst(p, x, y, t, c, pts = "+10") {
     if (d.efectos === "sobrio") return;
@@ -791,8 +1094,13 @@ window.Diseno = (() => {
       p.rect(0, top, wall, H, "escenario");
       p.rect(W - wall, top, wall, H, "escenario");
       const cols = 10, rows = 6, bw = (W - wall * 2) / cols, bh = H * 0.032, y0 = H * 0.13;
+      const fl = fig("ladrillo"), fb = fig("bola");
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         if (r > 2 && (r * 7 + c * 3) % 11 === 0) continue;
+        if (fl) {
+          fl(p, wall + (c + 0.5) * bw, y0 + r * (bh + 4) + bh / 2, bh / 2, p.c("enemigo", r), t, bw - 4, bh);
+          continue;
+        }
         p.rect(wall + c * bw + 2, y0 + r * (bh + 4), bw - 4, bh, p.c("enemigo", r), r < 2 ? {} : { flat: false });
         if (r < 2) p.rect(wall + c * bw + 5, y0 + r * (bh + 4) + 3, bw - 10, bh - 6, p.sh(p.c("enemigo", r), -0.12), { flat: true });
       }
@@ -802,7 +1110,8 @@ window.Diseno = (() => {
       for (let i = 3; i > 0; i--) {
         p.circle(bx - Math.cos(t * 2.1) * i * 7, by + Math.sin(t * 1.7) * i * 6, 6 - i, p.mix("acento", "fondo", 0.2 + i * 0.2), { flat: true });
       }
-      p.circle(bx, by, 6, "acento");
+      if (fb) fb(p, bx, by, 7, "acento", t);
+      else p.circle(bx, by, 6, "acento");
       const cy = H * 0.4 + ((t * 90) % (H * 0.45));
       p.rect(W * 0.27, cy, W * 0.07, H * 0.022, "premio");
       burst(p, wall + 4.5 * bw, y0 + 3 * (bh + 4) + bh / 2, t, p.c("enemigo", 3));
@@ -817,19 +1126,21 @@ window.Diseno = (() => {
       const dx = Math.min(W * 0.085, (W * 0.66) / (cols - 1)), dy = H * 0.075, s = Math.min(W * 0.022, dx * 0.32);
       const ox = (W - dx * (cols - 1)) / 2 + Math.sin(t * 0.6) * W * 0.07, oy = H * 0.16;
       const diver = [0, cols - 3], u = (t * 0.32) % 1;
+      const enemy = fig("enemigo") || S.jelly, fj = fig("jugador");
+      const player = (pp, x, y, sz) => (fj ? fj(pp, x, y - sz * 1.2, sz * 1.2, "jugador", t) : S.lighthouse(pp, x, y, sz, "jugador"));
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         if (r === diver[0] && c === diver[1]) continue;
         if (r === 1 && c === 2) continue;
-        S.jelly(p, ox + c * dx, oy + r * dy, s, p.c("enemigo", Math.min(2, Math.floor((r * 3) / rows))), t * 3 + r * 0.7 + c * 0.45);
+        enemy(p, ox + c * dx, oy + r * dy, s, p.c("enemigo", Math.min(2, Math.floor((r * 3) / rows))), t * 3 + r * 0.7 + c * 0.45);
       }
       const px = W / 2 + Math.sin(t * 1.1) * W * 0.3, py = H * 0.93;
       if (u < 0.92) {
         const x0 = ox + diver[1] * dx, y0 = oy, cx = x0 + W * 0.3, cy = H * 0.45, x1 = px, y1 = py - s * 3;
         const k = 1 - u;
-        S.jelly(p, k * k * x0 + 2 * k * u * cx + u * u * x1, k * k * y0 + 2 * k * u * cy + u * u * y1, s * 1.1, "premio", t * 5);
+        enemy(p, k * k * x0 + 2 * k * u * cx + u * u * x1, k * k * y0 + 2 * k * u * cy + u * u * y1, s * 1.1, "premio", t * 5);
       }
       [[0.3, 2, 5], [0.7, 4, 3]].forEach(([x, seed, chips]) => S.boulder(p, W * x, H * 0.8, W * 0.075, H * 0.04, "escenario", seed, chips));
-      S.lighthouse(p, px, py, s, "jugador");
+      player(p, px, py, s);
       for (let i = 0; i < 2; i++) {
         const sy = py - s * 3 - ((t * 420 + i * H * 0.3) % (H * 0.6));
         p.rect(px - 1.5, sy, 3, 16, "acento", { solid: true, flat: true });
@@ -837,36 +1148,43 @@ window.Diseno = (() => {
       const gx = ox + 5 * dx, gy = oy + (rows - 1) * dy + H * 0.06 + ((t * 110) % (H * 0.4));
       S.drop(p, gx, gy, Math.max(3, s * 0.3), p.mix("enemigo", "hud", 0.35));
       burst(p, ox + 2 * dx, oy + dy, t, p.c("enemigo"), "+15");
-      return { level: "Oleada 3", life: (pp, x, y, sz) => S.lighthouse(pp, x, y + sz * 0.9, sz * 0.45, "jugador") };
+      return { level: "Oleada 3", life: (pp, x, y, sz) => player(pp, x, y + sz * 0.9, sz * 0.45) };
     },
     asteroides(p, W, H, t) {
       background(p, W, H, t, { dir: "left" });
       const R = rng(5);
       const sizes = [48, 44, 30, 28, 26, 16, 14, 14];
+      const fe = fig("enemigo"), fj = fig("jugador");
+      const ship = (pp, x, y, sz, ang) => (fj ? fj(pp, x, y, sz, "jugador", t) : S.ship(pp, x, y, sz, "jugador", ang));
       sizes.forEach((r, i) => {
         const x = ((R() * W + t * (R() * 40 - 20)) % W + W) % W, y = ((R() * H + t * (R() * 30 - 15)) % H + H) % H;
-        S.rock(p, x, y, r * (W / 800), p.c("enemigo", r > 40 ? 0 : r > 20 ? 1 : 2), 100 + i, t * 0.3 * (i % 2 ? 1 : -1));
+        const c = p.c("enemigo", r > 40 ? 0 : r > 20 ? 1 : 2);
+        if (fe) fe(p, x, y, r * (W / 800) * 0.8, c, t * 0.3 * (i % 2 ? 1 : -1) + i);
+        else S.rock(p, x, y, r * (W / 800), c, 100 + i, t * 0.3 * (i % 2 ? 1 : -1));
       });
       const ang = t * 0.8, cx = W / 2, cy = H / 2, s = W * 0.022;
       if (t % 1 < 0.6) {
         const bx = cx - Math.sin(ang) * s * 1.1, by = cy + Math.cos(ang) * s * 1.1;
         p.circle(bx, by, s * 0.4, p.mix("acento", "enemigo", 0.4), { flat: true });
       }
-      S.ship(p, cx, cy, s, "jugador", ang);
+      ship(p, cx, cy, s, ang);
       for (let i = 0; i < 3; i++) {
         const r = ((t * 380) % 220) + 24 + i * 70;
         p.dot(cx + Math.sin(ang) * r, cy - Math.cos(ang) * r, 4, "acento");
       }
       p.poly([W * 0.78, H * 0.22 - 12, W * 0.78 + 10, H * 0.22, W * 0.78, H * 0.22 + 12, W * 0.78 - 10, H * 0.22], "premio");
       burst(p, W * 0.25, H * 0.7, t, p.c("enemigo"), "+25");
-      return { level: "Oleada 4", life: (pp, x, y, sz) => S.ship(pp, x, y, sz, "jugador") };
+      return { level: "Oleada 4", life: (pp, x, y, sz) => ship(pp, x, y, sz, 0) };
     },
     "nave-con-scroll"(p, W, H, t) {
       background(p, W, H, t, { dir: "down" });
       const f = Math.floor(t * 6) % 2;
+      const fe = fig("enemigo"), fj = fig("jugador");
+      const ship = (pp, x, y, sz) => (fj ? fj(pp, x, y, sz * 0.8, "jugador", t) : S.ship(pp, x, y, sz, "jugador"));
       for (let i = 0; i < 5; i++) {
         const x = W / 2 + (i - 2) * W * 0.15, y = H * 0.25 + Math.abs(i - 2) * H * 0.05 + Math.sin(t * 2 + i) * 6;
-        S.bug(p, x, y, W * 0.035, p.c("enemigo"), f);
+        if (fe) fe(p, x, y, W * 0.03, p.c("enemigo"), t + i);
+        else S.bug(p, x, y, W * 0.035, p.c("enemigo"), f);
       }
       const r0 = (t * 110) % (H * 0.45);
       for (let i = 0; i < 12; i++) {
@@ -874,7 +1192,7 @@ window.Diseno = (() => {
         p.circle(W / 2 + Math.cos(a) * r0, H * 0.25 + Math.sin(a) * r0, 5, "acento");
       }
       const px = W / 2 + Math.sin(t) * W * 0.25, py = H * 0.86;
-      S.ship(p, px, py, W * 0.04, "jugador");
+      ship(p, px, py, W * 0.04);
       for (let i = 0; i < 3; i++) {
         const y = py - 30 - ((t * 500 + i * 90) % (H * 0.5));
         p.rect(px - 7, y, 3, 14, p.sh("jugador", 0.2), { flat: true });
@@ -884,15 +1202,20 @@ window.Diseno = (() => {
       p.raw(W * 0.1, H * 0.085, W * 0.8, 8, p.mix("fondo", "hud", 0.2));
       p.raw(W * 0.1, H * 0.085, W * 0.56, 8, "enemigo");
       burst(p, W / 2 + W * 0.3, H * 0.28, t, p.c("enemigo"), "+50");
-      return { level: "Bombas 2", life: (pp, x, y, s) => S.ship(pp, x, y, s, "jugador") };
+      return { level: "Bombas 2", life: (pp, x, y, s) => ship(pp, x, y, s) };
     },
     "defensa-antimisiles"(p, W, H, t) {
       background(p, W, H, t);
       const ground = H * 0.9;
       p.rect(0, ground, W, H - ground, "escenario");
       const towers = [W * 0.2, W * 0.8];
+      const fp = fig("protegido"), fe = fig("enemigo");
       [W * 0.33, W * 0.43, W * 0.57, W * 0.67].forEach((x, i) => {
         const c = p.c("premio", i);
+        if (fp) {
+          fp(p, x, ground - 12, 12, c, t);
+          return;
+        }
         p.circle(x, ground - 10, 12, c);
         p.circle(x - 10, ground - 4, 8, c);
         p.circle(x + 10, ground - 4, 8, c);
@@ -905,7 +1228,8 @@ window.Diseno = (() => {
         const ph = (t * 0.22 + i * 0.21) % 1, x0 = W * (0.1 + i * 0.2), dx = (i % 2 ? -1 : 1) * W * 0.12;
         const x = x0 + dx * ph, y = H * 0.08 + ph * (ground - H * 0.12);
         p.line(x0, H * 0.08, x, y, p.mix("enemigo", "fondo", 0.35), 2);
-        S.urchin(p, x, y, 6, "enemigo");
+        if (fe) fe(p, x, y, 7, "enemigo", t + i);
+        else S.urchin(p, x, y, 6, "enemigo");
       }
       for (let i = 0; i < 2; i++) {
         const ph = (t * 0.7 + i * 0.5) % 1;
@@ -921,6 +1245,7 @@ window.Diseno = (() => {
       for (let x = 0, i = 0; x < W; x += W / 14, i++) p.rect(x, H * 0.06, W / 14, aw - H * 0.06, i % 2 ? "hud" : "enemigo", { flat: true });
       for (let x = W / 28, i = 0; x < W; x += W / 14, i++) p.circle(x, aw, W / 28, i % 2 ? "hud" : "enemigo", { flat: true });
       const rows = [H * 0.36, H * 0.56, H * 0.76];
+      const targets = [fig("blanco_a"), fig("blanco_b"), fig("blanco_c")];
       rows.forEach((y, r) => {
         p.rect(0, y + H * 0.06, W, H * 0.035, "escenario");
         for (let i = 0; i < 5; i++) {
@@ -931,6 +1256,8 @@ window.Diseno = (() => {
             p.rect(x - 18, y - 16, 36, 36, "enemigo");
             p.line(x - 10, y - 8, x + 10, y + 12, "hud", 3);
             p.line(x + 10, y - 8, x - 10, y + 12, "hud", 3);
+          } else if (targets[r]) {
+            targets[r](p, x, y, 16, c, t + i);
           } else if (r === 0) {
             p.circle(x, y + 4, 16, c);
             p.circle(x + 12 * dir, y - 12, 9, c);
@@ -958,20 +1285,26 @@ window.Diseno = (() => {
       const cx = W - ((t * 220) % (W + 200));
       p.raw(cx, gy, W * 0.08, H - gy, p.sh("fondo", -0.08));
       const rx = W - ((t * 220 + W * 0.5) % (W + 200));
-      S.rock(p, rx, gy - 10, 16, "enemigo", 3);
+      const fo = fig("obstaculo"), fv = fig("volador"), fj = fig("jugador");
+      if (fo) fo(p, rx, gy - 18, 18, "enemigo", t);
+      else S.rock(p, rx, gy - 10, 16, "enemigo", 3);
       const mx = W - ((t * 160) % (W + 100)), my = H * 0.15 + ((t * 70) % (H * 0.5));
       p.line(mx + 16, my - 16, mx + 40, my - 40, p.mix("enemigo", "fondo", 0.5), 3);
-      S.rock(p, mx, my, 12, p.c("enemigo", 1), 9, t);
+      if (fv) fv(p, mx, my, 13, p.c("enemigo", 1), t);
+      else S.rock(p, mx, my, 12, p.c("enemigo", 1), 9, t);
       const jump = Math.max(0, Math.sin(t * 2.4)) * H * 0.18, vx = W * 0.29, vy = gy - 18 - jump;
-      p.rect(vx - 30, vy - 14, 60, 18, "jugador");
-      p.rect(vx - 10, vy - 26, 26, 12, "jugador");
-      for (let i = 0; i < 3; i++) p.circle(vx - 22 + i * 22, vy + 8, 7, p.sh("jugador", -0.35));
+      if (fj) fj(p, vx, vy - 4, 28, "jugador", t);
+      else {
+        p.rect(vx - 30, vy - 14, 60, 18, "jugador");
+        p.rect(vx - 10, vy - 26, 26, 12, "jugador");
+        for (let i = 0; i < 3; i++) p.circle(vx - 22 + i * 22, vy + 8, 7, p.sh("jugador", -0.35));
+      }
       p.rect(vx + 40 + ((t * 600) % (W * 0.5)), vy - 8, 16, 3, "acento", { flat: true });
       const fx = W - ((t * 220 + W * 0.2) % (W + 200));
       p.line(fx, gy, fx, gy - 50, "hud", 2);
       p.poly([fx, gy - 50, fx + 26, gy - 42, fx, gy - 34], "premio");
       burst(p, W * 0.62, gy - 30, t, p.c("enemigo"), "+30");
-      return { level: "Distancia 340 m", life: (pp, x, y, s) => pp.rect(x - s, y - s * 0.5, s * 2, s, "jugador") };
+      return { level: "Distancia 340 m", life: (pp, x, y, s) => (fj ? fj(pp, x, y, s * 0.8, "jugador", t) : pp.rect(x - s, y - s * 0.5, s * 2, s, "jugador")) };
     },
     laberinto(p, W, H, t) {
       const spec = gridSpec();
@@ -988,18 +1321,26 @@ window.Diseno = (() => {
       const open = [];
       for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (!g[y][x]) open.push([x, y]);
       const at = ([x, y]) => [ox + (x + 0.5) * cell, oy + (y + 0.5) * cell];
-      open.forEach((c, i) => { if (i % 3 !== 1) { const [x, y] = at(c); p.dot(x, y, Math.max(3, cell * 0.14), "premio"); } });
+      const fpr = fig("premio"), fj = fig("jugador"), fe = fig("enemigo");
+      const critter = (pp, x, y, s) => (fj ? fj(pp, x, y, s * 0.85, "jugador", t) : S.critter(pp, x, y, s, "jugador"));
+      open.forEach((c, i) => {
+        if (i % 3 === 1) return;
+        const [x, y] = at(c);
+        if (fpr) fpr(p, x, y, Math.max(3, cell * 0.18), "premio", t);
+        else p.dot(x, y, Math.max(3, cell * 0.14), "premio");
+      });
       const pw = at(open[Math.floor(open.length * 0.63)]);
       p.circle(pw[0], pw[1], cell * (0.28 + Math.sin(t * 6) * 0.06), "acento");
       const step = Math.floor(t * 3);
       const pl = at(open[(step + 5) % open.length]);
-      S.critter(p, pl[0], pl[1], cell * 0.32, "jugador");
+      critter(p, pl[0], pl[1], cell * 0.32);
       const f = Math.floor(t * 5) % 2;
       [0.25, 0.5, 0.8].forEach((u, i) => {
         const [x, y] = at(open[(Math.floor(open.length * u) + step) % open.length]);
-        S.flyer(p, x, y, cell * 0.32, p.c("enemigo", i), f, i);
+        if (fe) fe(p, x, y, cell * 0.3, p.c("enemigo", i), t + i);
+        else S.flyer(p, x, y, cell * 0.32, p.c("enemigo", i), f, i);
       });
-      return { level: "Nivel 1", life: (pp, x, y, s) => S.critter(pp, x, y, s * 0.7, "jugador") };
+      return { level: "Nivel 1", life: (pp, x, y, s) => critter(pp, x, y, s * 0.7) };
     },
     // Como la plantilla: carriles y filas de canal en la cantidad del rango de las reglas (de 3 a 6
     // carriles y de 2 a 4 filas de canal), corriente con remolinos y botes de papel, 3 nidos al azar.
@@ -1010,13 +1351,15 @@ window.Diseno = (() => {
       const lanes = clamp(mid(/entre\s+(\d)\s+y\s+(\d)\s+carriles/i, 3, 6), 1, 7);
       const canal = clamp(mid(/entre\s+(\d)\s+y\s+(\d)\s+filas\s+de\s+canal/i, 2, 4), 1, 5);
       const row = H / 16, top = 2;
+      const fj = fig("jugador"), fb = fig("balsa"), fv = fig("vehiculo");
+      const duck = (pp, x, y, s) => (fj ? fj(pp, x, y, s, "jugador", t) : S.duck(pp, x, y, s, "jugador"));
       p.raw(0, row * top, W, row, p.sh("fondo", -0.06));
       const nests = [0.16, 0.43, 0.83];
       nests.forEach((u, i) => {
         const x = W * u, y = row * (top + 0.5);
         p.circle(x, y + row * 0.1, row * 0.42, p.sh("premio", -0.32));
         p.circle(x, y + row * 0.05, row * 0.3, i === 1 ? p.sh("premio", -0.15) : "premio");
-        if (i === 1) S.duck(p, x, y - row * 0.02, row * 0.22, "jugador");
+        if (i === 1) duck(p, x, y - row * 0.02, row * 0.22);
       });
       const c0 = top + 1;
       p.raw(0, row * c0, W, row * canal, "escenario");
@@ -1030,7 +1373,7 @@ window.Diseno = (() => {
         const dir = r % 2 ? -1 : 1;
         for (let i = 0; i < 2; i++) {
           const x = ((i * W * 0.55 + r * 97 + dir * t * (45 + r * 18)) % (W + 120) + W + 120) % (W + 120) - 60;
-          S.paperBoat(p, x, y, row * 1.3, "acento");
+          if (fb) fb(p, x, y, row * 0.65, "acento", t, row * 1.3, row * 0.55); else S.paperBoat(p, x, y, row * 1.3, "acento");
         }
       }
       const walk = c0 + canal;
@@ -1041,16 +1384,16 @@ window.Diseno = (() => {
         if (r) for (let x = 0; x < W; x += 40) p.raw(x, y - row * 0.5, 20, 2, "hud");
         for (let i = 0; i < 2; i++) {
           const x = ((i * W * 0.55 + dir * t * (60 + r * 22)) % (W + 200) + W + 200) % (W + 200) - 100;
-          S.car(p, x, y, row * lens[r % lens.length], row * 0.66, p.c("enemigo", r));
+          if (fv) fv(p, x, y, row * 0.5, p.c("enemigo", r), t, row * lens[r % lens.length], row * 0.66); else S.car(p, x, y, row * lens[r % lens.length], row * 0.66, p.c("enemigo", r));
         }
       }
       const park = walk + 1 + lanes;
       p.raw(0, row * park, W, row * Math.max(1, 14 - park), p.mix("fondo", "acento", 0.14));
       const hop = Math.floor(t * 1.5) % (lanes + 2);
-      S.duck(p, W * 0.5, row * (park + 0.55 - hop), row * 0.3, "jugador");
+      duck(p, W * 0.5, row * (park + 0.55 - hop), row * 0.3);
       p.raw(W * 0.3, row * 14.6, W * 0.55, row * 0.3, p.mix("fondo", "hud", 0.2));
       p.raw(W * 0.3, row * 14.6, W * 0.55 * (1 - (t % 8) / 8), row * 0.3, "hud");
-      return { level: "Nivel 2", life: (pp, x, y, s) => S.duck(pp, x, y, s * 0.6, "jugador") };
+      return { level: "Nivel 2", life: (pp, x, y, s) => duck(pp, x, y, s * 0.6) };
     },
     serpiente(p, W, H, t) {
       const spec = gridSpec(), n = spec?.cols || 24, cell = W / n;
@@ -1059,7 +1402,9 @@ window.Diseno = (() => {
       p.rect(0, H - cell, W, cell, "escenario");
       p.rect(0, 0, cell, H, "escenario");
       p.rect(W - cell, 0, cell, H, "escenario");
-      [[5, 6], [17, 15], [8, 18]].forEach(([x, y]) => p.rect(x * cell, y * cell, cell, cell, "enemigo"));
+      const fo = fig("obstaculo"), fc = fig("cuerpo"), fpr = fig("premio");
+      [[5, 6], [17, 15], [8, 18]].forEach(([x, y]) => (fo ? fo(p, (x + 0.5) * cell, (y + 0.5) * cell, cell * 0.5, "enemigo", t)
+        : p.rect(x * cell, y * cell, cell, cell, "enemigo")));
       const loop = [];
       const [x0, y0, w, hh] = [6, 9, 12, 7];
       for (let i = 0; i < w; i++) loop.push([x0 + i, y0]);
@@ -1070,14 +1415,17 @@ window.Diseno = (() => {
       for (let i = 9; i >= 0; i--) {
         const [x, y] = loop[(head - i + loop.length) % loop.length];
         if (i === 0) {
-          p.rect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, "jugador");
+          if (fc) fc(p, (x + 0.5) * cell, (y + 0.5) * cell, cell * 0.5, "jugador", t);
+          else p.rect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, "jugador");
           p.rect(x * cell + cell * 0.6, y * cell - cell * 0.1, cell * 0.22, cell * 0.4, p.sh("jugador", -0.3), { flat: true });
         } else {
-          p.rect(x * cell + 3, y * cell + 3, cell - 6, cell - 6, i % 2 ? "acento" : p.sh("acento", -0.18));
+          if (fc) fc(p, (x + 0.5) * cell, (y + 0.5) * cell, cell * 0.42, i % 2 ? "acento" : p.sh("acento", -0.18), t);
+          else p.rect(x * cell + 3, y * cell + 3, cell - 6, cell - 6, i % 2 ? "acento" : p.sh("acento", -0.18));
         }
       }
       const s = cell * (0.75 + Math.sin(t * 7) * 0.12);
-      S.gift(p, 14.5 * cell, 5.5 * cell, s, "premio");
+      if (fpr) fpr(p, 14.5 * cell, 5.5 * cell, s * 0.6, "premio", t);
+      else S.gift(p, 14.5 * cell, 5.5 * cell, s, "premio");
       burst(p, 14.5 * cell, 5.5 * cell, t, p.c("premio"), "+15");
       return { level: "Largo 10", life: (pp, x, y, sz) => pp.rect(x - sz * 0.7, y - sz * 0.7, sz * 1.4, sz * 1.4, "jugador") };
     },
@@ -1108,22 +1456,32 @@ window.Diseno = (() => {
           p.line(cx + W * w * 0.25, H * y, cx + W * w * 0.25 + 4, H * y + th * 0.6, dark, 2);
         }
       }
-      [[0.15, 0.76], [0.7, 0.74], [0.8, 0.46], [0.2, 0.42], [0.5, 0.27]].forEach(([x, y]) => S.acorn(p, W * x, H * y - 10, 7, "premio"));
+      const fj = fig("jugador"), fpr = fig("premio"), fpe = fig("peligro");
+      [[0.15, 0.76], [0.7, 0.74], [0.8, 0.46], [0.2, 0.42], [0.5, 0.27]].forEach(([x, y]) => (fpr ? fpr(p, W * x, H * y - 10, 8, "premio", t)
+        : S.acorn(p, W * x, H * y - 10, 7, "premio")));
       const rx = W * (0.62 + ((Math.sin(t * 0.7) + 1) / 2) * 0.22);
-      S.critter(p, rx, H * 0.74 - 12, 10, p.sh("enemigo", -0.12), true);
+      if (fj) fj(p, rx, H * 0.74 - 12, 10, p.sh("enemigo", -0.12), t);
+      else S.critter(p, rx, H * 0.74 - 12, 10, p.sh("enemigo", -0.12), true);
       for (let i = 0; i < 3; i++) {
         const x = ((t * (50 + i * 20) + i * W * 0.4) % (W + 60)) - 30, y = H * (0.36 + i * 0.16) + Math.sin(t * 2 + i) * 12, a = t * 4 + i;
+        if (fpe) {
+          fpe(p, x, y, 10, "enemigo", t + i);
+          continue;
+        }
         p.poly([x + Math.cos(a) * 12, y + Math.sin(a) * 12, x + Math.cos(a + 1.9) * 6, y + Math.sin(a + 1.9) * 6,
           x - Math.cos(a) * 12, y - Math.sin(a) * 12, x + Math.cos(a + 4.4) * 6, y + Math.sin(a + 4.4) * 6], "enemigo");
       }
       const px = W * (0.09 + ((Math.sin(t * 0.9) + 1) / 2) * 0.22);
-      S.critter(p, px, H * 0.76 - 14, 13, "jugador", true);
+      if (fj) fj(p, px, H * 0.76 - 14, 13, "jugador", t);
+      else S.critter(p, px, H * 0.76 - 14, 13, "jugador", true);
       burst(p, W * 0.58, H * 0.27 - 12, t, p.c("premio"), "+25");
-      return { level: "Nivel 3 · 1:20", life: (pp, x, y, s) => S.critter(pp, x, y, s * 0.6, "jugador") };
+      return { level: "Nivel 3 · 1:20", life: (pp, x, y, s) => (fj ? fj(pp, x, y, s * 0.6, "jugador", t) : S.critter(pp, x, y, s * 0.6, "jugador")) };
     },
     "bloques-que-caen"(p, W, H, t) {
       background(p, W, H, t);
       const spec = gridSpec(), cols = spec?.cols || 7, rows = spec?.rows || 12;
+      const fz = fig("pieza");
+      const jar = (pp, x, y, s, c, k) => (fz ? fz(pp, x + s / 2, y + s / 2, s * 0.42, c, t, k) : S.jar(pp, x, y, s, c, k));
       const area = d.hud === "panel" ? W * 0.66 : W;
       const cell = Math.floor(Math.min((area - 40) / cols, (H - 40) / rows));
       const x0 = Math.round((area - cell * cols) / 2), y0 = H - cell * rows - 16;
@@ -1133,19 +1491,19 @@ window.Diseno = (() => {
       const kind = (c, r) => (c * 3 + r * 2 + c * r) % 5;
       for (let c = 0; c < cols; c++) for (let r = 0; r < Math.min(rows - 3, heights[c % heights.length]); r++) {
         const k = kind(c, r);
-        S.jar(p, x0 + c * cell, y0 + (rows - 1 - r) * cell, cell, p.c("enemigo", k), k);
+        jar(p, x0 + c * cell, y0 + (rows - 1 - r) * cell, cell, p.c("enemigo", k), k);
       }
       if (Math.floor(t * 1.5) % 3 === 0) p.raw(x0, y0 + (rows - 1) * cell, cell * cols, cell, p.mix("acento", "fondo", 0.15));
       // La pieza de la plantilla: 3 frascos en L (dos de alto y uno al costado), con su borde.
       const fc = Math.floor(cols / 2) - 1, fy = y0 + (Math.floor(t * 2) % Math.max(1, rows - 7)) * cell;
       const piece = [[0, 0], [0, 1], [1, 1]];
       for (const [cx, cy] of piece) p.rect(x0 + (fc + cx) * cell - 3, fy + cy * cell - 3, cell + 6, cell + 6, "jugador", { flat: true });
-      piece.forEach(([cx, cy], i) => S.jar(p, x0 + (fc + cx) * cell, fy + cy * cell, cell, p.c("enemigo", (i + 2) % 5), (i + 2) % 5));
+      piece.forEach(([cx, cy], i) => jar(p, x0 + (fc + cx) * cell, fy + cy * cell, cell, p.c("enemigo", (i + 2) % 5), (i + 2) % 5));
       burst(p, x0 + cell * cols * 0.7, y0 + (rows - 1) * cell, t, p.c("premio"), "+3 cadena");
       return {
         level: "Nivel 4", lives: 0,
         next: (pp, cx, y, s) => {
-          [[0, 0], [1, 0], [0, 1]].forEach(([a, b], i) => S.jar(pp, cx - s + a * s, y + b * s, s, pp.c("enemigo", (i + 3) % 5), (i + 3) % 5));
+          [[0, 0], [1, 0], [0, 1]].forEach(([a, b], i) => jar(pp, cx - s + a * s, y + b * s, s, pp.c("enemigo", (i + 3) % 5), (i + 3) % 5));
         },
       };
     },
@@ -1172,9 +1530,12 @@ window.Diseno = (() => {
         S.car(p, side + (l + 0.5) * lane, yy, lane * 0.6, lane * 1.1, p.c("enemigo", k), true);
       });
       const px = side + 2.5 * lane + Math.sin(t * 1.2) * lane;
-      S.car(p, px, H * 0.84, lane * 0.42, lane * 0.95, "jugador", true);
+      const fj = fig("jugador"), fpr = fig("premio");
+      if (fj) fj(p, px, H * 0.84, lane * 0.4, "jugador", t, lane * 0.42, lane * 0.95);
+      else S.car(p, px, H * 0.84, lane * 0.42, lane * 0.95, "jugador", true);
       const fy = ((t * 300) % (H + 100)) - 50;
-      p.circle(side + 0.5 * lane, fy, lane * 0.22, "premio");
+      if (fpr) fpr(p, side + 0.5 * lane, fy, lane * 0.22, "premio", t);
+      else p.circle(side + 0.5 * lane, fy, lane * 0.22, "premio");
       p.raw(W - side * 0.6, H * 0.2, side * 0.25, H * 0.3, p.mix("fondo", "hud", 0.2));
       p.raw(W - side * 0.6, H * 0.2 + H * 0.3 * 0.35, side * 0.25, H * 0.3 * 0.65, "acento");
       burst(p, side + 2.5 * lane, H * 0.4, t, p.c("enemigo"), "+100");
@@ -1202,10 +1563,14 @@ window.Diseno = (() => {
       }
       const lx = W * 0.5 + Math.sin(t * 0.5) * W * 0.12, ly = H * 0.3 + Math.sin(t * 0.9) * H * 0.05;
       if (Math.floor(t * 10) % 2) p.poly([lx - 6, ly + 14, lx + 6, ly + 14, lx, ly + 30], "acento");
-      p.circle(lx, ly, 12, "jugador");
-      p.rect(lx - 14, ly + 6, 28, 8, "jugador");
-      p.line(lx - 12, ly + 14, lx - 20, ly + 26, "jugador", 2);
-      p.line(lx + 12, ly + 14, lx + 20, ly + 26, "jugador", 2);
+      const fj = fig("jugador");
+      if (fj) fj(p, lx, ly + 4, 13, "jugador", t);
+      else {
+        p.circle(lx, ly, 12, "jugador");
+        p.rect(lx - 14, ly + 6, 28, 8, "jugador");
+        p.line(lx - 12, ly + 14, lx - 20, ly + 26, "jugador", 2);
+        p.line(lx + 12, ly + 14, lx + 20, ly + 26, "jugador", 2);
+      }
       p.text("Vel. H 12", W - 20, H * 0.05, "premio", 13, "right");
       p.text("Vel. V 38", W - 20, H * 0.05 + 18, "enemigo", 13, "right");
       p.raw(W - 140, H * 0.05 + 42, 120, 8, p.mix("fondo", "hud", 0.2));
@@ -1344,6 +1709,7 @@ window.Diseno = (() => {
     }
     const pen = makePen(g, d, pixel ? 0 : 8 * dpr);
     const scene = SCENES[prof.id] || SCENES.generico;
+    themeFig = host.figuras?.() || {};
     const shake = d.efectos === "explosivo" && !reduced() && t % 1.4 < 0.15 ? [Math.sin(t * 90) * 4, Math.cos(t * 70) * 3] : [0, 0];
     g.save();
     g.translate(shake[0], shake[1]);
@@ -1718,7 +2084,9 @@ window.Diseno = (() => {
         pantalla: x.pantalla, efectos: x.efectos, hud: x.hud, letras: x.letras, colores: { ...x.colores } };
     },
     // Cuando otra parte (las opciones) cambia el prompt: el estado y el largo del texto.
-    refresh() { if (root && !root.hidden && d && prof) status(); },
+    // También vuelve a dibujar: con «reducir movimiento» la vista previa no se anima y, si no, un cambio de
+    // tema no se vería.
+    refresh() { if (root && !root.hidden && d && prof) { status(); play(); } },
     // El texto de Estilo que arma el diseño guardado (o el de fábrica) de un tipo.
     texto(id) { return D && id ? textFor(designFor(id), profileOf(id)) : null; },
     // Parecidos que salen solo de lo escrito (tema, reglas…): los muestra el aviso bajo el editor.

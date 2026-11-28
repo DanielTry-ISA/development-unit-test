@@ -299,6 +299,13 @@ window.Opciones = (() => {
       const opts = current(t);
       return { ...opts, personalizado: [...manual(t, opts, host.values())] };
     },
+    // Las figuras del tema elegido, para la vista previa del diseño ({} con el primer tema o el propio).
+    figuras(id) {
+      const t = tipoOf(id);
+      if (!has(t)) return {};
+      const tema = current(t).tema;
+      return (t.opciones.temas || []).find((th) => th.id === tema)?.figuras || {};
+    },
     // El texto de Estilo que traen las opciones (el del tema), para el editor de diseño.
     estilo(id) {
       const t = tipoOf(id);
