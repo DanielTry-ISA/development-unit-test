@@ -169,6 +169,7 @@ window.Lore = (() => {
     } finally {
       busy = false;
       paint();
+      host.onChange();  // el costo estimado pasa a usar lo que ya gastó el lorista
     }
   }
 
@@ -179,6 +180,12 @@ window.Lore = (() => {
       if (root) build();
     },
     active: () => texts.length > 0,
+    // Para el costo estimado: los largos de los textos y, si la biblia está hecha, lo que ya gastó el lorista.
+    costInfo() {
+      if (!texts.length) return null;
+      const fresh = !!bible.trim() && bibleOf === signature();
+      return { caracteres: texts.map((t) => t.texto.length), tokens_previos: fresh ? used : null };
+    },
     // Lo que va con la corrida, o {error} si no se puede crear el juego así.
     payload() {
       if (!texts.length) return null;

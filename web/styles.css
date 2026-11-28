@@ -195,6 +195,10 @@ button.primary:disabled { opacity: .45; cursor: not-allowed; }
 button.ghost:hover { border-color: var(--muted); }
 button.icon { padding: 2px 8px; }
 .status { color: var(--muted); font-size: 13px; }
+.estimate { margin-top: 6px; font-size: 13px; color: var(--text); text-align: right; }
+.estimate .est-label { color: var(--muted); }
+.estimate .dim { color: var(--muted); }
+.estimate .est-warn { color: var(--warn); }
 .status .ok { color: var(--ok); }
 .status .bad { color: var(--bad); }
 .notice {

@@ -729,6 +729,26 @@ La sección **corridas** de la interfaz resume:
 - **por plantilla:** corridas, aprobadas, vueltas y tokens de cada tipo de clásico, y cuántas veces se
   editó la plantilla.
 
+### Costo estimado antes de crear
+
+Debajo de **▶ crear juego**, en los dos modos, la interfaz muestra algo como «costo estimado ≈ 65.000
+tokens · ≈ US$0,23 con Claude · ≈ 2 min · de 4 corridas de esta plantilla». Se recalcula al cambiar de
+modo, de plantilla, de agentes extra, la casilla de skills o el lore. Lo calcula `POST /api/estimar`
+(`app/estimar.py`) con los `metrics.json` reales:
+- **De qué corridas sale:** las terminadas, aprobadas o no, sin errores ni el demo. Usa las de la misma
+  plantilla; si no hay, las del mismo modo; si tampoco, todas. Dice cuántas son. Sin ninguna, dice «sin datos».
+- **Roles base:** el promedio de tokens y llamadas de cada rol. Se le restan las skills que tuvo cada
+  corrida y se le suman las de esta (tokens por llamada × llamadas), así cuenta prender o apagar skills.
+- **Agentes extra:** el promedio de cada agente en las corridas donde corrió. Si nunca corrió, avisa
+  «sin datos de …» y no suma.
+- **Lore:** el lorista con la estimación del panel de lore, o lo que ya gastó si la biblia está hecha, y
+  la biblia en el pedido del planner.
+- **Tiempo:** la duración promedio del grupo sin sus agentes extra, más la de los agentes elegidos.
+- **Costo con Claude:** los mismos precios de referencia de las métricas. Al pasar el mouse se ve el
+  desglose por rol.
+
+No tiene en cuenta las vueltas máximas: el promedio ya incluye las vueltas que dieron esas corridas.
+
 `metrics.json` guarda además el modo, la plantilla, si se editó y si se pidieron los ganchos de prueba.
 En `propiedad_intelectual` anota las marcas que nombró la idea, el cambio que hizo el planner y las
 marcas que el tester encontró en la versión final. Entre las trabas aparece `tester·marca`.
@@ -843,6 +863,7 @@ app/
   marcas.py               busca juegos, marcas y personajes conocidos (config/marcas.json) para avisar
   diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
   lore.py                 lore desde textos del usuario: partes, biblia, costo y chequeo de copia
+  estimar.py              costo estimado de la próxima corrida con los datos reales de runs/
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)

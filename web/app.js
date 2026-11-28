@@ -251,6 +251,7 @@ function setRoles(order) {
 // Al cambiar el equipo (modo, plantilla o agentes) los paneles pasan al equipo nuevo, para elegir
 // sus modelos. Mientras corre un juego no se tocan: el cambio vale para la próxima corrida.
 function syncPanels() {
+  scheduleEstimate();
   if (state.running) return;
   const order = teamOrder(teamExtras());
   if (sameRoles(order)) return;
@@ -1006,6 +1007,60 @@ async function loadRuns() {
   state.runsById = new Map(data.runs.map((m) => [m.run_id, m]));
   renderSummary(data.summary);
   renderTable(data.runs);
+  scheduleEstimate();  // una corrida nueva cambia el promedio
+}
+
+// Costo estimado de la próxima corrida, con los tokens y tiempos reales de runs/ (app/estimar.py).
+// Depende del modo, la plantilla, los agentes extra, las skills y el lore.
+let estimateTimer = 0;
+function scheduleEstimate() {
+  clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(updateEstimate, 250);
+}
+
+async function updateEstimate() {
+  const el = $("#estimate");
+  if (!el || !state.config) return;
+  const lore = window.Lore?.costInfo?.() || null;
+  const body = {
+    mode: state.mode, agents: teamExtras().filter((a) => a !== "lorista"), use_skills: $("#use-skills").checked,
+    lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null,
+  };
+  if (state.mode === "clasico") body.clasico = state.tipoId;
+  try {
+    const res = await fetch("/api/estimar", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error();
+    renderEstimate(await res.json());
+  } catch {
+    el.hidden = true;
+  }
+}
+
+const fmtMiles = (n) => Math.round(n).toLocaleString("es-CO");
+function fmtEstTokens(n) { return fmtMiles(n >= 10000 ? Math.round(n / 1000) * 1000 : Math.round(n / 100) * 100); }
+function fmtEstTime(s) { return s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`; }
+function fmtUsd(v) { return `US$${v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+
+function renderEstimate(e) {
+  const el = $("#estimate");
+  el.textContent = "";
+  el.hidden = false;
+  el.append(h("span", "est-label", "costo estimado"));
+  if (!e.corridas) {
+    el.append(document.createTextNode(" sin datos: todavía no hay corridas terminadas con un modelo real (el demo no cuenta)"));
+    el.title = "";
+    return;
+  }
+  el.append(document.createTextNode(` ≈ ${fmtEstTokens(e.tokens)} tokens · ≈ ${fmtUsd(e.usd)} con Claude · ≈ ${fmtEstTime(e.segundos)}`));
+  el.append(h("span", "dim", ` · de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"} ${e.grupo}`));
+  if (e.sin_datos?.length) el.append(h("span", "est-warn", ` · sin datos de ${e.sin_datos.join(", ")}: no suma`));
+  el.title = "Promedio de corridas reales terminadas (sin el demo), con las skills y los agentes elegidos.\n"
+    + "El costo usa los precios de referencia de Claude de config/unit.json; otro modelo gastaría otros tokens.\n\n"
+    + (e.partes || []).map((p) => `${p.nombre}: ≈${fmtMiles(p.tokens)} tokens · ${fmtUsd(p.usd)}`
+      + (p.ya_gastados ? " (ya gastados)" : "")).join("\n")
+    + (e.notas?.length ? `\n\n${e.notas.join("\n")}` : "");
 }
 
 function tile(k, v, s) {
@@ -1448,6 +1503,7 @@ async function init() {
   });
   $("#reset-template").addEventListener("click", resetTemplate);
   $("#start").addEventListener("click", startRun);
+  $("#use-skills").addEventListener("change", scheduleEstimate);
   $("#cancel").addEventListener("click", cancelRun);
   $("#refresh").addEventListener("click", loadModels);
   $("#prompt").addEventListener("keydown", (e) => {

@@ -99,6 +99,14 @@ def always(cfg: dict, mode: str, roles: list[str]) -> dict[str, list[str]]:
     return out
 
 
+def role_names(own: list[str] | None, template: list[str] | None, use_skills: bool,
+               always_names: list[str] | None) -> list[str]:
+    """Las skills que pide un rol en una corrida: las de la plantilla (o las del rol) si use_skills está
+    encendido, más las de skills_siempre, sin repetir."""
+    names = list(template or own or []) if use_skills else []
+    return names + [n for n in always_names or [] if n not in names]
+
+
 def system_block(loaded: list[Skill]) -> str:
     """Texto que se agrega al final del prompt de sistema del rol (vacío si no hay skills)."""
     if not loaded:

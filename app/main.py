@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import clasicos, config, diseno, lore, marcas
+from . import clasicos, config, diseno, estimar, lore, marcas
 from .models import ModelError, Registry
 from .unit import agents as extra_agents
 from .unit import metrics, skills
@@ -41,6 +41,15 @@ class RunRequest(BaseModel):
     # Lore (en los dos modos): textos que subió el usuario, la biblia que escribió el lorista y revisó el
     # usuario, si confirmó los derechos y los tokens que gastó el lorista antes de crear el juego.
     lore: dict | None = None
+
+
+class EstimateRequest(BaseModel):
+    mode: Literal["libre", "clasico"] = "libre"
+    clasico: str | None = Field(default=None, max_length=40)
+    agents: list[str] | None = Field(default=None, max_length=20)
+    use_skills: bool | None = None
+    lore_caracteres: list[int] = Field(default_factory=list, max_length=20)
+    lore_tokens_previos: dict | None = None  # si la biblia ya está hecha: lo que gastó el lorista
 
 
 class LoreRequest(BaseModel):
@@ -89,6 +98,14 @@ async def get_config():
 async def get_diseno():
     data, warnings = diseno.load()
     return {**data, "warnings": warnings}
+
+
+@app.post("/api/estimar")
+async def estimate_run(req: EstimateRequest):
+    """Tokens, costo con Claude y tiempo de la próxima corrida, con los datos reales de runs/ (app/estimar.py)."""
+    return estimar.estimate(metrics.load_all(manager.runs), mode=req.mode, clasico=req.clasico, agents=req.agents,
+                            use_skills=req.use_skills, lore_chars=req.lore_caracteres,
+                            lore_spent=req.lore_tokens_previos)
 
 
 @app.post("/api/lore/estimar")

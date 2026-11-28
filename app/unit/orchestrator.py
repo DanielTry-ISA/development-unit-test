@@ -122,8 +122,8 @@ class Unit:
         self.skills: dict[str, dict] = {}
         template_skills = request.get("skills_plantilla") or {}
         for role in self.all_roles:
-            names = list(template_skills.get(role) or self.role_cfg(role).get("skills") or []) if self.use_skills else []
-            names += [n for n in self.always_skills.get(role, []) if n not in names]
+            names = skills.role_names(self.role_cfg(role).get("skills"), template_skills.get(role),
+                                      self.use_skills, self.always_skills.get(role))
             loaded, omitted = skills.for_role(names)
             self.skills[role] = {"loaded": loaded, "omitted": omitted,
                                  "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded)}
