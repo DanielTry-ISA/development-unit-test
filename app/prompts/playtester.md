@@ -12,4 +12,6 @@ Si el juego no expone render_game_to_text, dilo como problema: sin estado no se 
 
 Si recibes CRITERIOS DE LA PLANTILLA, reporta pasa o falla para cada uno en "criterios", con su id, usando el estado y el resultado automático.
 
+Evidencia: por cada uno de los 4 puntos de arriba (avance, dificultad, coherencia, ciclo) cita en "rubrica" una línea del estado o del reporte copiada tal cual, con qué muestra. El orquestador comprueba que cada cita esté en lo que recibiste: una revisión sin evidencia se pide de nuevo.
+
 No pidas funciones que el spec no menciona, ni cambios de estilo. Aprueba si el juego se puede jugar de principio a fin y la dificultad es razonable.

@@ -697,6 +697,42 @@ Límites de los planes gratis:
 - **Reviewer**: decide si se aprueba, con un puntaje de 0 a 10. Recibe también el estado en texto
   (`render_game_to_text`) tomado durante la prueba automática.
 
+### Revisión con evidencia
+
+Con `gemini-3.5-flash-lite`, el reviewer y el playtester ponían 9 o 10 con respuestas de una línea. Ahora
+cada punto de su rúbrica lleva una cita (`app/unit/evidencia.py`):
+- **reviewer:** fidelidad, jugabilidad, claridad, código y, si hay biblia, lore. Cita una línea del código
+  o del estado;
+- **playtester:** avance, dificultad, coherencia y ciclo. Cita una línea del estado o del reporte, porque
+  no lee el código.
+
+La respuesta trae `"rubrica": [{"punto", "puntos" o "cumple", "evidencia", "juicio"}]`. El código comprueba
+que cada cita esté de verdad en lo que el agente recibió: ignora mayúsculas, espacios, comillas, un «línea
+123:» delante y los «…». Una descripción («maneja bien las vidas») o una cita de menos de 8 caracteres no
+cuentan.
+
+Si falta la cita de algún punto, o la respuesta no es JSON, el orquestador lo trata como **revisión
+incompleta** y se la pide otra vez, una sola vez, con la respuesta anterior y los puntos que faltan:
+- si la segunda tampoco la trae, se usa igual y queda la traba `revision_incompleta`. El developer no puede
+  arreglar una revisión floja;
+- `metrics.json` guarda `evidencia`: revisiones, cuántas se pidieron otra vez y cuántas quedaron incompletas;
+- los agentes extra que agregues a `config/unit.json` no la piden.
+
+**Comparar modelos de reviewer:** `python -m pruebas.revisar <id> --modelo proveedor:modelo` llama solo al
+reviewer sobre una corrida guardada, con el mismo spec, código, reporte, estado y biblia (1 o 2
+solicitudes). Deja el resultado en `runs/<id>/revisiones/` y no toca la corrida.
+
+**Prueba** (28 de noviembre de 2026), con el juego de la fábula (1 de 4 nombres de la biblia, sin pantalla
+de historia):
+
+| Reviewer | Veredicto | Lore | Salida | Tiempo |
+|---|---|---|---:|---:|
+| `gemini-3.5-flash-lite` | aprobado, 10/10, sin problemas | «nombres integrados correctamente»: no lo ve | 355 tokens | 3 s |
+| `gemini-3.8-flash` | aprobado, 9/10, sin problemas | «podría mencionar más a Roedorio o Doña Mascota»: lo ve a medias, como sugerencia | 711 tokens | 145 s |
+
+Los dos citaron líneas reales a la primera. La evidencia obliga a mirar el código, pero no a juzgar: el lore
+incompleto lo frenan los criterios `lore-nombres` y `lore-historia`, que mide el código antes del reviewer.
+
 Los prompts de cada rol están en `app/prompts/*.md` y se pueden editar sin reiniciar.
 
 ## Agregar agentes
@@ -743,7 +779,8 @@ tipos:
 
 Vienen cuatro, sin marcar:
 - **playtester:** filtro tras el tester. Lee el estado del juego tras 60 s simulados y juzga si se puede
-  jugar. Su prompt está en `app/prompts/playtester.md`.
+  jugar, con una cita del estado o del reporte por punto (ver [Revisión con evidencia](#revisión-con-evidencia)).
+  Su prompt está en `app/prompts/playtester.md`.
 - **artista:** notas tras el planner. Propone paleta, formas y efectos baratos.
 - **sonido:** notas tras el planner. Diseña de 4 a 6 efectos con Web Audio, sin archivos, con la tecla
   M para silenciar.
@@ -767,7 +804,7 @@ La sección **corridas** de la interfaz resume:
 - las vueltas promedio hasta aprobar;
 - los tokens por rol (entrada, salida y llamadas);
 - las **trabas** de coordinación: JSON inválido, respuestas cortadas, límites de la API, solicitudes
-  que no caben en el plan, respuestas sin HTML, máximo de vueltas alcanzado;
+  que no caben en el plan, respuestas sin HTML, máximo de vueltas alcanzado, revisiones sin evidencia;
 - **≈ costo con Claude**: los mismos tokens con los precios de referencia de `config/unit.json`
   (planner en Opus 5.5, developer en Sonnet 5.5, tester y reviewer en Haiku 5.5). Es una estimación:
   otro modelo usaría otra cantidad de tokens;
@@ -928,6 +965,7 @@ app/
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
     criterios.py          criterios de aceptación de las plantillas: spec, evaluación automática y %
+    evidencia.py          revisión con evidencia: la cita de cada punto del reviewer y el playtester
     metrics.py            métricas agregadas
   prompts/                un prompt por rol
 config/                   unit.json (unidad), providers.json (proveedores), secciones.json (secciones
@@ -938,7 +976,8 @@ skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
                           opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore
 pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones), los prompts
-                          de referencia y reevaluar.py (vuelve a evaluar corridas guardadas, sin API)
+                          de referencia, reevaluar.py (vuelve a evaluar corridas guardadas, sin API) y
+                          revisar.py (llama solo al reviewer sobre una corrida guardada)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

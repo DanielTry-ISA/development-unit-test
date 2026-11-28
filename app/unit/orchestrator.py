@@ -26,7 +26,7 @@ from .. import config, diseno, lore, marcas
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
-from . import checks, criterios, skills
+from . import checks, criterios, evidencia, skills
 from .run import Run
 from .textutil import (
     clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, parse_json_obj,
@@ -141,6 +141,9 @@ class Unit:
         self.fallback_model: str = str(self.cfg.get("fallback_model") or "")
         self.fallbacks: list[dict] = []
         self.issues: list[dict] = []
+        # Revisiones con evidencia (app/unit/evidencia.py): por cada una, el rol, la vuelta, los puntos sin
+        # una cita que esté de verdad en el código o el estado y si se pidió otra vez.
+        self.evidence_log: list[dict] = []
         self.history: list[dict] = []
         self.tests: dict[int, bool] = {}
         self.final_version = 0
@@ -261,13 +264,15 @@ class Unit:
         self.run.agent(role)
 
     # ── llamadas al modelo ──────────────────────────────────────────
-    async def call(self, role: str, user: str, *, allow_continue: bool = False) -> str:
-        """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe."""
+    async def call(self, role: str, user: str, *, allow_continue: bool = False,
+                   followup: list[dict] | None = None) -> str:
+        """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe.
+        `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido)."""
         role_cfg = self.role_cfg(role)
         base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
         system = base + self.skills[role]["block"]
         client, model = self.registry.resolve(self.models[role])
-        messages = [{"role": "user", "content": user}]
+        messages = [{"role": "user", "content": user}] + list(followup or [])
         text = ""
         for part in range(1 + (MAX_CONTINUATIONS if allow_continue else 0)):
             res = await self._call_once(role, client, model, system, messages,
@@ -368,6 +373,41 @@ class Unit:
             run.agent(role)
             self.check_budget()
             return res
+
+    async def call_with_evidence(self, role: str, user: str, sources: list[str], rnd: int) -> tuple[str, dict | None, dict]:
+        """Llama a un rol que revisa (reviewer, playtester) y exige una cita por cada punto de su rúbrica
+        (app/unit/evidencia.py). Si falta alguna o la respuesta no es JSON, es una «revisión incompleta» y se
+        le pide otra vez, una sola vez. Devuelve (texto, JSON, cómo quedó la evidencia)."""
+        run = self.run
+        pts = evidencia.points(role, bool(self.bible))
+        text = await self.call(role, user + evidencia.block(role, pts))
+        data = parse_json_obj(text)
+        info = {"role": role, "round": rnd, "puntos": [p for p, _ in pts], "faltan": [], "pedida_otra_vez": False}
+        if not pts:
+            return text, data, info
+        absent = evidencia.missing(data, pts, sources)
+        if absent:
+            info["pedida_otra_vez"] = True
+            self.issue(role, "revision_incompleta", f"sin evidencia en {', '.join(absent)}")
+            step = run.step(O, "Check", f"evidencia del {role}")
+            run.out(step, f"revisión incompleta: sin cita en {', '.join(absent)} · se le pide otra vez", ok=False)
+            retry = evidencia.retry_message(role, absent, pts, data is None)
+            second = await self.call(role, user + evidencia.block(role, pts),
+                                     followup=[{"role": "assistant", "content": text}, {"role": "user", "content": retry}])
+            second_data = parse_json_obj(second)
+            if second_data is not None or data is None:
+                text, data = second, second_data
+            absent = evidencia.missing(data, pts, sources)
+            if absent:
+                self.issue(role, "revision_incompleta", f"tras pedirla otra vez, sin evidencia en {', '.join(absent)}")
+        step = run.step(O, "Check", f"evidencia del {role}")
+        cited = len(pts) - len(absent)
+        run.out(step, f"{cited} de {len(pts)} puntos con una cita {evidencia.where(role)}"
+                + (" · tras pedirla otra vez" if info["pedida_otra_vez"] else "")
+                + (f" · sigue sin cita en {', '.join(absent)}: el veredicto cuenta igual" if absent else ""), ok=not absent)
+        info["faltan"] = absent
+        self.evidence_log.append(info)
+        return text, data, info
 
     # ── flujo ───────────────────────────────────────────────────────
     async def execute(self) -> None:
@@ -854,8 +894,7 @@ class Unit:
             + self.notes_block()
             + f"CÓDIGO ({name}):\n```html\n{code}\n```"
         )
-        text = await self.call(role, user)
-        data = parse_json_obj(text)
+        text, data, evidence = await self.call_with_evidence(role, user, [code, state], rnd)
         if data is None:
             self.issue(role, "json_invalido", strip_think(text))
             run.text(role, "respuesta sin JSON válido · cuenta como no aprobado", tone="warn")
@@ -878,7 +917,8 @@ class Unit:
         ])
         for problem in problems[:3]:
             run.text(role, clip(problem, 130), tone="muted")
-        review = {"approved": approved, "score": score, "problems": problems, "instructions": instructions}
+        review = {"approved": approved, "score": score, "problems": problems, "instructions": instructions,
+                  "rubrica": (data or {}).get("rubrica"), "evidencia": {k: evidence[k] for k in ("faltan", "pedida_otra_vez")}}
         (run.folder / f"review_v{rnd}.json").write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")
         review["feedback"] = (
             f"El reviewer no aprobó el juego (puntaje {score if score is not None else '?'}/10).\n"
@@ -945,7 +985,13 @@ class Unit:
         user = "\n\n".join(parts.values()) + self.notes_block()
         step = run.step(role, "Read", ", ".join(parts) or "contexto")
         run.out(step, f"≈{fmt_tokens(estimate_tokens(user))} tokens de contexto")
-        text = await self.call(role, user)
+        evidence = None
+        if agent["kind"] == "gate" and evidencia.points(role):
+            # Las citas valen si están en lo que recibió: el estado y el reporte (el playtester no lee el código).
+            sources = [v for k, v in parts.items() if k in ("estado", "reporte", "codigo")]
+            text, _, evidence = await self.call_with_evidence(role, user, sources, rnd)
+        else:
+            text = await self.call(role, user)
         suffix = f"_v{rnd}" if rnd else ""
 
         if agent["kind"] == "notes":
@@ -981,6 +1027,9 @@ class Unit:
             self.crit[rnd]["agents"][role] = criterios.read_verdicts(data, self.all_criteria)
         name = f"{role}{suffix}.json"
         result = {"kind": "gate", "approved": approved, "score": score, "problems": problems, "instructions": instructions}
+        if evidence:
+            result |= {"rubrica": (data or {}).get("rubrica"),
+                       "evidencia": {k: evidence[k] for k in ("faltan", "pedida_otra_vez")}}
         (run.folder / name).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         step = run.step(role, "Write", name)
         run.out(step, ("aprobado" if approved else "no aprobado") + (f" · {score}/10" if score is not None else ""), ok=approved)
@@ -1121,5 +1170,12 @@ class Unit:
                 "hooks_final": bool(self.history and self.history[-1].get("hooks")),
             },
             "issues": self.issues,
+            # Revisiones con evidencia: cuántas hubo que pedir otra vez y cuántas quedaron sin cita en algún punto.
+            "evidencia": {
+                "revisiones": len(self.evidence_log),
+                "pedidas_otra_vez": sum(1 for e in self.evidence_log if e["pedida_otra_vez"]),
+                "incompletas": sum(1 for e in self.evidence_log if e["faltan"]),
+                "detalle": self.evidence_log,
+            },
             "history": self.history,
         }

@@ -94,9 +94,23 @@ class DemoClient:
                 "notas": "Cumple los criterios: movimiento, colisiones, vidas, fin y reinicio.",
             }, ensure_ascii=False)
         if role == "reviewer":
+            # Con evidencia (app/unit/evidencia.py): líneas que están de verdad en demo_data/game.html.
+            rubric = [
+                {"punto": "fidelidad", "puntos": 2, "evidencia": "jugador = { x: W / 2, y: H - 70, ancho: 34, alto: 40, vel: 300 };",
+                 "juicio": "la nave tiene la velocidad del spec"},
+                {"punto": "jugabilidad", "puntos": 2, "evidencia": "for (let i = 0; i < pasos; i++) actualizar(PASO);",
+                 "juicio": "paso fijo: no depende de los FPS"},
+                {"punto": "claridad", "puntos": 2, "evidencia": "ctx.fillText('Puntos: ' + Math.floor(puntos), 12, 26);",
+                 "juicio": "el puntaje se ve arriba a la izquierda"},
+                {"punto": "codigo", "puntos": 2, "evidencia": "function reiniciar() {", "juicio": "el estado se reinicia en un solo lugar"},
+            ]
+            if "BIBLIA DE LORE" in prompt:
+                rubric.append({"punto": "lore", "evidencia": "<title>Lluvia de meteoritos</title>",
+                               "juicio": "el título no sale de la biblia"})
             return json.dumps({
                 "aprobado": True,
                 "puntaje": 8,
+                "rubrica": rubric,
                 "problemas": ["La dificultad sube lento en los primeros 20 segundos."],
                 "instrucciones": "Opcional: acelerar la aparición de meteoritos al inicio.",
             }, ensure_ascii=False)
@@ -105,6 +119,14 @@ class DemoClient:
             return json.dumps({
                 "aprobado": True,
                 "puntaje": 8,
+                # La rúbrica del playtester, con citas del estado (render_game_to_text) del juego demo.
+                "rubrica": [
+                    {"punto": "avance", "cumple": True, "evidencia": '"total_meteoros":', "juicio": "hay meteoritos en juego"},
+                    {"punto": "dificultad", "cumple": True, "evidencia": '"invulnerable":', "juicio": "hay invulnerabilidad tras un choque"},
+                    {"punto": "coherencia", "cumple": True, "evidencia": '"coordenadas":"px del canvas',
+                     "juicio": "las posiciones están en px del canvas"},
+                    {"punto": "ciclo", "cumple": True, "evidencia": '"escena":', "juicio": "el estado dice en qué escena está"},
+                ],
                 "problemas": ["Al perder la última vida no hay una pausa antes de la pantalla de fin."],
                 "instrucciones": "Opcional: esperar medio segundo antes de mostrar la pantalla de fin.",
             }, ensure_ascii=False)

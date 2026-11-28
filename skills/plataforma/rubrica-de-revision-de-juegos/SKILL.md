@@ -4,7 +4,7 @@ description: Rúbrica para decidir si un juego está listo para compartirse - pu
 metadata:
   capa: plataforma
   estado: activa
-  version: "3"
+  version: "4"
   roles: "reviewer"
   generos: "todos"
   motores: "canvas2d"
@@ -41,6 +41,12 @@ nombre de un juego comercial: cámbialo por uno inventado en `CONFIG.titulo` y e
 Si recibes una BIBLIA DE LORE, el título, los nombres, los lugares y la pantalla de historia salen de
 ella. Ignorarla o contradecirla baja la fidelidad al spec. No cambia la mecánica ni los números.
 
+## Evidencia por punto
+Cada punto (fidelidad, jugabilidad, claridad, código y, con biblia, lore) lleva en `rubrica` una línea
+del código o del estado copiada tal cual, y qué muestra. Si el punto falla por algo que falta, cita la
+línea donde debería estar: el título o la pantalla de inicio. Busca problemas antes de puntuar: un 9 o
+un 10 sin haber mirado no es una revisión.
+
 ## Prueba de los 5 segundos
 Imagina a alguien que nunca vio el juego: ¿en 5 segundos entiende qué controla, qué evitar y qué buscar?
 Si no, falta claridad visual o una línea en la pantalla de inicio.
@@ -72,4 +78,6 @@ Si no, falta claridad visual o una línea en la pantalla de inicio.
   el tester ya los midió: si llegaste a revisar, los automáticos pasaron.
 - `metrics.json` guarda tu puntaje y las vueltas hasta aprobar; instrucciones vagas se notan en vueltas
   de más.
+- El orquestador comprueba que cada cita de `rubrica` esté en el código o en el estado. Si falta en algún
+  punto, la revisión está incompleta y te la pide otra vez; queda en `metrics.json` (`evidencia`).
 - Sin código: el banco de skills revisa el formato, el largo y que no nombre juegos, marcas ni personas.
