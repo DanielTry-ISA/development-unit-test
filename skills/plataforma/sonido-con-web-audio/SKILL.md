@@ -3,8 +3,8 @@ name: sonido-con-web-audio
 description: Efectos de sonido y música sintetizados con Web Audio, sin archivos - política de autoplay, envolventes, ruido para explosiones, volumen maestro y silencio, límite de voces y reloj de audio preciso para juegos de ritmo. Úsala al agregar sonido a un juego de un solo HTML.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "1"
+  estado: activa
+  version: "2"
   roles: "developer"
   generos: "todos"
   motores: "canvas2d, webaudio"
@@ -86,14 +86,42 @@ function ruido(dur = 0.3, vol = 0.4) {
 }
 ```
 
+## Silencio con M y límite de voces
+```js
+let silencio = false;
+const ultimaVez = {};                                      // efecto → cuándo sonó (s del reloj del audio)
+function sonar(nombre) {                                   // el juego llama a sonar('salto'), no a SFX directo
+  if (!audio || silencio) return false;
+  const t = audio.currentTime;
+  if (t - (ultimaVez[nombre] ?? -1) < 0.04) return false;  // la misma voz sonó hace menos de 40 ms
+  ultimaVez[nombre] = t;
+  SFX[nombre]();
+  return true;
+}
+function alternarSilencio() {
+  silencio = !silencio;
+  if (maestro) maestro.gain.setValueAtTime(silencio ? 0 : 0.5, audio.currentTime);
+}
+addEventListener('keydown', (e) => { if (e.code === 'KeyM') alternarSilencio(); });
+```
+
 ## Reglas
-- Volumen maestro y tecla **M** para silenciar (muestra el estado en el HUD).
-- Límite de voces: si el mismo efecto sonó hace menos de 40 ms, no lo repitas.
-- Herramientas para diseñar efectos: sfxr / jsfxr, Bfxr, ChipTone. Copia sus parámetros a código.
+- Volumen maestro y tecla **M** para silenciar; muestra el estado en el HUD.
+- Pocos efectos (4–6), cortos, que digan algo: salto, premio, golpe, fin de partida.
+- El juego funciona igual sin audio: cada efecto empieza con `if (!audio) return`, y nada importante se
+  comunica solo con sonido.
 
 ## Ritmo y música: usa el reloj del audio
-`setTimeout` se desvía decenas de milisegundos. Programa las notas por adelantado con
-`audio.currentTime` (técnica de "A Tale of Two Clocks", Chris Wilson): cada ~25 ms, agenda las notas
-de los próximos ~100 ms con `osc.start(tiempoExacto)`.
+`setTimeout` se desvía decenas de milisegundos. Usa dos relojes: un temporizador que despierta cada
+~25 ms y el reloj del audio (`audio.currentTime`), que da el instante exacto. En cada despertar, agenda
+las notas de los próximos ~100 ms con `osc.start(tiempoExacto)`.
 En juegos de ritmo, compara el momento de la pulsación con `audio.currentTime` y permite calibrar un
 desfase de latencia (el jugador toca al compás y se mide la diferencia promedio).
+
+## Cómo se verifica
+- El tester busca el «audio mudo» (un contexto creado sin gesto y nunca reanudado). En el navegador sin
+  interfaz no suena nada, pero un efecto que lanza un error aparece como error de consola.
+- Ningún criterio de las plantillas depende del sonido: el juego se tiene que poder jugar en silencio.
+- En el banco de skills: antes del primer gesto ningún efecto falla; después hay contexto y volumen
+  maestro, cada efecto crea sus nodos, el ruido usa un buffer de 1 s, la misma voz no suena dos veces en
+  40 ms y M silencia.

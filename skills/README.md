@@ -61,7 +61,7 @@ banco de pruebas. Las marcadas «plantillas» se activaron tras probarlas y las 
 
 | Skill | Estado | Roles | Para qué |
 |---|---|---|---|
-| `elegir-stack-por-tipo-de-juego` | borrador | planner | motor, lenguaje y herramientas según género y plataforma |
+| `elegir-stack-por-tipo-de-juego` | borrador (hoy el stack es fijo) | planner | motor, lenguaje y herramientas según género y plataforma |
 | `generos-y-bucles-centrales` | activa · planner | planner | catálogo de tipos de juego: bucle, reglas, números y trampas |
 | `spec-verificable-para-juegos` | activa · planner | planner | criterios de aceptación que el tester pueda comprobar |
 | `balance-y-curva-de-dificultad` | activa · plantillas | planner, reviewer | curvas, justicia, rubber banding, piedad oculta |
@@ -71,16 +71,16 @@ banco de pruebas. Las marcadas «plantillas» se activaron tras probarlas y las 
 | `colisiones-y-fisica-arcade` | activa · plantillas | developer | AABB, círculos, túneles, grilla espacial, hitboxes justas |
 | `movimiento-y-salto-que-se-sienten-bien` | activa · plantillas | developer | coyote time, buffer de salto, salto por altura y tiempo |
 | `game-feel-y-jugo` | activa · plantillas | developer, reviewer | screen shake, hit stop, partículas, easing |
-| `arte-con-codigo` | borrador | developer | pixel art en matrices, paletas, sprites precalculados |
-| `sonido-con-web-audio` | borrador | developer | efectos sintetizados, autoplay, reloj de audio |
+| `arte-con-codigo` | activa · artista | developer, artista | pixel art en matrices, paletas, sprites precalculados |
+| `sonido-con-web-audio` | activa · sonido | developer, sonido | efectos sintetizados, autoplay, silencio con M, límite de voces |
 | `rendimiento-en-canvas` | activa · plantillas | developer | pooling, basura, culling, presupuesto por frame |
 | `azar-justo-y-procedural` | activa · plantillas | developer, planner | semillas, bolsa barajada, garantías de solución |
-| `ui-hud-y-accesibilidad` | borrador | developer, reviewer | HUD, pantallas, reintento rápido, accesibilidad |
+| `ui-hud-y-accesibilidad` | activa · artista | developer, reviewer, artista | HUD, pantallas, reintento rápido, contraste medido, tope de destellos |
 | `pruebas-automaticas-de-juegos` | activa · tester | tester | qué probar y lista de bugs típicos |
 | `rubrica-de-revision-de-juegos` | activa · reviewer | reviewer | puntaje 0–10 y cómo dar instrucciones útiles |
-| `python-pygame-y-pyxel` | borrador | planner, developer | juegos en Python y cómo llevarlos a la web |
-| `godot-4-buenas-practicas` | borrador | planner, developer | GDScript, escenas, señales y exportación |
-| `exportar-y-publicar` | borrador | planner, curador | itch.io, Steam, licencias y lista previa |
+| `python-pygame-y-pyxel` | borrador (no se usa hoy) | planner, developer | juegos en Python y cómo llevarlos a la web |
+| `godot-4-buenas-practicas` | borrador (no se usa hoy) | planner, developer | GDScript, escenas, señales y exportación |
+| `exportar-y-publicar` | borrador (no se usa hoy) | planner, curador | tiendas, licencias y lista previa |
 | `laberintos-y-cuadricula` | activa · plantillas | developer, tester | laberinto generado, movimiento por casillas, perseguidores, un paso por pulsación |
 | `formaciones-y-oleadas` | activa · plantillas | developer, tester | formación que baja al tocar el borde, picadas en curva, oleadas y jefe |
 | `puzzles-de-caida` | activa · plantillas | developer, tester | pieza en L, gravedad por celda, líneas y cadenas |
@@ -98,7 +98,13 @@ banco de pruebas. Las marcadas «plantillas» se activaron tras probarlas y las 
 
 Lo que se prueba es el código del `SKILL.md`, no una copia. Un patrón que no se pudo probar se quita o se
 marca ```` ```js sin-probar ````. Las skills sin código (diseño, spec y rúbrica) no necesitan archivo de
-pruebas, pero cumplen las demás reglas. Hoy pasan las 19 activas, con 148 comprobaciones.
+pruebas, pero cumplen las demás reglas. Hoy pasan las 22 activas, con 169 comprobaciones.
+
+**Las que siguen en borrador, y por qué:** `elegir-stack-por-tipo-de-juego`, `godot-4-buenas-practicas`,
+`python-pygame-y-pyxel` y `exportar-y-publicar`. Hoy la unidad solo hace juegos en un HTML con Canvas: el
+stack es fijo y todavía no hay exportación ni galería. Además, el banco solo prueba JavaScript, y estas
+traen GDScript, Python o datos de tiendas que cambian. Se activan cuando exista la exportación, con sus
+propias pruebas.
 
 ## Cómo se usan hoy (Fase 0)
 
@@ -112,7 +118,10 @@ Cada rol recibe una lista fija de skills, definida en `config/unit.json` (`roles
 | reviewer | `rubrica-de-revision-de-juegos` |
 
 En «Crea un clásico», las plantillas traen sus propias skills por rol (`skills` en
-`config/clasicos.json`) y reemplazan esta lista.
+`config/clasicos.json`) y reemplazan esta lista. Los agentes extra traen las suyas: el **artista**,
+`arte-con-codigo` y `ui-hud-y-accesibilidad` (≈1.930 tokens por llamada), y **sonido**,
+`sonido-con-web-audio` (≈1.230). Todas dependen de `use_skills`, salvo las de `skills_siempre`: hoy,
+`estado-para-pruebas` en el developer de «Crea un clásico».
 
 `app/unit/skills.py` las busca por capa (usuario > plataforma > comunidad), descarta las que no están
 activas y agrega su contenido al final del prompt de sistema del rol, dentro de `<skill nombre="…">`.

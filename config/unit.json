@@ -125,7 +125,10 @@
         "spec"
       ],
       "default_model": "groq:openai/gpt-oss-20b",
-      "skills": [],
+      "skills": [
+        "arte-con-codigo",
+        "ui-hud-y-accesibilidad"
+      ],
       "max_tokens": 2048,
       "temperature": 0.6
     },
@@ -141,7 +144,9 @@
         "spec"
       ],
       "default_model": "groq:openai/gpt-oss-20b",
-      "skills": [],
+      "skills": [
+        "sonido-con-web-audio"
+      ],
       "max_tokens": 1536,
       "temperature": 0.5
     },

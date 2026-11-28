@@ -3,8 +3,8 @@ name: arte-con-codigo
 description: Arte sin archivos externos - paletas limitadas con buen contraste, pixel art definido en matrices de texto, sprites precalculados en canvas fuera de pantalla, escalado entero nítido, parallax y animación con funciones, siempre con figuras propias (nada de sprites, logos o personajes conocidos). Úsala al dibujar personajes, enemigos, fondos y textos en un juego de un solo HTML.
 metadata:
   capa: plataforma
-  estado: borrador
-  version: "2"
+  estado: activa
+  version: "3"
   roles: "developer, planner"
   generos: "todos"
   motores: "canvas2d"
@@ -23,7 +23,9 @@ lo pida: diseña figuras propias. Tampoco copies la combinación de colores, el 
 juego o una marca, ni la cara de una persona real. Toma del género la mecánica, no el dibujo.
 
 ## Paleta limitada primero
-- Elige 4–16 colores y ponlos en `CONFIG.colores`. Nada de colores sueltos en el código.
+- Elige 4–16 colores y ponlos en `CONFIG.colores`. Nada de colores sueltos en el código. Si el spec trae
+  la paleta del diseño visual (fondo, escenario, jugador, peligros, premios, disparos y chispas, textos),
+  úsala tal cual: ya pasó los chequeos de contraste y daltonismo.
 - **Contraste de valor** (claro/oscuro) antes que de tono: fondo oscuro y poco saturado; jugador el
   elemento más claro o saturado; peligros en tonos cálidos (rojo, naranja); premios en amarillo o verde.
 - Prueba de legibilidad: si se ve en escala de grises, se entiende en color.
@@ -81,3 +83,11 @@ Evita `shadowBlur` y `filter` dentro del bucle: precalcula el brillo en el sprit
 - Fuentes del sistema: `ctx.font = 'bold 20px system-ui, sans-serif'` o `monospace` para estilo retro.
 - Texto sobre el juego con contorno: `ctx.strokeText` en oscuro y luego `ctx.fillText` en claro.
 - No midas texto (`measureText`) en cada frame si no cambia.
+
+## Cómo se verifica
+- El tester avisa si el canvas queda en blanco y si el juego carga imágenes o fuentes de afuera.
+- En «Crea un clásico» el editor de diseño ya revisó la paleta (3:1 para figuras y 4,5:1 para textos
+  contra el fondo; peligros y premios distintos también con daltonismo) y el reviewer revisa que las
+  figuras sean propias y que no haya parecidos con un clásico.
+- En el banco de skills, `crearSprite` arma un canvas de columnas × escala, deja transparente cada `.` y
+  pinta cada número con su color.

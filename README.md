@@ -409,10 +409,10 @@ encendido.
   `estado-para-pruebas` y una de apoyo.
 - **Tope:** ningún rol pasa de unos 3.700 tokens de skills por llamada. `estructura-juego-canvas-un-archivo`
   y `bucle-de-juego-paso-fijo` quedaron solo para «Libertad creativa», porque juntas pasaban de 3.000 tokens.
-- **Probadas:** las 19 skills activas pasan `python -m pruebas.probar_skills`, con 148 comprobaciones en el
-  navegador. Son las 13 que usan las plantillas y las 6 de los roles. Esas 6 se rehicieron con las reglas
-  de las nuevas: sección «Cómo se verifica», código probado y sin nombres de personas. Además, la escena de
-  juego se llama `juego`, como en los criterios.
+- **Probadas:** las 22 skills activas pasan `python -m pruebas.probar_skills`, con 169 comprobaciones en el
+  navegador: las 13 que usan las plantillas, las 6 de los roles y 3 de los agentes extra. Las 6 de los roles
+  se rehicieron con las reglas de las nuevas: sección «Cómo se verifica», código probado y sin nombres de
+  personas. Además, la escena de juego se llama `juego`, como en los criterios.
 - **Medir los tokens:** con `skills.block_tokens` (ver `resources/opciones-y-criterios.md`).
 - **¿Ayudan?** Las métricas tienen la tabla **crea un clásico · con y sin skills**, con aprobadas, vueltas,
   % de criterios automáticos cumplidos, tokens y tiempo. Solo cuenta las corridas medidas con los criterios
@@ -701,7 +701,8 @@ Vienen cuatro, sin marcar:
   suba de a poco, con un tope jugable.
 
 Los tres últimos no tienen archivo de prompt: usan su `goal`. Leen solo la idea o el spec, así que
-gastan poco.
+gastan poco. Con `use_skills` encendido, el artista recibe `arte-con-codigo` y `ui-hud-y-accesibilidad`
+(≈1.930 tokens por llamada) y sonido recibe `sonido-con-web-audio` (≈1.230).
 
 ## Métricas
 
@@ -735,7 +736,7 @@ marcas que el tester encontró en la versión final. Entre las trabas aparece `t
 ## Skills
 
 `skills/` guarda el conocimiento reutilizable de la unidad en formato `SKILL.md`, compatible con el
-Claude Agent SDK. Hay 20 skills de plataforma:
+Claude Agent SDK. Hay 26 skills de plataforma:
 - stacks por tipo de juego;
 - catálogo de géneros;
 - specs verificables;
@@ -745,7 +746,9 @@ Claude Agent SDK. Hay 20 skills de plataforma:
 - azar y generación procedural;
 - UI y accesibilidad;
 - pruebas y rúbrica de revisión;
-- Python, Godot y publicación.
+- Python, Godot y publicación;
+- y las 6 de los géneros de las plantillas: laberintos, formaciones, piezas que caen, naves, scroll y
+  estado para pruebas.
 
 Cada una trae metadatos (rol, género, motor, lenguaje) para filtrarla. El formato, las capas
 (usuario > plataforma > comunidad) y el vocabulario están en `skills/README.md`.
@@ -757,8 +760,14 @@ En la Fase 0 cada rol recibe skills fijas, al final de su prompt de sistema. La 
 - tester: `pruebas-automaticas-de-juegos`;
 - reviewer: `rubrica-de-revision-de-juegos`.
 
-Esas 6 y las 13 de las plantillas de «Crea un clásico» están activas y pasan el banco de pruebas
-(`python -m pruebas.probar_skills`). Las otras 7 están en borrador y no se cargan.
+Esas 6, las 13 de las plantillas de «Crea un clásico» y 3 de los agentes extra están activas y pasan el
+banco de pruebas (`python -m pruebas.probar_skills`):
+- el **artista** lleva `arte-con-codigo` y `ui-hud-y-accesibilidad`;
+- **sonido** lleva `sonido-con-web-audio`.
+
+Las otras 4 siguen en borrador y no se cargan: `elegir-stack-por-tipo-de-juego`, `godot-4-buenas-practicas`,
+`python-pygame-y-pyxel` y `exportar-y-publicar`. Hoy la unidad solo hace juegos en un HTML con Canvas y no
+hay exportación ni galería. Además, su código no es JavaScript y el banco no lo puede probar.
 
 Vienen apagadas (`use_skills: false`) porque suman entre 930 y 2.800 tokens por llamada, según el rol. Con el plan
 gratis de Groq, eso hace que más solicitudes caigan en el respaldo. Se prenden con la casilla
