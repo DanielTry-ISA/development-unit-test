@@ -812,6 +812,8 @@ La sección **corridas** de la interfaz resume:
   **con / sin skills** con aprobadas, vueltas, problemas del tester, errores de consola y tokens. Solo
   cuenta prompts libres a los que la unidad no les agregó ganchos, para que la única diferencia entre
   los grupos sean las skills;
+- **por modo de skills** y **skills pedidas** (ver [Skills bajo demanda](#skills-bajo-demanda)): qué skills
+  leen los agentes, por rol y por plantilla, y cuáles nunca;
 - **por modo:** Libertad creativa contra Crea un clásico, con las mismas medidas;
 - **por plantilla:** corridas, aprobadas, vueltas y tokens de cada tipo de clásico, y cuántas veces se
   editó la plantilla.
@@ -871,8 +873,9 @@ Claude Agent SDK. Hay 26 skills de plataforma:
 Cada una trae metadatos (rol, género, motor, lenguaje) para filtrarla. El formato, las capas
 (usuario > plataforma > comunidad) y el vocabulario están en `skills/README.md`.
 
-En la Fase 0 cada rol recibe skills fijas, al final de su prompt de sistema. La lista está en
-`roles.<rol>.skills` de `config/unit.json`:
+Por defecto (modo `fijas`), cada rol recibe skills fijas al final de su prompt de sistema; también pueden llegar
+como un catálogo que el agente lee bajo demanda (ver [Skills bajo demanda](#skills-bajo-demanda)). La lista
+fija está en `roles.<rol>.skills` de `config/unit.json`:
 - planner: `spec-verificable-para-juegos` y `generos-y-bucles-centrales`;
 - developer: `estructura-juego-canvas-un-archivo` y `bucle-de-juego-paso-fijo`;
 - tester: `pruebas-automaticas-de-juegos`;
@@ -889,8 +892,54 @@ hay exportación ni galería. Además, su código no es JavaScript y el banco no
 
 Vienen apagadas (`use_skills: false`) porque suman entre 930 y 2.800 tokens por llamada, según el rol. Con el plan
 gratis de Groq, eso hace que más solicitudes caigan en el respaldo. Se prenden con la casilla
-**skills** de la interfaz o en `config/unit.json`. La excepción es `skills_siempre`: hoy,
+**todas** de la interfaz o en `config/unit.json`. La excepción es `skills_siempre`: hoy,
 `estado-para-pruebas` en el developer de «Crea un clásico» (ver [Skills por plantilla](#criterios-de-aceptación-por-plantilla)).
+
+### Skills bajo demanda
+
+Pegar todas las skills no escala: cuando los usuarios escriban las suyas habrá decenas. Por eso cada rol puede
+recibir un **catálogo** corto y leer solo las que necesite. Lo decide `skills_modo` en `config/unit.json`, o el
+selector **skills** de la interfaz para cada corrida:
+
+| Modo | Pegadas en el prompt | Catálogo y `leer_skill` |
+|---|---|---|
+| `fijas` (por defecto) | las del rol o de la plantilla (con **todas** / `use_skills`) y las de `skills_siempre` | no |
+| `mixto` | solo las de `skills_siempre` | sí, para el resto |
+| `bajo_demanda` | ninguna | sí, también las de siempre |
+| `ninguna` | ninguna, tampoco las de siempre | no |
+
+- **El catálogo** va al final del prompt de sistema: nombre y descripción del frontmatter, recortada a ≈100
+  tokens, de hasta 15 skills activas (`skills_catalogo_max`). Primero las del rol y de la plantilla, después las
+  que le sirven según `metadata.roles`, con la capa `usuario` antes que `plataforma` y `comunidad`: una skill que
+  escribas en `skills/usuario/` aparece en el catálogo de su rol. Mide unos 570 tokens en el planner, 600 en el
+  reviewer, 1.150 en el tester y 1.410 en el developer.
+- **La lectura** es una herramienta, `leer_skill(nombre)`, con las llamadas a funciones de la API compatible con
+  OpenAI. Devuelve el cuerpo de la skill. Hasta 3 por respuesta (`skills_lecturas_max`), sin repetir; después el
+  orquestador pide la respuesta con `tool_choice: "none"`. Cada lectura cuesta un pedido más al modelo, con todo
+  el contexto.
+- **Sin herramientas:** si el proveedor las rechaza (un 400 que habla de tools o functions), la corrida pasa sola
+  al protocolo de texto con ese modelo: el agente escribe `LEER_SKILL: nombre` y el orquestador le devuelve las
+  skills en una sola ronda. También se atiende ese pedido si un modelo lo escribe en vez de llamar a la
+  herramienta. `skills_protocolo: "texto"` lo usa desde el inicio.
+- **Gemini** acepta la herramienta por su API compatible: la pide, manda su firma de razonamiento en
+  `extra_content` y el cliente la devuelve tal cual en el pedido siguiente (comprobado con
+  `gemini-3.5-flash-lite`). Groq y OpenRouter también la aceptan según su documentación; no se probó.
+- **En el panel** de cada agente: «Catalog(N skills)» la primera vez que trabaja y «Skill(nombre) · leyó la
+  skill · ≈tokens · vuelta N» por cada lectura. En la línea del modelo, «pide nombre».
+- **En `metrics.json`**, por rol (`skills.<rol>`): `catalogo`, `leidas` (nombre, vuelta, tokens, por herramienta
+  o por texto), `pedidos_de_skills` y `tokens_pedidos_de_skills` (los pedidos que solo pedían skills), y
+  `tokens_total`, que suma las fijas, el catálogo en cada llamada y lo leído. Arriba, `skills_modo` y `huellas`.
+- **Huellas:** 17 skills con código traen `metadata.huella`, una expresión regular que delata lo que enseñan: el
+  acumulador del paso fijo (`while (acumulado >= PASO)`), `window.__pruebas`, el BFS de los perseguidores, la
+  curva de Bézier de las picadas… Al cerrar la corrida se buscan en la versión final y se anota si la skill
+  estaba fija, se leyó, solo estaba en el catálogo o no llegó (`huellas.<skill>.developer`). Una huella también
+  aparece si el spec pide lo mismo sin la skill: es una señal, no una prueba. Las 5 skills sin código (spec,
+  géneros, balance, pruebas y rúbrica) no tienen huella.
+- **En las métricas:** la tabla **por modo de skills** (aprobadas, vueltas, criterios automáticos, tokens, skills
+  leídas y tiempo) y **skills pedidas**: las más leídas, por rol y por plantilla, y las que nunca se piden.
+- **Costo estimado:** con catálogo suma el catálogo de cada rol; las skills que se lean no se saben antes.
+- **Experimento:** `python -m pruebas.experimento_skills` corre plantillas en varios modos como la interfaz (ver
+  el resultado abajo).
 
 ## Lo aprendido hasta ahora
 
@@ -977,7 +1026,7 @@ app/
     orchestrator.py       el grafo de roles, reglas de paso, presupuesto, respaldo y métricas
     agents.py             lee y valida los agentes extra de config/unit.json
     run.py                estado de la corrida y flujo de eventos
-    skills.py             carga las skills de cada rol y las agrega a su prompt
+    skills.py             skills de cada rol: fijas, catálogo, leer_skill y huellas
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
     criterios.py          criterios de aceptación de las plantillas: spec, evaluación automática y %
@@ -992,8 +1041,9 @@ skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
                           opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore
 pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones), los prompts
-                          de referencia, reevaluar.py (vuelve a evaluar corridas guardadas, sin API) y
-                          revisar.py (llama solo al reviewer sobre una corrida guardada)
+                          de referencia, reevaluar.py (vuelve a evaluar corridas guardadas, sin API),
+                          revisar.py (llama solo al reviewer sobre una corrida guardada) y
+                          experimento_skills.py (corre plantillas en varios modos de skills)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

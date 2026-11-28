@@ -34,12 +34,18 @@ metadata:
   motores: "canvas2d"
   lenguajes: "javascript"
   tags: "loop, delta-time"
+  huella: 'while\s*\(\s*\w*(acum|acc|lag|resto)\w*\s*>='   # opcional: regex que delata la skill en el juego
 ---
 
 # Título
 
 Instrucciones, ejemplos de código y errores comunes.
 ```
+
+`description` es lo que ve el agente en el catálogo de las skills bajo demanda (ver abajo): conviene que diga
+qué enseña y cuándo usarla en unas 2 frases; se recorta a 400 caracteres (≈100 tokens). `huella` es una
+expresión regular, entre comillas simples y sin `#` ni comillas dentro: si aparece en el código del juego,
+se aplicó lo que enseña la skill (por ejemplo, el acumulador del paso fijo). Las skills sin código no la llevan.
 
 ## Vocabulario de metadatos
 
@@ -108,7 +114,28 @@ propias pruebas.
 
 ## Cómo se usan hoy (Fase 0)
 
-Cada rol recibe una lista fija de skills, definida en `config/unit.json` (`roles.<rol>.skills`):
+Hay cuatro modos (`skills_modo` en `config/unit.json`, o el selector **skills** de la interfaz). Por defecto,
+**fijas**, como hasta ahora:
+
+| Modo | Pegadas en el prompt | Catálogo y `leer_skill` |
+|---|---|---|
+| `fijas` | las del rol o de la plantilla (con `use_skills`) y las de `skills_siempre` | no |
+| `mixto` | solo las de `skills_siempre` | sí, para el resto |
+| `bajo_demanda` | ninguna | sí, también las de siempre |
+| `ninguna` | ninguna, tampoco las de siempre | no |
+
+**El catálogo** de cada rol lleva el nombre y la descripción de hasta 15 skills activas: primero las del rol
+y de la plantilla, después las que le sirven según `metadata.roles`, con la capa `usuario` antes que
+`plataforma` y `comunidad`. Así, una skill que escribas en `skills/usuario/` con `roles: "developer"` aparece
+en el catálogo del developer. Un agente extra usa las suyas, las que nombran su id y, si es un filtro, las del
+reviewer.
+
+**La lectura:** el agente llama a la herramienta `leer_skill(nombre)` (llamadas a funciones de la API compatible
+con OpenAI) y recibe el cuerpo de la skill; hasta 3 por respuesta, sin repetir. Si el proveedor no acepta
+herramientas, la corrida pasa sola al protocolo de texto: el agente escribe `LEER_SKILL: nombre` y el
+orquestador se las devuelve en una sola ronda (`skills_protocolo` en `config/unit.json` lo fija desde el inicio).
+
+**Lista fija por rol** (modo `fijas`), definida en `config/unit.json` (`roles.<rol>.skills`):
 
 | Rol | Skills |
 |---|---|
@@ -128,8 +155,9 @@ activas y agrega su contenido al final del prompt de sistema del rol, dentro de 
 Las reglas y el formato de respuesta del prompt del rol mandan sobre las skills.
 
 Cada corrida registra en `metrics.json` qué skills recibió cada rol, los tokens aproximados por llamada
-(4 caracteres ≈ 1 token) y el total (por llamada × llamadas). `use_skills: false` en `config/unit.json`,
-o la casilla **skills** de la interfaz, las apaga para comparar corridas con y sin skills.
+(4 caracteres ≈ 1 token) y el total. Con catálogo, también qué skills tenía cada rol en el catálogo, cuáles
+leyó, en qué vuelta y cuántos tokens costaron, y las **huellas** de la versión final del juego. `use_skills:
+false` en `config/unit.json`, o la casilla **todas** de la interfaz, apaga las de la plantilla en el modo fijas.
 
-Más adelante (sección 3 del contexto): buscarlas por rol y subtarea, pasar al agente solo nombre y
-descripción, y cargar el contenido si la elige.
+Más adelante: con muchas skills, una búsqueda (metadatos, BM25 y embeddings) que elija las 15 del catálogo por
+rol y subtarea, en vez del orden fijo de hoy.
