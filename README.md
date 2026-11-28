@@ -417,6 +417,11 @@ encendido.
   actuales. El primer experimento (27 de noviembre de 2026) alcanzó 5 de 12 corridas antes del límite diario
   de Groq. Es una señal favorable pero no concluyente, y en el plan gratis las skills empujan los pedidos
   por encima de 8.000 tokens por minuto, hacia el modelo de respaldo. `use_skills` sigue apagado por defecto.
+- **Siempre, aunque `use_skills` esté apagado:** `estado-para-pruebas` llega al developer en «Crea un clásico»
+  (`skills_siempre` en `config/unit.json`, por modo y por rol). Es la que conecta el juego con los criterios.
+  Suma ≈1.150 tokens por llamada del developer: entre ≈1.150 y ≈3.450 por corrida, según las vueltas. Con
+  `use_skills` encendido se suma a las de la plantilla sin repetirse. `metrics.json` guarda `skills_siempre` y
+  la tabla con y sin skills pone esas corridas en una columna aparte, **solo las de siempre**.
 
 **Estado:** el 27 de noviembre de 2026 se corrieron con Groq laberinto, bloques e invasores en Normal con
 un tema nuevo, y el laberinto en Difícil. Las cuatro se aprobaron con el 100 % de los criterios de la
@@ -754,7 +759,8 @@ Esas 6 están activas; las otras 14 están en borrador y no se cargan hasta revi
 
 Vienen apagadas (`use_skills: false`) porque suman entre 550 y 2.800 tokens por llamada, según el rol. Con el plan
 gratis de Groq, eso hace que más solicitudes caigan en el respaldo. Se prenden con la casilla
-**skills** de la interfaz o en `config/unit.json`.
+**skills** de la interfaz o en `config/unit.json`. La excepción es `skills_siempre`: hoy,
+`estado-para-pruebas` en el developer de «Crea un clásico» (ver [Skills por plantilla](#criterios-de-aceptación-por-plantilla)).
 
 ## Lo aprendido hasta ahora
 

@@ -159,8 +159,16 @@ def compare_skills_classics(finished: list[dict]) -> dict:
     # anteriores tenían menos criterios automáticos y no se comparan con estas.
     rows = [m for m in finished if m.get("mode") == "clasico" and m.get("use_skills") is not None
             and (m.get("criterios") or {}).get("automaticos") is not None]
-    for key, flag in (("con", True), ("sin", False)):
-        group = [m for m in rows if m.get("use_skills") is flag]
+    # «siempre»: use_skills apagado, pero con las skills de skills_siempre (config/unit.json). Van aparte
+    # para que «sin» siga siendo sin ninguna skill.
+    def has_always(m: dict) -> bool:
+        return any((m.get("skills_siempre") or {}).values())
+
+    groups_def = (("con", lambda m: m.get("use_skills") is True),
+                  ("siempre", lambda m: m.get("use_skills") is False and has_always(m)),
+                  ("sin", lambda m: m.get("use_skills") is False and not has_always(m)))
+    for key, test in groups_def:
+        group = [m for m in rows if test(m)]
         if not group:
             continue
         n = len(group)

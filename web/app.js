@@ -277,7 +277,11 @@ function runOrder(m) {
 
 function updateSkillsTitle() {
   $("#skills-field").title = "Skills fijas por rol (config/unit.json):\n"
-    + ROLES.map((r) => `${r}: ${(state.config.roles[r]?.skills || []).join(", ") || "—"}`).join("\n");
+    + ROLES.map((r) => `${r}: ${(state.config.roles[r]?.skills || []).join(", ") || "—"}`).join("\n")
+    + "\nEn «Crea un clásico» mandan las de la plantilla."
+    + Object.entries(state.config.skills_siempre || {}).map(([modo, roles]) =>
+      `\nSiempre en ${modo === "clasico" ? "«Crea un clásico»" : "«Libertad creativa»"}, aunque esta casilla esté apagada: `
+      + Object.entries(roles).map(([r, names]) => `${names.join(", ")} (${r})`).join(" · ")).join("");
 }
 
 function renderAgents() {
@@ -1093,9 +1097,10 @@ function renderCompare(s) {
       "solo prompts libres sin ganchos pedidos por la unidad; sin demo ni corridas anteriores a las skills (usaban el tester de 4 s)"));
   }
   const sc = s.by_skills_clasico || {};
-  const skc = ["con", "sin"].filter((k) => sc[k]);
+  const skc = ["con", "siempre", "sin"].filter((k) => sc[k]);
+  const SKC_LABEL = { con: "con skills", siempre: "solo las de siempre", sin: "sin skills" };
   if (skc.length) {
-    parts.push(groupTable("crea un clásico", skc.map((k) => [`${k} skills`, sc[k]]), [
+    parts.push(groupTable("crea un clásico", skc.map((k) => [SKC_LABEL[k], sc[k]]), [
       ["corridas", (g) => String(g.runs)],
       ["aprobadas", (g) => pctOf(g.approved_pct)],
       ["vueltas", (g) => String(g.avg_rounds ?? "—")],
@@ -1104,7 +1109,7 @@ function renderCompare(s) {
       ["tokens", (g) => fmtTok(g.avg_tokens)],
       ["de ellos, skills", (g) => (g.avg_skills_tokens ? `≈${fmtTok(g.avg_skills_tokens)}` : "—")],
       ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
-    ], "plantillas con sus skills por rol contra las mismas plantillas sin skills; sin demo"));
+    ], "plantillas con sus skills por rol contra las mismas plantillas sin skills; «solo las de siempre»: skills apagadas salvo skills_siempre (config/unit.json); sin demo"));
   }
   const modes = s.by_mode || {};
   if (modes.clasico) {
@@ -1207,8 +1212,9 @@ function renderTable(runs) {
 
 function skillsCell(m) {
   if (m.use_skills == null) return h("td", "num dim", "—");
-  if (!m.use_skills) return h("td", "num dim", "no");
-  const td = h("td", "num", m.skills_tokens_total ? `≈${fmtTok(m.skills_tokens_total)}` : "sí");
+  if (!m.use_skills && !m.skills_tokens_total) return h("td", "num dim", "no");
+  const td = h("td", m.use_skills ? "num" : "num dim", m.skills_tokens_total ? `≈${fmtTok(m.skills_tokens_total)}` : "sí");
+  if (!m.use_skills) td.textContent += " (siempre)";
   td.title = Object.entries(m.skills || {}).map(([r, s]) => `${r}: ${(s.names || []).join(", ") || "—"}`).join("\n");
   return td;
 }

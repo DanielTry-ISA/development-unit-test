@@ -83,6 +83,22 @@ def for_role(names: list[str]) -> tuple[list[Skill], list[dict]]:
     return loaded, omitted
 
 
+def always(cfg: dict, mode: str, roles: list[str]) -> dict[str, list[str]]:
+    """Skills que se cargan aunque use_skills esté apagado: config/unit.json → skills_siempre.<modo>.<rol>.
+    Lo mal escrito se ignora."""
+    by_mode = cfg.get("skills_siempre")
+    by_role = by_mode.get(mode) if isinstance(by_mode, dict) else None
+    if not isinstance(by_role, dict):
+        return {}
+    out: dict[str, list[str]] = {}
+    for role, names in by_role.items():
+        if role in roles and isinstance(names, list):
+            clean = [n for n in names if isinstance(n, str) and n]
+            if clean:
+                out[role] = list(dict.fromkeys(clean))
+    return out
+
+
 def system_block(loaded: list[Skill]) -> str:
     """Texto que se agrega al final del prompt de sistema del rol (vacío si no hay skills)."""
     if not loaded:

@@ -8,6 +8,14 @@
   "fallback_model": "gemini:gemini-3.5-flash",
   "_skills_info": "Skills fijas por rol (Fase 0): roles.<rol>.skills se agregan al final del prompt de sistema del rol. Solo se cargan las que están en estado activa. use_skills=false las apaga (también hay una casilla en la interfaz) para comparar corridas.",
   "use_skills": false,
+  "_skills_siempre_info": "Skills que se cargan aunque use_skills esté apagado, por modo (libre | clasico) y por rol. Con use_skills encendido se suman a las del rol o de la plantilla, sin repetir. estado-para-pruebas suma ≈1.150 tokens por llamada del developer (entre 1 y 3 llamadas por corrida) y es la que conecta el juego con los criterios de la plantilla.",
+  "skills_siempre": {
+    "clasico": {
+      "developer": [
+        "estado-para-pruebas"
+      ]
+    }
+  },
   "_test_hooks_info": "Ganchos de prueba: window.advanceTime(ms) y window.render_game_to_text(). Sin ellos el tester solo juega 4 s y los agentes no leen el estado. test_hooks: auto (se le piden al planner con una plantilla clásica o si algún agente extra lee el estado), always o never (solo llegan si la skill del planner los pide; así se comparan corridas con y sin skills).",
   "test_hooks": "auto",
   "_falla_automatica_info": "Criterios de la plantilla (Crea un clásico): si un criterio que se mide solo, con el estado del juego, falla en una versión, el tester la marca «falla» y la unidad da otra vuelta, hasta max_rounds. false: el tester solo lo ve marcado y decide (sirve si da vueltas de más).",

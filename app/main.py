@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from . import clasicos, config, diseno, lore, marcas
 from .models import ModelError, Registry
 from .unit import agents as extra_agents
-from .unit import metrics
+from .unit import metrics, skills
 from .unit.orchestrator import Unit
 from .unit.run import RunManager
 
@@ -77,6 +77,8 @@ async def get_config():
         "max_rounds": cfg.get("max_rounds", 3),
         "max_tokens_per_run": cfg.get("max_tokens_per_run", 0),
         "use_skills": cfg.get("use_skills", True),
+        "skills_siempre": {mode: always for mode in ("libre", "clasico")
+                           if (always := skills.always(cfg, mode, list(roles)))},
         "roles": roles,
         "order": extra_agents.flow_order(extra),
         "agent_warnings": warnings,

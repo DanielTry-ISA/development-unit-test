@@ -114,13 +114,16 @@ class Unit:
         self.all_roles = list(config.ROLES) + [a["id"] for a in self.extra]
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
         self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
-        # Skills fijas por rol (Fase 0). La corrida puede apagarlas para comparar.
+        # Skills fijas por rol (Fase 0). La corrida puede apagarlas para comparar; las de skills_siempre
+        # (config/unit.json, por modo y rol) se cargan igual.
         use = request.get("use_skills")
         self.use_skills = bool(self.cfg.get("use_skills", True) if use is None else use)
+        self.always_skills = skills.always(self.cfg, self.mode, self.all_roles)
         self.skills: dict[str, dict] = {}
         template_skills = request.get("skills_plantilla") or {}
         for role in self.all_roles:
             names = list(template_skills.get(role) or self.role_cfg(role).get("skills") or []) if self.use_skills else []
+            names += [n for n in self.always_skills.get(role, []) if n not in names]
             loaded, omitted = skills.for_role(names)
             self.skills[role] = {"loaded": loaded, "omitted": omitted,
                                  "block": skills.system_block(loaded), "tokens": skills.block_tokens(loaded)}
@@ -216,8 +219,6 @@ class Unit:
 
     def show_skills(self, role: str) -> None:
         """La primera vez que el rol trabaja, muestra en su panel qué skills recibió."""
-        if not self.use_skills:
-            return
         info = self.skills[role]
         for skill in info["loaded"]:
             step = self.run.step(role, "Skill", skill.name)
@@ -386,6 +387,11 @@ class Unit:
             omitted = sum(len(s["omitted"]) for s in self.skills.values())
             run.out(step, f"{count} skills fijas · ≈{fmt_tokens(sum(s['tokens'] for s in self.skills.values()))} tokens de prompt"
                     + (f" · {omitted} omitida(s)" if omitted else ""), ok=not omitted)
+        elif any(s["loaded"] for s in self.skills.values()):
+            always = " · ".join(f"{', '.join(s.name for s in info['loaded'])} ({role})"
+                                for role, info in self.skills.items() if info["loaded"])
+            run.out(step, f"apagadas, salvo las de siempre: {always} · "
+                          f"≈{fmt_tokens(sum(s['tokens'] for s in self.skills.values()))} tokens de prompt")
         else:
             run.out(step, "apagadas en esta corrida")
 
@@ -1028,6 +1034,9 @@ class Unit:
             "tokens_total": self.tokens_total(),
             "claude_cost_usd_est": round(claude_cost, 4),
             "use_skills": self.use_skills,
+            # Las de skills_siempre que sí se cargaron en esta corrida (también con use_skills apagado).
+            "skills_siempre": {r: [n for n in names if n in skills_used[r]["names"]]
+                               for r, names in self.always_skills.items() if r in skills_used},
             "skills": skills_used,
             "skills_tokens_total": sum(s["tokens_total"] for s in skills_used.values()),
             "tester": {
