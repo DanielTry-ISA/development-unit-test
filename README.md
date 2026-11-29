@@ -676,6 +676,10 @@ Límites de los planes gratis:
   - **Respuestas cortadas:** el razonamiento puede gastar casi todo `max_tokens` y cortar la respuesta.
     El developer ya pedía continuar; ahora el planner también, porque un spec cortado llegaba al
     developer sin reglas ni puntaje.
+  - **Cupo:** 20 pedidos por día y por modelo en el plan gratis (`gemini-3.8-flash`, según el 429 del 28 de
+    noviembre de 2026); se renueva hacia las 3 a. m. de Bogotá. Los pedidos que fallan con 503 también cuentan.
+  - **Herramientas:** aceptan `tools` y mandan su firma de razonamiento en `extra_content`, que el cliente
+    devuelve tal cual (ver [Skills bajo demanda](#skills-bajo-demanda)).
 
 ## Qué hace cada rol
 
@@ -938,8 +942,21 @@ selector **skills** de la interfaz para cada corrida:
 - **En las métricas:** la tabla **por modo de skills** (aprobadas, vueltas, criterios automáticos, tokens, skills
   leídas y tiempo) y **skills pedidas**: las más leídas, por rol y por plantilla, y las que nunca se piden.
 - **Costo estimado:** con catálogo suma el catálogo de cada rol; las skills que se lean no se saben antes.
-- **Experimento:** `python -m pruebas.experimento_skills` corre plantillas en varios modos como la interfaz (ver
-  el resultado abajo).
+- **Experimento:** `python -m pruebas.experimento_skills --modos mixto,fijas,ninguna --plantillas
+  laberinto,invasores --planner proveedor:modelo …` corre plantillas en varios modos como la interfaz (vista
+  Rápido, Normal + Clásico, tema por defecto), sin modelo de respaldo. Se detiene si un modelo se queda sin cupo o
+  el proveedor no responde, y `--saltar N` lo retoma.
+
+**Estado** (28 de noviembre de 2026): el experimento con Gemini (planner y reviewer `gemini-3.8-flash`, developer
+`gemini-3.7-flash`, tester y playtester `gemini-3.5-flash-lite`) **no se pudo correr**. Los dos modelos flash
+respondieron todo el día con 503 de alta demanda o con tiempo agotado, y los reintentos gastaron su cupo gratis de
+20 pedidos por día: a las 22:05 daban 429. Lo único que se vio: el planner (`gemini-3.8-flash`) pidió por su cuenta
+`spec-verificable-para-juegos` en su primera respuesta, y en una prueba aparte `gemini-3.5-flash-lite` pidió
+`bucle-de-juego-paso-fijo` y respondió con lo que enseña. Los dos usaron bien la herramienta a la primera. Mientras
+no haya datos, `skills_modo` sigue en `fijas`.
+
+Ojo con el cupo de Gemini: con 20 pedidos por día y modelo, cada pedido que da 503 o tiempo agotado también cuenta,
+y una corrida que falla en el planner gasta 5 (el primero y 4 reintentos).
 
 ## Lo aprendido hasta ahora
 
