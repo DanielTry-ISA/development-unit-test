@@ -15,7 +15,9 @@ Hay dos maneras de empezar (ver [Dos modos de crear](#dos-modos-de-crear)):
 
 Se pueden sumar agentes en cualquier punto del flujo desde `config/unit.json` (ver
 [Agregar agentes](#agregar-agentes)). Y se elige cómo trabajan con el **método de desarrollo**: el flujo completo de
-arriba, un solo developer, un developer con un juez final o uno eficiente (ver [Métodos de desarrollo](#métodos-de-desarrollo)).
+arriba, un solo developer, un developer con un juez final, uno eficiente o la investigación completa (ver [Métodos de
+desarrollo](#métodos-de-desarrollo)). Las mejoras que propone la investigación son opcionales y vienen apagadas: el método
+por defecto, Completo, sigue igual (ver [Mejoras opcionales](#mejoras-opcionales)).
 
 Esta es la **Fase 0**: antes del MVP con la API de Anthropic, se prueba el flujo con APIs gratuitas.
 El objetivo es medir cómo se coordinan los agentes:
@@ -748,7 +750,9 @@ El usuario elige **cómo trabaja la unidad** para cada juego, y la unidad mide q
 secuencial, y la investigación dice que repartirla entre muchos agentes suele gastar más sin mejorar el resultado.
 Los métodos son la forma de medirlo con nuestros datos.
 
-Cada método es una combinación de 6 interruptores, en `config/metodos.json`:
+Cada método es una combinación de 6 interruptores, en `config/metodos.json`, más 5 mejoras opcionales apagadas salvo en
+«Investigación completa» (cascada, versiones en paralelo, notas en paralelo, una vuelta más tras el juez y criterios
+generales: ver [Mejoras opcionales](#mejoras-opcionales)):
 
 | Interruptor | Valores | Qué cambia |
 |---|---|---|
@@ -757,7 +761,7 @@ Cada método es una combinación de 6 interruptores, en `config/metodos.json`:
 | `retroalimentacion` | `completa` · `precisa` | `precisa`: al fallar una vuelta, el developer recibe solo lo que falló (los criterios con lo que midió el navegador, los errores de consola, los bugs o lo que dijo el juez) y la parte del código implicada, sin el spec. Con `archivo_completo` recibe también el código entero, porque tiene que devolverlo. |
 | `ediciones` | `archivo_completo` · `parches` | `parches`: desde la vuelta 2, el developer manda bloques de buscar y reemplazar. Si un parche no aplica, se le pide **una vez** el archivo completo. |
 | `base` | `desde_cero` · `esqueleto` | `esqueleto`: en Crea un clásico, el developer recibe el esqueleto de la plantilla con los números de las opciones ya puestos y lo adapta con parches desde la vuelta 1. En Libertad creativa no hay plantilla: siempre `desde_cero`. Ver [Esqueletos y biblioteca de arreglos](#esqueletos-y-biblioteca-de-arreglos). |
-| `biblioteca` | `no` · `si` | `si`: cuando falla un criterio automático o hay un error de consola, la retroalimentación trae hasta 3 arreglos que ya funcionaron en otras corridas (`config/arreglos.jsonl`). Los arreglos se guardan siempre, con cualquier método. |
+| `biblioteca` | `no` · `si` | `si`: cuando falla un criterio automático o hay un error de consola, la retroalimentación trae hasta 3 arreglos que ya funcionaron en otras corridas (`config/arreglos.jsonl`). Los arreglos se guardan con cualquier método (se apaga con `guardar_arreglos` en `config/unit.json`). |
 
 Los métodos que vienen:
 
@@ -767,6 +771,7 @@ Los métodos que vienen:
 | **Un solo developer** | no | ninguno | precisa | parches | esqueleto | no | el developer y el verificador de código |
 | **Developer + juez final** | no | al final, solo el reviewer | precisa | parches | esqueleto | no | el developer, el verificador y el reviewer, que mira capturas del juego |
 | **Eficiente** | no en Crea un clásico, sí en Libertad creativa | al final | precisa | parches | esqueleto | sí | el reviewer y el playtester juzgan una vez, al final |
+| **Investigación completa** | no en Crea un clásico, sí en Libertad creativa | al final, con una vuelta más | precisa | parches | esqueleto | sí | como Eficiente, más cascada, 2 versiones en paralelo, notas en paralelo y criterios generales (ver [Mejoras opcionales](#mejoras-opcionales)) |
 | **Personalizado** | a mano | a mano | a mano | a mano | a mano | a mano | lo que digan los interruptores |
 
 **El método por defecto sigue siendo «Completo»**, el comportamiento de siempre: con él, los pedidos de cada rol
@@ -829,18 +834,21 @@ Rápido, Normal + Clásico, tema por defecto, el playtester de la plantilla), co
 brazos y sin modelo de respaldo:
 
 ```powershell
-python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final,eficiente `
-  --plantillas laberinto,invasores,bloques --repeticiones 3 `
+python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final,eficiente,investigacion `
+  --plantillas laberinto,invasores,bloques-que-caen --repeticiones 3 `
   --planner gemini:gemini-3.8-flash --developer gemini:gemini-3.7-flash --tester gemini:gemini-3.5-flash-lite `
   --reviewer gemini:gemini-3.8-flash --playtester gemini:gemini-3.5-flash-lite
 ```
+
+- Antes de empezar imprime el plan (corridas, tokens y US$ estimados) y **solo arranca con `--confirmar`**. Con
+  `--perfil groq-pago`, gpt-oss-120b de Groq en todos los roles (ver [Medir con Groq pago](#medir-con-groq-pago)).
 
 - Alterna los métodos (repetición → plantilla → método), así que si se corta, cada método tiene casi las mismas
   corridas.
 - Se detiene si un modelo se queda sin cupo o el proveedor no responde, y dice cómo retomarlo con `--saltar N`.
 - `--reintentos N` baja los reintentos del orquestador ante un 429 o un 503 solo en ese proceso: con el plan gratis
   de Gemini, cada reintento gasta cupo.
-- Al final imprime la tabla por método de esa ejecución. `--demo` lo corre con el modelo demo.
+- Al final imprime la tabla por método de esa ejecución. `--demo --confirmar` lo corre con el modelo demo.
 - **Prueba:** `python -m pruebas.probar_metodos` revisa los interruptores, los parches, la retroalimentación precisa
   y el costo estimado, y corre cada método con el demo en los dos modos (con `--rapido`, sin corridas). Hoy pasa
   109 de 109 comprobaciones (eran 121: desde que Un solo developer, Developer + juez final y Eficiente parten del
@@ -934,15 +942,8 @@ juegos usan azar, así que un criterio puede fallar alguna vez: en las primeras 
 bellota caía donde aparece el jugador) y uno de cruza el camino (los autos y los botes saltaban al dar la vuelta a la
 pantalla); los dos están corregidos.
 
-**Pendiente: que los esqueletos crezcan con la experiencia.** No está automatizado. La propuesta:
-1. Después de cada corrida **aprobada** con `base: esqueleto`, guardar el diff entre `game_v0.html` y la versión final,
-   separado por zonas: lo de las zonas ADAPTA es propio de ese juego; lo de fuera (mecánica, `PENDIENTE DEL SPEC`,
-   estado) es candidato a mejorar el esqueleto.
-2. Cuando el mismo cambio fuera de las zonas ADAPTA aparece en 3 o más corridas aprobadas de la misma plantilla, con
-   modelos distintos, proponerlo como parche del esqueleto, sin textos del usuario ni del lore y con los filtros de
-   marcas y parecidos.
-3. Aplicarlo solo si `python -m pruebas.probar_esqueletos --plantillas <tipo> --todas-las-opciones` sigue pasando, y
-   dejarlo para que una persona lo revise y lo suba (un commit por esqueleto), nunca en caliente durante una corrida.
+**Que los esqueletos crezcan con la experiencia:** hecho y opcional, con `proponer_mejoras_esqueletos` en
+`config/unit.json` (apagado). Ver [Mejoras opcionales](#mejoras-opcionales).
 
 ### Biblioteca de arreglos verificados
 
@@ -971,7 +972,8 @@ guardado no se repite.
 modelo real y 12 pares de versiones probadas seguidas; en 2 algo pasó de fallar a pasar, y los 2 quedaron sembrados:
 `SyntaxError: Unexpected identifier ‹x›` en invasores y `SyntaxError: Unexpected token ‹x›` en cruza el camino. Los dos
 son el mismo problema: una respuesta cortada que, al continuar, volvió a empezar el archivo (`<!DOCTYPE html>` pegado a
-mitad del script), y el arreglo fue quitar lo pegado. Las demás fallas de esas corridas las encontró el modelo del tester,
+mitad del script), y el arreglo fue quitar lo pegado. Desde el 30 de noviembre el orquestador lo detecta al unir la
+continuación y lo repara (ver [Mejoras opcionales](#mejoras-opcionales)). Las demás fallas de esas corridas las encontró el modelo del tester,
 no un criterio automático ni la consola, y no cuentan.
 
 **Uso:** con `biblioteca: si` (Eficiente; también en Libertad creativa, donde busca por firma de error y por criterio),
@@ -998,6 +1000,157 @@ anonimizado, los filtros, la búsqueda por niveles con su tope, la siembra y las
 laberinto con la biblioteca en un archivo temporal: Un solo developer desde el esqueleto, Completo desde cero, una corrida
 sin biblioteca donde la v1 rompe las vidas y la v2 las arregla (se guarda el arreglo) y la misma con biblioteca (la v2
 recibe ese arreglo y metrics.json lo registra).
+
+## Mejoras opcionales
+
+**El principio:** todas las mejoras que salen de la investigación (`resources/mejoras-segun-la-academia.md`) son
+**opcionales**. El método por defecto, **Completo**, se comporta exactamente igual que antes: los mismos roles, los mismos
+pedidos, la misma temperatura y la misma firma del método; en el demo gasta los mismos tokens (25.273 en el laberinto).
+Cada mejora se enciende con un interruptor: en un método (en `config/metodos.json` o en **Personalizado**) o, si no cambia
+cómo se hace el juego, con uno global en `config/unit.json`.
+
+| Mejora | Interruptor | Dónde | Por defecto |
+|---|---|---|---|
+| Modelos en cascada | `cascada`: `no` · `si` | método | `no` |
+| Versiones en paralelo | `versiones_paralelas`: `1` · `2` · `3` | método | `1` |
+| Notas en paralelo con el developer | `notas_en_paralelo`: `no` · `si` | método | `no` |
+| Una vuelta más tras el juez | `veredicto_jueces`: `unico` · `una_vuelta_mas` | método (solo con jueces al final) | `unico` |
+| Criterios generales en Libertad creativa | `criterios_generales`: `no` · `si` | método (solo Libertad creativa) | `no` |
+| Guardar arreglos en la biblioteca | `guardar_arreglos` | `config/unit.json` | encendido (como hasta hoy) |
+| Esqueletos que crecen | `proponer_mejoras_esqueletos` | `config/unit.json` | apagado |
+| Descarga sin funciones de prueba | botón **sin funciones de prueba ↓** | panel del juego | la descarga normal no cambia |
+
+Y tres cosas que **no son mejoras** y valen con cualquier método:
+- **un arreglo de un error:** la continuación de una respuesta cortada que vuelve a empezar el archivo (ver abajo);
+- **parecidos en Libertad creativa** (`parecidos_en_libre` en `config/unit.json`, **encendido**): es protección de
+  propiedad intelectual. Solo cambia avisos y si el juego se puede publicar, no cómo se hace;
+- **aviso de juez débil** (`jueces_debiles` en `config/metodos.json`): si el reviewer o el playtester usan un modelo que
+  suele aprobar casi todo. Los modelos por defecto no cambian.
+
+### El método «Investigación completa»
+
+Enciende todo: planner solo en Libertad creativa, esqueleto, parches, retroalimentación precisa, jueces al final con una
+vuelta más, biblioteca de arreglos, cascada, 2 versiones en paralelo, notas en paralelo y, en Libertad creativa,
+criterios generales. Está en la interfaz (una tarjeta más) y en `pruebas/experimento_metodos.py`, entre los métodos por
+defecto, como `investigacion`.
+
+### Cómo funciona cada una
+
+- **Cascada** (`cascada: si`). El developer empieza con un modelo barato: `cascada.modelo_barato` de
+  `config/metodos.json` (hoy `groq:openai/gpt-oss-20b`) o el que traiga el pedido (`metodo.modelo_barato`; el experimento
+  tiene `--modelo-barato`). Si tras `cascada.vueltas` vueltas (hoy 1) la última versión no pasó el código (criterios
+  automáticos, errores de consola o sin HTML), escala al modelo elegido para el developer y se queda ahí. Si la versión
+  pasó el código y la frenó un juez, sigue el barato. El panel del developer muestra «barato → elegido» y
+  `metrics.json → cascada` registra el modelo de cada versión, cuál hizo la versión final (y la aprobada) y los tokens de
+  cada modelo. Con el demo, el barato también es el demo.
+- **Versiones en paralelo** (`versiones_paralelas: 2` o `3`). En la vuelta 1, el mismo pedido va N veces a la vez, con la
+  temperatura del developer (0,4) y después 0,8 y 1,1 (`versiones_paralelas.temperaturas_extra`). El código verifica cada
+  versión como el verificador (chequeos estáticos, navegador y criterios automáticos; `game_v1_a.html`, `game_v1_b.html`…)
+  y se queda la que cumple más criterios automáticos; si empatan, la de menos problemas del verificador y, después, la de
+  menos tokens. Una versión cuyos parches no aplican no cuenta; si ninguna sirve, sigue la primera como si fuera la única.
+  La elegida pasa por el tester como siempre. `metrics.json → versiones_paralelas` guarda todas, con sus tokens.
+- **Notas en paralelo** (`notas_en_paralelo: si`). Los agentes de notas que van tras el planner (artista, sonido,
+  dificultad) no dependen del código: corren a la vez que el developer de la vuelta 1, no antes. El developer de la vuelta
+  1 no recibe sus notas; las reciben el tester, los jueces y el developer desde la vuelta 2.
+- **Una vuelta más tras el juez** (`veredicto_jueces: una_vuelta_mas`, solo con jueces al final). Si el juez no aprueba,
+  el developer recibe una vuelta más con lo que dijo (sus problemas e instrucciones) y esa versión se acepta si pasa los
+  criterios del código, sin volver a juzgar. Si no los pasa, la corrida termina sin aprobar. Puede pasar de las vueltas
+  máximas en 1. `metrics.json → jueces_al_final.vuelta_extra`.
+- **Criterios generales** (`criterios_generales: si`, solo Libertad creativa). Como no hay plantilla, se agregan 7
+  criterios automáticos que sirven para cualquier arcade, con un contrato de estado (`escena`: inicio, juego, pausa o fin;
+  `puntos`; `jugador` con `{x, y}`) y dos funciones de prueba (`__pruebas.anotar()` y `__pruebas.perder()`):
+
+  | id | Qué mide el código |
+  |---|---|
+  | `gen-estado` | `render_game_to_text()` devuelve un JSON con la escena y los puntos, y la escena siempre es una de las 4 |
+  | `gen-empieza` | tras Enter, Espacio o un toque, la escena es «juego» |
+  | `gen-control` | al mantener ← y ↑ durante 0,5 s, cambia `jugador` |
+  | `gen-puntos` | `__pruebas.anotar()` sube el puntaje |
+  | `gen-puntos-validos` | el puntaje nunca es negativo |
+  | `gen-fin` | `__pruebas.perder()` lleva a «fin» y Enter reinicia |
+  | `gen-sin-errores` | 0 errores de consola y 60 s de `advanceTime` con teclas al azar |
+
+  Van al spec con su id (el planner los copia; sin planner, el developer los recibe para su plan), los mide el código y
+  cuentan en el % y en la falla bloqueante, como los de las plantillas. Para eso hay dos chequeos nuevos en
+  `app/unit/criterios.py`: `ms: "navegador"` (lee el reporte del navegador: `errores_consola`, `segundos_simulados`) y
+  `espera: "cambia"` (con una acción, el campo es distinto de antes). `metrics.json → criterios_generales`.
+- **Esqueletos que crecen** (`proponer_mejoras_esqueletos: true`, `app/mejoras_esqueletos.py`). Tras cada corrida
+  aprobada que partió de un esqueleto, el diff entre `game_v0.html` y la versión final **fuera de las zonas ADAPTA** queda
+  en `runs/<id>/mejoras_esqueleto.json`, sin los cambios de solo texto o nombres (iguales tras anonimizarlos) ni los que
+  traen una marca. Si el mismo cambio (las mismas líneas, sin espacios de sobra) se repite en 3 corridas aprobadas de la
+  plantilla con modelos distintos, se escribe `config/esqueletos/propuestas/<tipo>-<fecha>.md` con el diff anonimizado,
+  las corridas y cómo aplicarlo y probarlo. **Nunca cambia el esqueleto**; una huella ya propuesta no se repite. El demo
+  registra sus cambios pero nunca propone.
+- **Descarga sin funciones de prueba** (`app/limpiar.py`, `GET /api/runs/<id>/sin-pruebas/<versión>`). El botón **sin
+  funciones de prueba ↓** del panel del juego agrega al final del HTML un `<script>` que apaga `advanceTime`,
+  `render_game_to_text` (devuelve «{}») y `window.__pruebas` (sus funciones no hacen nada) con funciones que no hacen nada;
+  no borra código del juego. Antes de entregarlo lo prueba en el navegador contra el original: sin errores de consola
+  nuevos y con el canvas que se dibuja y se mueve. Si el juego usaba `advanceTime` en su bucle, apaga solo `__pruebas`; si
+  tampoco funciona, no lo entrega y lo dice. Queda en `runs/<id>/game_vN_sin_pruebas.html`. **La descarga normal no
+  cambia.** En los 14 esqueletos: los 14 se limpian (se apagan los 3 ganchos) y siguen funcionando.
+- **Parecidos en Libertad creativa** (`parecidos_en_libre: true`, `app/diseno.py → parecidos_libre`). Como no hay
+  plantilla, se buscan los parecidos por texto de **todas** las plantillas en el prompt, la biblia y el código del juego,
+  con palabras completas y sin las negadas («sin fantasmas», «ni ranas»). Cuentan como en Crea un clásico: aviso en el
+  panel del orquestador y para el reviewer y, si bloquean, `publicable: false` con el motivo. Los que no estaban en el
+  prompt y aparecen en la biblia o el juego bloquean. Hoy aplican 4 reglas: fantasmas o una bola que come (laberinto,
+  bloquea), rana o sapo (cruza el camino, aviso), gorila o barriles (plataformas, aviso) y piezas de 4 bloques (bloques que
+  caen, bloquea); las de época o colores necesitan el editor de diseño, que en Libertad creativa no hay.
+- **Jueces débiles** (`config/metodos.json → jueces_debiles`, hoy `*:gemini-3.5-flash-lite`). Si el reviewer o un filtro
+  como el playtester usan uno de esos modelos, la interfaz muestra «⚠ juez débil» al lado del modelo y el aviso «Este
+  modelo suele aprobar casi todo; para juzgar se recomienda gemini-3.8-flash o superior.»; en la corrida, el aviso sale en
+  el panel del juez y queda la traba `juez_debil` en `metrics.json`.
+
+### Arreglo: la continuación que vuelve a empezar el archivo
+
+Cuando una respuesta larga se corta y se pide continuar, el modelo a veces volvía a empezar el archivo (`<!DOCTYPE html>`
+o `<html>` a mitad del script), la versión llegaba rota y se perdía una vuelta: las 2 semillas de la biblioteca de arreglos
+son ese error. Ahora `app/unit/textutil.py → join_continuation` lo detecta al unir y se queda con la versión coherente:
+- si el archivo ya se había cerrado antes de volver a empezar, descarta lo repetido;
+- si la continuación trae el archivo entero, se queda ese (con el plan que iba antes del código);
+- si también se cortó, sigue desde el archivo nuevo;
+- si volvió a empezar sin terminar ni cortarse, pide la continuación otra vez, **una sola vez**, con la última línea
+  escrita; si vuelve a pasar, descarta lo repetido.
+
+Queda la traba `continuacion_reinicia`. Con el demo (`DemoClient.reinicio_al_continuar`), las 3 formas se aprueban en 2
+vueltas, como sin el corte, con un solo `<!DOCTYPE` en `game_v1.html`.
+
+### Medir con Groq pago
+
+`pruebas/experimento_metodos.py` y `pruebas/experimento_skills.py` tienen el perfil **`--perfil groq-pago`**:
+`groq:openai/gpt-oss-120b` en todos los roles y sin modelo de respaldo (con la cascada, el barato es `gpt-oss-20b`, también
+en Groq). Antes de empezar imprimen el plan (cuántas corridas, tokens estimados de entrada y salida y costo en US$ por
+método) y **solo arrancan con `--confirmar`** (también con `--demo`). El costo usa `precios_usd_por_mtok` de
+`config/unit.json`: US$0,15 / 0,60 por millón para gpt-oss-120b y 0,075 / 0,30 para gpt-oss-20b (precios de referencia
+de octubre y noviembre de 2026; revisarlos en groq.com/pricing). `--sin-reintentos-503` corta la corrida ante un 503.
+
+```powershell
+python -m pruebas.experimento_metodos --perfil groq-pago `
+  --metodos completo,un_developer,juez_final,eficiente,investigacion `
+  --plantillas laberinto,invasores,bloques-que-caen,serpiente,rompe-ladrillos,plataformas --repeticiones 3
+# imprime el plan: 90 corridas, ≈3,45 millones de tokens, ≈US$0,89; para arrancar, agrega --confirmar
+```
+
+Con `--repeticiones 1` son 30 corridas, ≈1,15 millones de tokens y ≈US$0,30. Los tokens salen de las corridas reales de
+runs/ con gpt-oss-120b en el developer; para Developer + juez final, Eficiente e Investigación completa todavía no hay
+corridas, y el plan lo dice.
+
+### Corridas reales (30 de noviembre de 2026)
+
+Dos, en serpiente desde el esqueleto («Un solo developer» con cada mejora), con el plan gratis de Groq, sin modelo de
+respaldo y sin reintentos ante un 503:
+
+| Corrida | Mejora | Resultado |
+|---|---|---|
+| `20261130-181436-a3b9` | cascada: `gpt-oss-20b` → `gpt-oss-120b` | **Aprobada en la vuelta 1 con el modelo barato**: 1 llamada (7.520 de entrada, 6.344 de salida), 22 s, 7 de 7 criterios automáticos, parche aplicado. No hizo falta escalar. Al precio de referencia, ≈US$0,0025, casi lo mismo que la corrida con gpt-oss-120b (9.891 tokens, ≈US$0,0026): el 20b escribió 2,7 veces más tokens de salida. Cambió la paleta por colores propios, algo que ningún criterio automático mide. |
+| `20261130-181511-1289` | 2 versiones en paralelo (gpt-oss-120b) | **Aprobada en la vuelta 1** con la versión a (temperatura 0,4: 10.077 tokens, 7 de 7). La b no llegó: dos pedidos de ≈7.600 tokens a la vez no caben en los 8.000 tokens por minuto del plan gratis (dos 429 y después un 413). Quedó registrada con su error y se eligió la a. 90 s, casi todo esperando el límite. |
+
+Validan el mecanismo con un modelo real, no si conviene: las versiones en paralelo necesitan el plan pago.
+
+### Pruebas
+
+`python -m pruebas.probar_mejoras` revisa todo lo de esta sección con el demo y el navegador: 113 de 113 comprobaciones (partes 1 a 6, con corridas demo). Con `--rapido`,
+solo las piezas; con `--solo 2,5`, algunas partes. `probar_metodos` y `probar_arreglos` siguen pasando (109 de 109 y
+56 de 56).
 
 ## Agregar agentes
 
@@ -1080,6 +1233,8 @@ La sección **corridas** de la interfaz resume:
   leen los agentes, por rol y por plantilla, y cuáles nunca;
 - **por método** (ver [Métodos de desarrollo](#métodos-de-desarrollo)): corridas, aprobadas, vueltas, criterios
   automáticos, tokens y **tokens por juego aprobado**, la métrica principal para elegir método;
+- **mejoras opcionales**, en `metrics.json`: `cascada`, `versiones_paralelas`, `notas_en_paralelo`,
+  `jueces_al_final.vuelta_extra`, `criterios_generales` y `mejoras_esqueleto` (ver [Mejoras opcionales](#mejoras-opcionales));
 - **crea un clásico · base** y **biblioteca de arreglos** (ver [Esqueletos y biblioteca de
   arreglos](#esqueletos-y-biblioteca-de-arreglos)): desde cero contra el esqueleto, y la tasa de arreglo con
   biblioteca y sin ella;
@@ -1276,7 +1431,11 @@ nada más:
   de aviso con «solo en privado: <motivo>», y al pulsarlo aparece «Este juego es solo para jugar en
   privado; no lo compartas», con el motivo. Lo lee de `metrics.json`, así que vale también para una corrida
   que se volvió a evaluar con `pruebas/reevaluar.py`. El archivo descargado trae las funciones de prueba
-  (`window.__pruebas`, `advanceTime`), como el de la vista previa.
+  (`window.__pruebas`, `advanceTime`), como el de la vista previa; el botón **sin funciones de prueba ↓** las apaga y
+  comprueba que el juego siga funcionando (ver [Mejoras opcionales](#mejoras-opcionales)).
+- **Libertad creativa:** como no hay plantilla, se buscan los parecidos por texto de todas las plantillas en el prompt, la
+  biblia y el juego, con palabras completas y sin las negadas, y cuentan igual que en Crea un clásico
+  (`parecidos_en_libre` en `config/unit.json`, encendido).
 
 Probado con el modelo real: con la idea «Telebolito pero con futbolistas», el planner hizo un juego de
 paletas con jugadores inventados y anotó el cambio.
@@ -1301,8 +1460,10 @@ app/
   diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
   lore.py                 lore desde textos del usuario: partes, biblia, costo y chequeo de copia
   estimar.py              costo estimado de la próxima corrida con los datos reales de runs/
-  metodos.py              métodos de desarrollo: los 6 interruptores y quién participa (config/metodos.json)
+  metodos.py              métodos de desarrollo: los interruptores, las mejoras opcionales y quién participa (config/metodos.json)
   esqueletos.py           esqueletos de código por plantilla: los llena con las opciones y el diseño (config/esqueletos/)
+  mejoras_esqueletos.py   esqueletos que crecen: los cambios fuera de las zonas ADAPTA y las propuestas
+  limpiar.py              descarga sin funciones de prueba: apaga los ganchos y lo comprueba en el navegador
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
@@ -1328,6 +1489,7 @@ config/                   unit.json (unidad), metodos.json (métodos de desarrol
                           para avisar)
   esqueletos/             un juego mínimo que ya funciona por plantilla (<tipo>.html), con espacios {…}
   arreglos.jsonl          biblioteca de arreglos verificados: una línea por arreglo (se versiona)
+  esqueletos/propuestas/  propuestas de mejora de los esqueletos, para que las revise una persona (si se encienden)
 skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
                           opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore,
@@ -1338,7 +1500,9 @@ pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus 
                           experimento_skills.py (corre plantillas en varios modos de skills),
                           experimento_metodos.py (compara métodos de desarrollo), probar_metodos.py,
                           probar_esqueletos.py (los 14 esqueletos en el navegador), probar_arreglos.py
-                          (base y biblioteca, con corridas demo) y sembrar_arreglos.py (siembra desde runs/)
+                          (base y biblioteca, con corridas demo), sembrar_arreglos.py (siembra desde runs/),
+                          probar_mejoras.py (las mejoras opcionales, con corridas demo) y perfiles.py (perfil
+                          groq-pago y plan con costo de los experimentos)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```

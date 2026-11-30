@@ -31,6 +31,6 @@
 .compare tr.main td { font-weight: 600; color: var(--text); }
 /* Mejoras opcionales de la investigación (cascada, versiones y notas en paralelo, veredicto): apagadas por defecto. */
 .metodo-switches .field.optional { color: var(--muted); }
-.metodo-switches .field.optional select { border-style: dashed; }
+.metodo-switches .field.optional select { border: 1px dashed var(--muted); }
 /* Juez débil (config/metodos.json → jueces_debiles): al lado del modelo del reviewer o del playtester. */
 .foot .weak-judge { color: var(--warn); font-size: 11.5px; white-space: nowrap; cursor: help; }
