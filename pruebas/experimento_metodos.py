@@ -5,7 +5,14 @@ en tokens por juego aprobado.
         --plantillas laberinto --repeticiones 3 \\
         --planner gemini:gemini-3.8-flash --developer gemini:gemini-3.7-flash --tester gemini:gemini-3.5-flash-lite \\
         --reviewer gemini:gemini-3.8-flash --playtester gemini:gemini-3.5-flash-lite
-    python -m pruebas.experimento_metodos --demo          # lo mismo con el modelo demo, sin API
+    python -m pruebas.experimento_metodos --demo --confirmar        # lo mismo con el modelo demo, sin API
+    python -m pruebas.experimento_metodos --perfil groq-pago --plantillas laberinto,serpiente --repeticiones 3
+        # gpt-oss-120b de Groq (plan pago) en todos los roles: imprime el plan y, con --confirmar, arranca
+
+Antes de empezar imprime el plan: cuántas corridas son, los tokens estimados y el costo en US$ (pruebas/perfiles.py), y
+solo arranca con --confirmar. --perfil groq-pago pone groq:openai/gpt-oss-120b en todos los roles (un --rol explícito
+lo cambia); con la cascada, el modelo barato es el de config/metodos.json o --modelo-barato. --sin-reintentos-503 no
+reintenta los errores del proveedor (503): la corrida se corta y el experimento se detiene.
 
 Crea cada corrida como la interfaz en la vista «Rápido»: Normal + Clásico, los primeros controles y el tema por
 defecto, los agentes de la plantilla (el playtester) y las skills como en config/unit.json. Los modelos se eligen
@@ -31,6 +38,7 @@ import json
 import sys
 
 from app import clasicos, config, metodos
+from pruebas import perfiles
 
 ROLES = ("planner", "developer", "tester", "reviewer", "playtester")
 
@@ -51,7 +59,7 @@ def patch_config(retries: int | None) -> None:
         orchestrator.RETRY_DELAYS = orchestrator.RETRY_DELAYS[:max(0, retries)]
 
 
-def request_for(tipo_id: str, models: dict, method: str):
+def request_for(tipo_id: str, models: dict, method: str, cheap: str = ""):
     from app.main import RunRequest
     tipo = clasicos.get(tipo_id)
     if not tipo:
@@ -60,7 +68,11 @@ def request_for(tipo_id: str, models: dict, method: str):
     prompt = clasicos.to_text(clasicos.render_sections(tipo["plantilla"], tipo["opciones"], opts),
                               clasicos.load_sections()[0]) if tipo.get("plantilla") else tipo["prompt"]
     return RunRequest(prompt=prompt, models=models, mode="clasico", clasico=tipo_id, opciones=opts,
-                      metodo={"id": method})
+                      metodo=method_request(method, cheap))
+
+
+def method_request(method: str, cheap: str = "") -> dict:
+    return {"id": method, **({"modelo_barato": cheap} if cheap else {})}
 
 
 def summary(m: dict) -> dict:
@@ -133,23 +145,44 @@ def table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-async def main_async(args) -> int:
-    patch_config(args.reintentos)
-    from app import main as server
-    models = {r: getattr(args, r) for r in ROLES}
+def models_of(args) -> dict:
     if args.demo:
-        models = {r: "demo:simulado" for r in ROLES}
+        return {r: "demo:simulado" for r in ROLES}
+    base = perfiles.models_for(args.perfil, ROLES) if args.perfil else {}
+    return {r: getattr(args, r) or base.get(r, "") for r in ROLES}
+
+
+async def main_async(args) -> int:
+    models = models_of(args)
     known = {m["id"] for m in metodos.load()[0]["metodos"]}
     wanted = [m for m in args.metodos.split(",") if m]
     unknown = [m for m in wanted if m not in known]
     if unknown:
         raise SystemExit(f"métodos que no están en config/metodos.json: {', '.join(unknown)}")
-    combos = [(rep, tipo, method) for rep in range(1, args.repeticiones + 1)
-              for tipo in args.plantillas.split(",") for method in wanted]
+    tipos = [t for t in args.plantillas.split(",") if t]
+    bad = [t for t in tipos if not clasicos.get(t)]
+    if bad:
+        raise SystemExit(f"plantillas que no existen: {', '.join(bad)} (son: {', '.join(t['id'] for t in clasicos.load()[0]['tipos'])})")
+    combos = [(rep, tipo, method) for rep in range(1, args.repeticiones + 1) for tipo in tipos for method in wanted]
+    cheap = "demo:simulado" if args.demo else args.modelo_barato
+    todo = combos[args.saltar:]
+    perfiles.print_plan([{"plantilla": t, "metodo": method_request(m, cheap), "metodo_id": m} for _, t, m in todo],
+                        models, perfil=None if args.demo else args.perfil, key="metodo_id",
+                        title=f"{len(todo)} corridas ({len(wanted)} métodos × {len(tipos)} plantillas × "
+                              f"{args.repeticiones} repeticiones" + (f", desde la {args.saltar + 1}" if args.saltar else "")
+                              + ")")
+    if not args.confirmar:
+        print("No arrancó: para correrlo, agrega --confirmar.", flush=True)
+        return 0
+    patch_config(args.reintentos)
+    if args.sin_reintentos_503:
+        from app.unit import orchestrator
+        orchestrator.NO_RETRY_KINDS = {"server"}
+    from app import main as server
     results = []
     code = 0
-    for i, (rep, tipo, method) in enumerate(combos[args.saltar:], args.saltar + 1):
-        req = request_for(tipo, models, method)
+    for i, (rep, tipo, method) in enumerate(todo, args.saltar + 1):
+        req = request_for(tipo, models, method, cheap)
         created = await server.create_run(req)
         run = server.manager.get(created["run_id"])
         print(f"→ {i}/{len(combos)} · {tipo} · {method} · repetición {rep} · {created['run_id']}", flush=True)
@@ -181,11 +214,17 @@ def main() -> None:
     parser.add_argument("--saltar", type=int, default=0, help="empieza desde la combinación N+1 (para retomar)")
     parser.add_argument("--reintentos", type=int, default=None,
                         help="reintentos del orquestador ante un 429 o un 503 (por defecto, los de siempre)")
+    parser.add_argument("--perfil", choices=sorted(perfiles.PERFILES), default=None,
+                        help="modelos de un perfil para todos los roles (groq-pago: gpt-oss-120b en Groq)")
+    parser.add_argument("--modelo-barato", default="", help="con la cascada: el modelo barato (proveedor:modelo)")
+    parser.add_argument("--confirmar", action="store_true", help="arranca después de imprimir el plan")
+    parser.add_argument("--sin-reintentos-503", action="store_true",
+                        help="no reintenta los errores del proveedor (503): la corrida se corta")
     for role in ROLES:
         parser.add_argument(f"--{role}", default="")
     args = parser.parse_args()
-    if not args.demo and not all(getattr(args, r) for r in ROLES):
-        parser.error("faltan modelos: --planner, --developer, --tester, --reviewer y --playtester (o --demo)")
+    if not args.demo and not args.perfil and not all(getattr(args, r) for r in ROLES):
+        parser.error("faltan modelos: --perfil groq-pago, --demo o --planner, --developer, --tester, --reviewer y --playtester")
     sys.exit(asyncio.run(main_async(args)))
 
 

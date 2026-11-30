@@ -45,6 +45,8 @@ from .textutil import (
 
 O = "orchestrator"
 RETRY_DELAYS = [5, 15, 30, 60]
+# Errores que no se reintentan (los experimentos lo usan: con --sin-reintentos-503, «server», un 503 corta la corrida).
+NO_RETRY_KINDS: set[str] = set()
 MAX_CONTINUATIONS = 2
 MAX_TOKENS_CEILING = 32768  # tope al duplicar max_tokens cuando el modelo se queda razonando
 CONTINUE_MSG = (
@@ -660,7 +662,7 @@ class Unit:
                     run.agent(role)
                     step = run.step(role, "Model", short_model(model))
                     continue
-                if err.retryable and attempt < len(RETRY_DELAYS):
+                if err.retryable and err.kind not in NO_RETRY_KINDS and attempt < len(RETRY_DELAYS):
                     wait = int(min(120, err.retry_after or RETRY_DELAYS[attempt]))
                     attempt += 1
                     self.issue(role, err.kind, str(err))

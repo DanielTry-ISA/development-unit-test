@@ -3,7 +3,13 @@
     python -m pruebas.experimento_skills --modos mixto,fijas,ninguna --plantillas laberinto,invasores \\
         --planner gemini:gemini-3.8-flash --developer gemini:gemini-3.7-flash --tester gemini:gemini-3.5-flash-lite \\
         --reviewer gemini:gemini-3.8-flash --playtester gemini:gemini-3.5-flash-lite
-    python -m pruebas.experimento_skills --demo          # lo mismo con el modelo demo, sin API
+    python -m pruebas.experimento_skills --demo --confirmar         # lo mismo con el modelo demo, sin API
+    python -m pruebas.experimento_skills --perfil groq-pago --modos mixto,fijas,ninguna --plantillas laberinto
+        # gpt-oss-120b de Groq (plan pago) en todos los roles: imprime el plan y, con --confirmar, arranca
+
+Antes de empezar imprime el plan: cuántas corridas son, los tokens estimados y el costo en US$ (pruebas/perfiles.py), y
+solo arranca con --confirmar. --perfil groq-pago pone groq:openai/gpt-oss-120b en todos los roles (un --rol explícito
+lo cambia). --sin-reintentos-503 no reintenta los errores del proveedor (503).
 
 Crea cada corrida como la interfaz en la vista «Rápido»: Normal + Clásico, los primeros controles y el tema
 por defecto, los agentes de la plantilla (el playtester) y use_skills como en config/unit.json. Los modelos se
@@ -23,6 +29,7 @@ import json
 import sys
 
 from app import clasicos, config
+from pruebas import perfiles
 
 ROLES = ("planner", "developer", "tester", "reviewer", "playtester")
 
@@ -91,14 +98,30 @@ def stop_reason(m: dict) -> str:
 
 
 async def main_async(args) -> int:
-    patch_config()
-    from app import main as server
-    models = {r: getattr(args, r) for r in ROLES}
     if args.demo:
         models = {r: "demo:simulado" for r in ROLES}
-    combos = [(mode, tipo) for mode in args.modos.split(",") for tipo in args.plantillas.split(",")]
+    else:
+        base = perfiles.models_for(args.perfil, ROLES) if args.perfil else {}
+        models = {r: getattr(args, r) or base.get(r, "") for r in ROLES}
+    tipos = [t for t in args.plantillas.split(",") if t]
+    bad = [t for t in tipos if not clasicos.get(t)]
+    if bad:
+        raise SystemExit(f"plantillas que no existen: {', '.join(bad)}")
+    combos = [(mode, tipo) for mode in args.modos.split(",") for tipo in tipos]
+    todo = combos[args.saltar:]
+    perfiles.print_plan([{"plantilla": t, "skills_modo": m} for m, t in todo], models,
+                        perfil=None if args.demo else args.perfil, key="skills_modo",
+                        title=f"{len(todo)} corridas ({len(args.modos.split(','))} modos × {len(tipos)} plantillas)")
+    if not args.confirmar:
+        print("No arrancó: para correrlo, agrega --confirmar.", flush=True)
+        return 0
+    patch_config()
+    if args.sin_reintentos_503:
+        from app.unit import orchestrator
+        orchestrator.NO_RETRY_KINDS = {"server"}
+    from app import main as server
     results = []
-    for mode, tipo in combos[args.saltar:]:
+    for mode, tipo in todo:
         req = request_for(tipo, models, mode)
         created = await server.create_run(req)
         run = server.manager.get(created["run_id"])
@@ -123,11 +146,16 @@ def main() -> None:
     parser.add_argument("--plantillas", default="laberinto,invasores")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--saltar", type=int, default=0, help="empieza desde la combinación N+1 (para retomar)")
+    parser.add_argument("--perfil", choices=sorted(perfiles.PERFILES), default=None,
+                        help="modelos de un perfil para todos los roles (groq-pago: gpt-oss-120b en Groq)")
+    parser.add_argument("--confirmar", action="store_true", help="arranca después de imprimir el plan")
+    parser.add_argument("--sin-reintentos-503", action="store_true",
+                        help="no reintenta los errores del proveedor (503): la corrida se corta")
     for role in ROLES:
         parser.add_argument(f"--{role}", default="")
     args = parser.parse_args()
-    if not args.demo and not all(getattr(args, r) for r in ROLES):
-        parser.error("faltan modelos: --planner, --developer, --tester, --reviewer y --playtester (o --demo)")
+    if not args.demo and not args.perfil and not all(getattr(args, r) for r in ROLES):
+        parser.error("faltan modelos: --perfil groq-pago, --demo o --planner, --developer, --tester, --reviewer y --playtester")
     sys.exit(asyncio.run(main_async(args)))
 
 

@@ -15,6 +15,7 @@ antes de ellas. Cada mejora se enciende con un interruptor del método (config/m
    2f. Descarga sin funciones de prueba: el <script> que apaga los ganchos, el navegador y el endpoint.
 3. Un error, no una mejora (vale para todos los métodos): la continuación de una respuesta cortada que vuelve a
    empezar el archivo. Las piezas de textutil.join_continuation y 3 corridas demo que fuerzan el caso.
+4. La medición: el perfil groq-pago, el plan con tokens y US$ antes de arrancar, --confirmar y --sin-reintentos-503.
 Las corridas quedan en runs/ y no cuentan en las métricas (son demo). La biblioteca de arreglos se usa en un archivo
 temporal.
 """
@@ -511,6 +512,77 @@ async def continuation_runs() -> None:
               f"«{mode}»: el plan del developer sigue en spec.md")
 
 
+# ── 4. preparar la medición de tokens (perfil groq-pago) ────────────
+def measure_pieces() -> None:
+    import contextlib
+    import io
+    from app.unit import metrics
+    from pruebas import perfiles
+    print("4. medición: perfil groq-pago, plan con costo y --confirmar", flush=True)
+    models = perfiles.models_for("groq-pago", ("planner", "developer", "tester", "reviewer", "playtester"))
+    check(set(models.values()) == {"groq:openai/gpt-oss-120b"}, "groq-pago: gpt-oss-120b en todos los roles")
+    prices = config.load_json("unit.json").get("precios_usd_por_mtok") or {}
+    check({"groq:openai/gpt-oss-120b", "groq:openai/gpt-oss-20b"} <= set(prices), "precios de referencia en config/unit.json")
+    items = metrics.load_all({})
+    one = perfiles.estimate_run(items, tipo="serpiente", models=models, metodo={"id": "un_developer"})
+    par = perfiles.estimate_run(items, tipo="serpiente", models=models,
+                                metodo={"id": "personalizado", "planner": "no", "jueces": "ninguno", "retroalimentacion":
+                                        "precisa", "ediciones": "parches", "base": "esqueleto", "versiones_paralelas": "2"})
+    check(one["tokens"] > 0 and one["usd"] > 0, f"una corrida de Un solo developer: ≈{one['tokens']:,} tokens, ≈US${one['usd']:.4f}")
+    check(par["tokens"] > one["tokens"], "con 2 versiones en paralelo se estiman más tokens")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        plan = perfiles.print_plan([{"plantilla": "serpiente", "metodo": {"id": m}, "metodo_id": m}
+                                    for m in ("completo", "investigacion")], models, perfil="groq-pago", key="metodo_id",
+                                   title="2 corridas")
+    text = out.getvalue()
+    check(plan["corridas"] == 2 and "US$" in text and "gpt-oss-120b" in text and "gpt-oss-20b" in text,
+          f"el plan imprime corridas, tokens y US$ (≈{plan['entrada'] + plan['salida']:,} tokens, ≈US${plan['usd']:.2f}), "
+          "con el modelo barato de la cascada")
+
+
+async def measure_runs() -> None:
+    import subprocess
+    from app.models.base import ModelError
+    from app.unit import orchestrator
+    print("4. medición · demo", flush=True)
+    py = sys.executable
+    res = subprocess.run([py, "-m", "pruebas.experimento_metodos", "--demo", "--metodos", "un_developer,investigacion",
+                          "--plantillas", "serpiente"], capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 0 and "PLAN · 2 corridas" in res.stdout and "No arrancó" in res.stdout and "→" not in res.stdout,
+          "experimento_metodos sin --confirmar: imprime el plan y no arranca")
+    res = subprocess.run([py, "-m", "pruebas.experimento_metodos", "--demo", "--metodos", "un_developer,investigacion",
+                          "--plantillas", "serpiente", "--confirmar"], capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 0 and res.stdout.count("→ ") == 2 and "investigacion" in res.stdout and "✓ terminado" in res.stdout,
+          "con --confirmar corre las 2 corridas demo e imprime la tabla")
+    res = subprocess.run([py, "-m", "pruebas.experimento_skills", "--demo", "--modos", "fijas", "--plantillas", "serpiente"],
+                         capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 0 and "PLAN · 1 corridas" in res.stdout and "No arrancó" in res.stdout,
+          "experimento_skills: también imprime el plan y espera --confirmar")
+    res = subprocess.run([py, "-m", "pruebas.experimento_metodos", "--perfil", "groq-pago", "--metodos", "completo",
+                          "--plantillas", "laberinto"], capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 0 and "gpt-oss-120b en todos los roles" in res.stdout and "US$" in res.stdout,
+          "--perfil groq-pago sin --confirmar: solo el plan (no gasta)")
+    # --sin-reintentos-503: un 503 corta la corrida sin esperar reintentos.
+    original = demo.DemoClient.chat
+
+    async def busy(client, model, system, messages, **kw):
+        raise ModelError("error del proveedor (503): high demand", status=503, retryable=True, kind="server")
+
+    demo.DemoClient.chat = busy
+    orchestrator.NO_RETRY_KINDS = {"server"}
+    try:
+        import time as _time
+        t0 = _time.monotonic()
+        run, m = await run_demo(free_request({"id": "un_developer"}))
+        check(m["status"] == "error" and "503" in (m["error"] or "") and _time.monotonic() - t0 < 30
+              and not any(i["kind"] == "server" and "reintento" in i["detail"] for i in m["issues"]),
+              "con NO_RETRY_KINDS={'server'} (--sin-reintentos-503), un 503 corta la corrida sin reintentar")
+    finally:
+        demo.DemoClient.chat = original
+        orchestrator.NO_RETRY_KINDS = set()
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -520,9 +592,9 @@ def main() -> None:
     parts = {p.strip() for p in args.solo.split(",") if p.strip()}
     want = (lambda p: not parts or p in parts)  # noqa: E731
     pieces = [("1", principle_pieces), ("2", switches_pieces), ("2e", growth_pieces), ("2f", clean_pieces),
-              ("3", continuation_pieces)]
+              ("3", continuation_pieces), ("4", measure_pieces)]
     runs = [("1", principle_runs), ("2", switches_runs), ("2e", growth_runs), ("2f", clean_runs),
-            ("3", continuation_runs)]
+            ("3", continuation_runs), ("4", measure_runs)]
     for part, fn in pieces:
         if want(part):
             fn()

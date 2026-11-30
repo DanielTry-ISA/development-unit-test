@@ -173,7 +173,8 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         avg = _role_average(group, role)
         extra_in = skill_tokens(role, cfg["roles"][role].get("skills")) * avg["calls"]
         extra_in += bible_tokens if role == "planner" else 0
-        add(role, avg["input"] + extra_in, avg["output"], cfg["roles"][role].get("claude_reference", ""))
+        add(role, avg["input"] + extra_in, avg["output"], cfg["roles"][role].get("claude_reference", ""),
+            llamadas=round(avg["calls"], 2))
 
     # Sin corridas del método, tampoco cuenta el tiempo del planner ni del reviewer si no trabajan con este.
     skip = {r for r in ("planner", "reviewer") if method_missing and not metodos.participates(method, r)}

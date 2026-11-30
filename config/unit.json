@@ -176,6 +176,17 @@
       "temperature": 0.3
     }
   ],
+  "_precios_info": "Precios de referencia de los modelos de los proveedores (US$ por millón de tokens, plan pago; Groq, oct.-nov. 2026, según morphllm.com/groq-pricing y el blog de Groq). Los usa el plan de los experimentos (pruebas/experimento_metodos.py y experimento_skills.py) para el costo estimado antes de arrancar. Revisarlos en groq.com/pricing antes de decidir.",
+  "precios_usd_por_mtok": {
+    "groq:openai/gpt-oss-120b": {
+      "input": 0.15,
+      "output": 0.6
+    },
+    "groq:openai/gpt-oss-20b": {
+      "input": 0.075,
+      "output": 0.3
+    }
+  },
   "_claude_prices_info": "Precios de referencia (US$ por millón de tokens, nov. 2026) para estimar cuánto costaría la misma corrida con Claude. Revisarlos antes de usarlos en decisiones.",
   "claude_prices_usd_per_mtok": {
     "claude-opus-5-5": {
