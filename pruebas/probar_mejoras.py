@@ -18,6 +18,7 @@ antes de ellas. Cada mejora se enciende con un interruptor del método (config/m
 4. La medición: el perfil groq-pago, el plan con tokens y US$ antes de arrancar, --confirmar y --sin-reintentos-503.
 5. Libertad creativa: los criterios generales (interruptor del método, apagado) y los parecidos de todas las
    plantillas (parecidos_en_libre, encendido: es protección de propiedad intelectual).
+6. Jueces débiles: la lista de config/metodos.json, el aviso y la traba juez_debil (los modelos por defecto no cambian).
 Las corridas quedan en runs/ y no cuentan en las métricas (son demo). La biblioteca de arreglos se usa en un archivo
 temporal.
 """
@@ -602,6 +603,45 @@ async def free_runs() -> None:
           "con parecidos_en_libre apagado, como antes: sin parecidos en Libertad creativa")
 
 
+# ── 6. modelo mínimo del revisor: jueces débiles ─────────────────────
+def weak_pieces() -> None:
+    print("6. jueces débiles", flush=True)
+    data, _ = metodos.load()
+    text = "Este modelo suele aprobar casi todo; para juzgar se recomienda gemini-3.8-flash o superior."
+    check(data["jueces_debiles"]["modelos"] == ["*:gemini-3.5-flash-lite"] and data["jueces_debiles"]["aviso"] == text,
+          "config/metodos.json: la lista empieza con gemini-3.5-flash-lite, con el aviso")
+    check(metodos.weak_judge("gemini:gemini-3.5-flash-lite") == text and not metodos.weak_judge("gemini:gemini-3.8-flash")
+          and not metodos.weak_judge("groq:openai/gpt-oss-20b"), "gemini-3.5-flash-lite es débil; 3.8-flash y gpt-oss no")
+    roles = config.load_json("unit.json")["roles"]
+    check(not any(metodos.weak_judge(r.get("default_model", "")) for r in roles.values()),
+          "los modelos por defecto no cambian (ninguno está en la lista)")
+    check(metodos.public()["jueces_debiles"]["aviso"] == text, "la interfaz recibe la lista y el aviso (/api/config)")
+
+
+async def weak_runs() -> None:
+    print("6. jueces débiles · corridas demo (el demo, marcado como débil solo en esta prueba)", flush=True)
+    original = config.load_json
+
+    def load_json(name: str):
+        data = original(name)
+        if name == "metodos.json":
+            data = {**data, "jueces_debiles": {**data["jueces_debiles"], "modelos": ["demo:*"]}}
+        return data
+
+    config.load_json = load_json
+    try:
+        run, m = await run_demo(free_request({"id": "eficiente"}, agents=["playtester"]))
+        weak = [i for i in m["issues"] if i["kind"] == "juez_debil"]
+        check(sorted(i["role"] for i in weak) == ["playtester", "reviewer"] and "gemini-3.8-flash o superior" in weak[0]["detail"],
+              "el reviewer y el playtester con un modelo débil: la traba juez_debil queda en metrics.json")
+        panel = [e for e in run.events if e.get("type") == "text" and e.get("agent") == "reviewer" and "aprobar casi todo" in e.get("text", "")]
+        check(bool(panel) and m["approved"], "el aviso sale en el panel del reviewer, y la corrida sigue igual")
+        run, m = await run_demo(free_request({"id": "un_developer"}))
+        check(not any(i["kind"] == "juez_debil" for i in m["issues"]), "sin jueces (Un solo developer), no hay aviso")
+    finally:
+        config.load_json = original
+
+
 # ── 4. preparar la medición de tokens (perfil groq-pago) ────────────
 def measure_pieces() -> None:
     import contextlib
@@ -682,9 +722,9 @@ def main() -> None:
     parts = {p.strip() for p in args.solo.split(",") if p.strip()}
     want = (lambda p: not parts or p in parts)  # noqa: E731
     pieces = [("1", principle_pieces), ("2", switches_pieces), ("2e", growth_pieces), ("2f", clean_pieces),
-              ("3", continuation_pieces), ("4", measure_pieces), ("5", free_pieces)]
+              ("3", continuation_pieces), ("4", measure_pieces), ("5", free_pieces), ("6", weak_pieces)]
     runs = [("1", principle_runs), ("2", switches_runs), ("2e", growth_runs), ("2f", clean_runs),
-            ("3", continuation_runs), ("4", measure_runs), ("5", free_runs)]
+            ("3", continuation_runs), ("4", measure_runs), ("5", free_runs), ("6", weak_runs)]
     for part, fn in pieces:
         if want(part):
             fn()

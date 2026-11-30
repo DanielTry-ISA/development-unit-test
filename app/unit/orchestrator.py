@@ -470,6 +470,18 @@ class Unit:
         self.run.agents[role].stop(status)
         self.run.agent(role)
 
+    def warn_weak_judges(self) -> None:
+        """Jueces débiles (config/metodos.json → jueces_debiles): si el reviewer o un filtro (el playtester) que juzga
+        con este método usa uno de esos modelos, el aviso queda en su panel y en las trabas (juez_debil). No cambia
+        el modelo."""
+        judges = [r for r in metodos.judges(self.method, self.extra) if r != "tester"]
+        for role in judges:
+            model = self.models.get(role, "")
+            notice = metodos.weak_judge(model)
+            if notice:
+                self.issue(role, "juez_debil", f"{model}: {notice}")
+                self.run.text(role, f"{short_model(model)}: {notice}", tone="warn")
+
     # ── llamadas al modelo ──────────────────────────────────────────
     async def call(self, role: str, user: str, *, allow_continue: bool = False,
                    followup: list[dict] | None = None, system_extra: str = "",
@@ -782,6 +794,7 @@ class Unit:
                                  + str(item.get("nota") or ""), 160), tone="warn")
         step = run.step(O, "Method", self.method["nombre"])
         run.out(step, metodos.signature(self.method))
+        self.warn_weak_judges()
         working = [r for r in self.order if self.participates(r)]
         step = run.step(O, "Plan", "unidad")
         run.out(step, f"{' → '.join(working)} · máx {self.max_rounds} vueltas")

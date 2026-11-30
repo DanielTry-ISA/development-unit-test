@@ -144,9 +144,13 @@ function buildPanels() {
       const sel = h("select", "model");
       sel.dataset.role = def.id;
       sel.title = `Modelo del ${def.name}`;
-      sel.addEventListener("change", () => { saveModels(); syncAllSelect(); scheduleEstimate(); });
-      foot.append(sel);
+      sel.addEventListener("change", () => { saveModels(); syncAllSelect(); scheduleEstimate(); markWeakJudges(def.id); });
+      // Jueces débiles: el reviewer o un filtro (el playtester) con un modelo que suele aprobar casi todo.
+      const weak = h("span", "weak-judge", "⚠ juez débil");
+      weak.hidden = true;
+      foot.append(sel, weak);
       panel.select = sel;
+      panel.weak = weak;
     } else if (def.id === "orchestrator") {
       foot.append(h("span", "model-static", "código · sin LLM"));
     } else {
@@ -1623,6 +1627,27 @@ function fillSelects() {
     if (want && state.panels[r]?.select) state.panels[r].select.value = want;
   }
   syncAllSelect();
+  markWeakJudges();
+}
+
+// Jueces débiles (config/metodos.json → jueces_debiles): el reviewer y los filtros (como el playtester) con un modelo
+// de la lista llevan «⚠ juez débil» al lado del modelo y, al elegirlo, sale el aviso. No cambia los modelos.
+function markWeakJudges(changed) {
+  const weak = [];
+  for (const r of ROLES) {
+    const p = state.panels[r];
+    if (!p?.weak) continue;
+    const judge = r === "reviewer" || state.config.roles[r]?.kind === "gate";
+    const text = judge && window.Metodo ? window.Metodo.weakJudge(p.select.value) : "";
+    p.weak.hidden = !text;
+    p.weak.title = text;
+    if (text) weak.push({ role: r, text, model: p.select.value });
+  }
+  const shown = weak.filter((w) => changed === "*" || w.role === changed);
+  if (shown.length) {
+    notice(`${shown.map((w) => w.role).join(" y ")} (${shown[0].model}): ${shown[0].text}`, "warn");
+  }
+  return weak;
 }
 
 function syncAllSelect() {
@@ -1784,6 +1809,7 @@ async function init() {
     for (const sel of roleSelects()) sel.value = e.target.value;
     saveModels();
     scheduleEstimate();
+    markWeakJudges("*");
   });
   setInterval(tick, 110);
   await loadModels();

@@ -192,6 +192,13 @@
       "criterios_generales": "no"
     }
   ],
+  "_jueces_debiles_info": "Modelos que suelen aprobar casi todo cuando juzgan (reviewer o playtester), con patrones proveedor:modelo y * como comodín. No cambian los modelos por defecto: si el usuario elige uno de estos para un juez, la interfaz muestra el aviso y queda la traba juez_debil en metrics.json. gemini-3.5-flash-lite aprobó con 9 o 10 juegos que no cumplían el lore (README, «Revisión con evidencia»).",
+  "jueces_debiles": {
+    "modelos": [
+      "*:gemini-3.5-flash-lite"
+    ],
+    "aviso": "Este modelo suele aprobar casi todo; para juzgar se recomienda gemini-3.8-flash o superior."
+  },
   "_imagenes_info": "Con jueces al final, el reviewer recibe 2 capturas del juego (durante la partida y tras la simulación) si su modelo acepta imágenes: patrones proveedor:modelo, con * como comodín. Si no, recibe solo el estado en texto, como siempre. Si el modelo rechaza la imagen (400), la corrida sigue con el estado en texto y queda la traba juez_sin_imagenes.",
   "imagenes": {
     "modelos": [

@@ -65,6 +65,7 @@ COMPLETO = {"id": DEFAULT_ID, "nombre": "Completo", "planner": "si", "jueces": "
             "criterios_generales": "no", "solo_reviewer": False}
 # Valores de las mejoras que no son interruptores (config/metodos.json → cascada, versiones_paralelas).
 CASCADA = {"modelo_barato": "groq:openai/gpt-oss-20b", "vueltas": 1}
+WEAK_NOTICE = "Este modelo suele aprobar casi todo; para juzgar se recomienda gemini-3.8-flash o superior."
 TEMPERATURAS_EXTRA = [0.8, 1.1]
 SHORT = {
     "planner": {"si": "planner", "no": "sin planner"},
@@ -147,8 +148,11 @@ def load() -> tuple[dict, list[str]]:
         if temps is not None:
             warnings.append("versiones_paralelas.temperaturas_extra espera 2 números; quedan 0.8 y 1.1")
         temps = TEMPERATURAS_EXTRA
+    weak = raw.get("jueces_debiles") if isinstance(raw.get("jueces_debiles"), dict) else {}
+    weak = {"modelos": [str(x) for x in weak.get("modelos") or [] if str(x).strip()],
+            "aviso": str(weak.get("aviso") or WEAK_NOTICE)}
     return {"por_defecto": default, "metodos": methods, "interruptores": switches, "imagenes": images,
-            "cascada": {"modelo_barato": cheap, "vueltas": rounds},
+            "jueces_debiles": weak, "cascada": {"modelo_barato": cheap, "vueltas": rounds},
             "versiones_paralelas": {"temperaturas_extra": [float(t) for t in temps[:2]]}}, warnings
 
 
@@ -264,6 +268,12 @@ def accepts_images(model_id: str) -> bool:
     return any(fnmatch.fnmatchcase(model_id or "", p) for p in patterns)
 
 
+def weak_judge(model_id: str) -> str:
+    """El aviso si el modelo («proveedor:modelo») está entre los jueces débiles de config/metodos.json; si no, ""."""
+    weak = load()[0]["jueces_debiles"]
+    return weak["aviso"] if any(fnmatch.fnmatchcase(model_id or "", p) for p in weak["modelos"]) else ""
+
+
 def temperatures(method: dict, base: float | None) -> list[float | None]:
     """Las temperaturas de las versiones paralelas: la primera, la del developer (config/unit.json); las demás, las de
     `versiones_paralelas.temperaturas_extra` (config/metodos.json)."""
@@ -275,4 +285,4 @@ def public() -> dict:
     """Lo que necesita la interfaz: métodos, interruptores con su ayuda y el por defecto."""
     data, warnings = load()
     return {"por_defecto": data["por_defecto"], "metodos": data["metodos"], "interruptores": data["interruptores"],
-            "cascada": data["cascada"], "warnings": warnings}
+            "cascada": data["cascada"], "jueces_debiles": data["jueces_debiles"], "warnings": warnings}

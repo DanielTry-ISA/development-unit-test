@@ -205,5 +205,13 @@ window.Metodo = (() => {
   // Al cambiar de modo, «Eficiente» cambia de planner: se vuelve a pintar.
   function refresh() { render(); }
 
-  return { init, refresh, current, payload, resolve, ofRun, participates, testerModel, signature, label };
+  // Jueces débiles (config/metodos.json → jueces_debiles): el aviso si el modelo está en la lista; si no, "".
+  function weakJudge(modelId) {
+    const weak = cfg.jueces_debiles || {};
+    const hit = (weak.modelos || []).some((p) => new RegExp(
+      "^" + p.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$").test(modelId || ""));
+    return hit ? weak.aviso || "" : "";
+  }
+
+  return { init, refresh, current, payload, resolve, ofRun, participates, testerModel, signature, label, weakJudge };
 })();
