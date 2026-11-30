@@ -14,7 +14,8 @@ import time
 import httpx
 
 from .. import config
-from .base import ChatResult, DeltaFn, ModelError, ModelInfo, Usage, estimate_tokens
+from .base import (IMAGE_TOKENS, ChatResult, DeltaFn, ModelError, ModelInfo, Usage, content_images, content_text,
+                   estimate_tokens)
 
 MODELS_TTL_S = 600
 
@@ -207,8 +208,10 @@ class OpenAICompatClient:
             hidden = int(usage_raw.get("total_tokens") or 0) - prompt_tokens - completion
             usage = Usage(prompt_tokens, completion + max(0, hidden))
         else:
-            prompt_text = "".join(str(m.get("content", "")) for m in payload["messages"])
-            usage = Usage(estimate_tokens(prompt_text), estimate_tokens(text) + reasoning_chars // 4, estimated=True)
+            prompt_text = "".join(content_text(m.get("content", "")) for m in payload["messages"])
+            images = sum(content_images(m.get("content")) for m in payload["messages"])
+            usage = Usage(estimate_tokens(prompt_text) + images * IMAGE_TOKENS,
+                          estimate_tokens(text) + reasoning_chars // 4, estimated=True)
         if not text.strip() and not tool_calls:
             if finish == "length":
                 # Los modelos que razonan pueden gastar todo max_tokens antes de responder.

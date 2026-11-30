@@ -11,6 +11,11 @@ Reglas de paso:
 
 Además registra las "trabas" de coordinación (JSON inválido, respuestas cortadas,
 límites de la API…) para medir en qué punto se atasca el flujo.
+
+El método de desarrollo de la corrida (app/metodos.py, config/metodos.json) cambia el grafo con 4 interruptores:
+sin planner (el spec sale de la plantilla o del plan corto del developer), jueces en cada vuelta, al final (una
+sola vez, veredicto final, con capturas para el reviewer) o ninguno, retroalimentación precisa (app/unit/retro.py)
+y ediciones por parches (app/unit/parches.py). Con «Completo», el flujo de siempre.
 """
 from __future__ import annotations
 
@@ -22,11 +27,11 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import config, diseno, lore, marcas
+from .. import clasicos, config, diseno, lore, marcas, metodos
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
-from . import checks, criterios, evidencia, skills
+from . import checks, criterios, evidencia, parches, retro, skills
 from .run import Run
 from .textutil import (
     clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, parse_json_obj,
@@ -51,6 +56,34 @@ HOOKS_NOTE = (
     "en tiempo real y dibuja al final, y window.render_game_to_text(), que devuelve un texto corto (mejor "
     "un JSON) con la escena, el tiempo, los puntos, las vidas, la posición del jugador y las entidades cercanas, "
     "sin cambiar el estado. No cambian el juego: sirven para que el tester simule 60 s y los agentes lean el estado."
+)
+# Métodos de desarrollo (app/metodos.py): sin planner en «Libertad creativa», el developer hace el plan.
+DEV_HOOKS_NOTE = (
+    "\n\nREQUISITO DE LA UNIDAD para las pruebas automáticas (ponlo también en un criterio del plan): el juego expone "
+    "window.advanceTime(ms), que avanza la lógica en pasos fijos sin esperar en tiempo real y dibuja al final, y "
+    "window.render_game_to_text(), que devuelve un texto corto (mejor un JSON) con la escena, el tiempo, los puntos, "
+    "las vidas, la posición del jugador y las entidades cercanas, sin cambiar el estado."
+)
+PLAN_FIRST = (
+    "\n\nEn esta unidad no hay planner: tú haces el plan. Responde en este orden:\n"
+    "1. Un PLAN CORTO en Markdown, de 25 líneas como máximo: «# <Título del juego>», «## Reglas y balance» (números "
+    "concretos: velocidades en px/s, tiempos, vidas, puntos, cómo sube la dificultad) y «## Criterios de aceptación» "
+    "(de 5 a 8 puntos verificables, uno por línea, empezando con \"- \").\n"
+    "2. El juego completo, dentro de un único bloque ```html … ```."
+)
+PLAN_SYSTEM_NOTE = (
+    "\n\n---\n\nEn esta corrida no hay planner: si el pedido te pide un plan corto antes del código, escríbelo antes "
+    "del bloque ```html```, como te indica."
+)
+TEMPLATE_TECH = (
+    "Un único archivo HTML con <canvas> 2D y JavaScript puro, sin recursos externos ni almacenamiento. El juego expone "
+    "window.advanceTime(ms), que avanza la lógica en pasos fijos sin esperar en tiempo real y dibuja al final, y "
+    "window.render_game_to_text(), que devuelve el estado que se describe abajo sin cambiarlo."
+)
+IMAGES_NOTE = (
+    "\n\nCAPTURAS DEL JUEGO: van {n} imagen(es) tomadas por la prueba automática: {which}. Úsalas para juzgar si se ve "
+    "bien, si se entiende y si se parece a lo que pide el spec. Las citas de tu rúbrica siguen saliendo del código o "
+    "del estado."
 )
 
 
@@ -120,6 +153,17 @@ class Unit:
         self.game_copies: dict[int, list[str]] = {}  # fragmentos copiados del texto subido, por versión
         self.order = extra_agents.flow_order(self.extra)
         self.all_roles = list(config.ROLES) + [a["id"] for a in self.extra]
+        # Método de desarrollo (app/metodos.py): planner, jueces, retroalimentación y ediciones. Lo resolvió el
+        # servidor al crear la corrida; sin método (corridas viejas o la API sin `metodo`), el por defecto.
+        self.method: dict = metodos.resolve(request.get("metodo"), self.mode)
+        self.judging: str = self.method["jueces"]
+        self.spec_source = "planner"  # planner | plantilla | plan del developer | idea
+        self.dev_plan = ""
+        # Parches (ediciones: parches) y retroalimentación precisa: qué pasó en cada vuelta, para las métricas.
+        self.patch_log: list[dict] = []
+        self.retro_log: list[dict] = []
+        self.final_verdict: dict | None = None  # con jueces al final: quién juzgó, si aprobó y con cuántas capturas
+        self.no_images: set[str] = set()  # modelos que rechazaron las capturas en esta corrida
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
         self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
         # Skills por rol (app/unit/skills.py). skills_modo (la corrida o config/unit.json): fijas (la lista
@@ -204,6 +248,10 @@ class Unit:
 
     def role_cfg(self, role: str) -> dict:
         return self.extra_by_id.get(role) or self.cfg["roles"][role]
+
+    def participates(self, role: str) -> bool:
+        """¿El rol trabaja con el método de esta corrida? (app/metodos.py). El lorista, siempre que haya lore."""
+        return metodos.participates(self.method, role, self.extra_by_id.get(role))
 
     def skill_aliases(self, role: str) -> list[str]:
         """Los roles de metadata.roles que le sirven a un rol para su catálogo. Un agente extra usa su id y,
@@ -326,30 +374,48 @@ class Unit:
 
     # ── llamadas al modelo ──────────────────────────────────────────
     async def call(self, role: str, user: str, *, allow_continue: bool = False,
-                   followup: list[dict] | None = None) -> str:
+                   followup: list[dict] | None = None, system_extra: str = "",
+                   images: list[dict] | None = None) -> str:
         """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe.
-        `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido)."""
+        `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido). `system_extra`: una
+        nota que se suma al prompt de sistema (el formato de los parches o del plan del developer). `images`: las
+        capturas del juego para un juez ({"src": data URL, "nombre"}); si el modelo las rechaza, sigue sin ellas."""
         client, model = self.registry.resolve(self.models[role])
         protocol = None
         if self.skills[role]["catalog"]:
             protocol = "texto" if self.skills_protocol == "texto" or model in self.no_tools else "funciones"
-        try:
-            return await self._call_role(role, client, model, user, followup, allow_continue, protocol)
-        except ModelError as err:
-            # El proveedor no acepta herramientas (o rechaza el pedido que sigue a una): se repite la llamada
-            # desde el principio con el protocolo de texto, y el modelo queda anotado para el resto de la corrida.
-            low = str(err).lower()
-            if protocol != "funciones" or err.status not in (400, 422) or not any(k in low for k in ("tool", "function")):
-                raise
-            self.no_tools.add(model)
-            self.issue(role, "skills_sin_herramientas", str(err))
-            step = self.run.step(O, "Skills", f"{role} · protocolo de texto")
-            self.run.out(step, f"{short_model(model)} rechazó la herramienta {skills.TOOL_NAME}: pide las skills con "
-                               "«LEER_SKILL: nombre»", ok=False)
-            return await self._call_role(role, client, model, user, followup, allow_continue, "texto")
+        if images and model in self.no_images:
+            images = None
+        while True:
+            try:
+                return await self._call_role(role, client, model, user, followup, allow_continue, protocol,
+                                             system_extra, images)
+            except ModelError as err:
+                low = str(err).lower()
+                # El modelo no acepta imágenes: se repite sin las capturas (el juez tiene el estado en texto) y el
+                # modelo queda anotado para el resto de la corrida.
+                if images and err.status in (400, 413, 422) and any(
+                        k in low for k in ("image", "imagen", "vision", "multimodal", "modalit", "content")):
+                    self.no_images.add(model)
+                    self.issue(role, "juez_sin_imagenes", str(err))
+                    step = self.run.step(O, "Images", f"{role} · sin capturas")
+                    self.run.out(step, f"{short_model(model)} rechazó las imágenes: juzga con el estado en texto", ok=False)
+                    images = None
+                    continue
+                # El proveedor no acepta herramientas (o rechaza el pedido que sigue a una): se repite la llamada
+                # desde el principio con el protocolo de texto, y el modelo queda anotado para el resto de la corrida.
+                if protocol != "funciones" or err.status not in (400, 422) or not any(k in low for k in ("tool", "function")):
+                    raise
+                self.no_tools.add(model)
+                self.issue(role, "skills_sin_herramientas", str(err))
+                step = self.run.step(O, "Skills", f"{role} · protocolo de texto")
+                self.run.out(step, f"{short_model(model)} rechazó la herramienta {skills.TOOL_NAME}: pide las skills con "
+                                   "«LEER_SKILL: nombre»", ok=False)
+                protocol = "texto"
 
     async def _call_role(self, role: str, client, model: str, user: str, followup: list[dict] | None,
-                         allow_continue: bool, protocol: str | None) -> str:
+                         allow_continue: bool, protocol: str | None, system_extra: str = "",
+                         images: list[dict] | None = None) -> str:
         """Una llamada del rol, con su catálogo si tiene. Con «funciones», cada pedido de leer_skill se responde
         y se vuelve a llamar (hasta 3 skills y 3 rondas; después tool_choice=none). Con cualquier protocolo,
         una respuesta que es solo «LEER_SKILL: nombre» se responde una vez. Luego, la respuesta normal, que
@@ -357,12 +423,18 @@ class Unit:
         role_cfg = self.role_cfg(role)
         info = self.skills[role]
         base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
-        system = base + info["block"] + (skills.catalog_block(info["catalog"], protocol) if protocol else "")
+        system = (base + info["block"] + (skills.catalog_block(info["catalog"], protocol) if protocol else "")
+                  + system_extra)
         tools = [skills.tool_spec(info["catalog"])] if protocol == "funciones" else None
         if protocol:
             self.skill_protocol_used[role].add(protocol)
         max_reads = int(self.cfg.get("skills_lecturas_max") or skills.READS_MAX)
-        messages = [{"role": "user", "content": user}] + list(followup or [])
+        content = user
+        if images:
+            note = IMAGES_NOTE.format(n=len(images), which="; ".join(i["nombre"] for i in images))
+            content = [{"type": "text", "text": user + note}] + [
+                {"type": "image_url", "image_url": {"url": i["src"]}} for i in images]
+        messages = [{"role": "user", "content": content}] + list(followup or [])
         taken: list[str] = []
         tool_rounds, text_round, part, text = 0, False, 0, ""
         while True:
@@ -500,13 +572,14 @@ class Unit:
             self.check_budget()
             return res
 
-    async def call_with_evidence(self, role: str, user: str, sources: list[str], rnd: int) -> tuple[str, dict | None, dict]:
+    async def call_with_evidence(self, role: str, user: str, sources: list[str], rnd: int,
+                                 images: list[dict] | None = None) -> tuple[str, dict | None, dict]:
         """Llama a un rol que revisa (reviewer, playtester) y exige una cita por cada punto de su rúbrica
         (app/unit/evidencia.py). Si falta alguna o la respuesta no es JSON, es una «revisión incompleta» y se
         le pide otra vez, una sola vez. Devuelve (texto, JSON, cómo quedó la evidencia)."""
         run = self.run
         pts = evidencia.points(role, bool(self.bible))
-        text = await self.call(role, user + evidencia.block(role, pts))
+        text = await self.call(role, user + evidencia.block(role, pts), images=images)
         data = parse_json_obj(text)
         info = {"role": role, "round": rnd, "puntos": [p for p, _ in pts], "faltan": [], "pedida_otra_vez": False}
         if not pts:
@@ -518,7 +591,7 @@ class Unit:
             step = run.step(O, "Check", f"evidencia del {role}")
             run.out(step, f"revisión incompleta: sin cita en {', '.join(absent)} · se le pide otra vez", ok=False)
             retry = evidencia.retry_message(role, absent, pts, data is None)
-            second = await self.call(role, user + evidencia.block(role, pts),
+            second = await self.call(role, user + evidencia.block(role, pts), images=images,
                                      followup=[{"role": "assistant", "content": text}, {"role": "user", "content": retry}])
             second_data = parse_json_obj(second)
             if second_data is not None or data is None:
@@ -564,8 +637,18 @@ class Unit:
             for item in self.lookalikes[:3]:
                 run.text(O, clip(("parecido activo · solo para jugar en privado: " if item.get("bloquea") else "aviso: ")
                                  + str(item.get("nota") or ""), 160), tone="warn")
+        step = run.step(O, "Method", self.method["nombre"])
+        run.out(step, metodos.signature(self.method))
+        working = [r for r in self.order if self.participates(r)]
         step = run.step(O, "Plan", "unidad")
-        run.out(step, f"{' → '.join(self.order)} · máx {self.max_rounds} vueltas")
+        run.out(step, f"{' → '.join(working)} · máx {self.max_rounds} vueltas")
+        for role in self.all_roles:
+            if not self.participates(role):
+                run.agents[role].status = "off"
+                run.agent(role)
+                run.text(role, "no participa con este método", tone="muted")
+        if not metodos.tester_model(self.method):
+            run.text("tester", "con este método es solo el verificador de código: no llama a su modelo", tone="muted")
         if self.extra or self.extra_warnings:
             step = run.step(O, "Agents", "extra")
             kinds = {"notes": "notas", "gate": "filtro"}
@@ -575,7 +658,9 @@ class Unit:
                 run.text(O, clip(warning, 130), tone="warn")
         if self.test_hooks:
             step = run.step(O, "Hooks", "advanceTime · render_game_to_text")
-            run.out(step, f"se piden al planner · {self.hooks_reason}")
+            who = ("se piden al planner" if self.method["planner"] == "si" else
+                   "van en el spec de la plantilla" if self.mode == "clasico" else "se le piden al developer")
+            run.out(step, f"{who} · {self.hooks_reason}")
         step = run.step(O, "Skills", "por rol")
         catalogs = {r: len(i["catalog"]) for r, i in self.skills.items() if i["catalog"]}
         if self.skills_mode == "ninguna":
@@ -619,9 +704,17 @@ class Unit:
         run = self.run
         if self.lore_texts:
             await self.phase_lore()
-        spec = await self.phase_planner()
+        if self.method["planner"] == "si":
+            spec = await self.phase_planner()
+        elif self.mode == "clasico":
+            spec = self.template_spec()
+        else:
+            spec = ""  # sin planner en «Libertad creativa»: el developer escribe un plan corto en la vuelta 1
         await self.run_extras("planner", 0, {"spec": spec})
-        code, version, feedback = "", 0, None
+        each_round = self.judging == "cada_vuelta"
+        # Con jueces al final o sin jueces, los filtros no juzgan en cada vuelta (los de notas sí corren).
+        kinds = ("notes", "gate") if each_round else ("notes",)
+        code, version, feedback, failure = "", 0, None, None
         for rnd in range(1, self.max_rounds + 1):
             self.current_round = rnd
             run.set_status("running", round=rnd, max_rounds=self.max_rounds)
@@ -631,21 +724,26 @@ class Unit:
             self.history.append(entry)
             self.round_notes = []
 
-            new_code = await self.phase_developer(rnd, spec, code, version, feedback)
+            new_code = await self.phase_developer(rnd, spec, code, version, feedback, failure)
+            if not spec and self.dev_plan:
+                spec = self.dev_plan
             if not new_code:
                 self.issue("developer", "sin_html", "la respuesta no tenía un archivo HTML")
                 entry["tester"] = "sin_html"
-                feedback = NO_HTML_FEEDBACK
+                feedback, failure = NO_HTML_FEEDBACK, {"fuente": "sin_html", "problemas": [NO_HTML_FEEDBACK]}
                 step = run.step(O, "Gate", "developer")
                 run.out(step, "sin HTML → developer", ok=False)
                 continue
+            if not spec:
+                spec = self.idea_spec()
             code, version = new_code, rnd
             self.final_version = rnd
             ctx = {"spec": spec, "code": code, "rnd": rnd}
 
-            rejected = await self.run_extras("developer", rnd, ctx)
+            rejected = await self.run_extras("developer", rnd, ctx, kinds)
             if rejected:
                 feedback = rejected["feedback"] + self.notes_block(plan=False)
+                failure = self.judge_failure(rejected)
                 continue
 
             step = run.step(O, "Route", "tester")
@@ -661,14 +759,24 @@ class Unit:
             if not test["passed"]:
                 run.out(step, f"falla ({len(test['problems'])} problema(s)) → developer", ok=False)
                 feedback = test["feedback"] + self.notes_block(plan=False)
+                failure = {"fuente": "tester", "problemas": test["problems"],
+                           "auto": (test.get("criterios") or {}).get("auto") or {}}
                 continue
+            ctx["test"] = test
+            if self.judging == "ninguno":
+                run.out(step, "pasa → fin: con este método aprueba el verificador de código", ok=True)
+                await self.run_extras("tester", rnd, ctx, ("notes",))
+                return True
+            if self.judging == "al_final":
+                run.out(step, "pasa → jueces al final", ok=True)
+                return await self.final_judges(rnd, spec, code, test, ctx)
             after_tester = [a["id"] for a in self.extra if a["after"] == "tester"]
             run.out(step, f"pasa → {(after_tester or ['reviewer'])[0]}", ok=True)
-            ctx["test"] = test
 
             rejected = await self.run_extras("tester", rnd, ctx)
             if rejected:
                 feedback = rejected["feedback"] + self.notes_block(plan=False)
+                failure = self.judge_failure(rejected)
                 continue
 
             review = await self.phase_reviewer(rnd, spec, code, test)
@@ -678,6 +786,7 @@ class Unit:
             if not review["approved"]:
                 run.out(step, f"no aprobado {score} → developer", ok=False)
                 feedback = review["feedback"] + self.notes_block(plan=False)
+                failure = self.judge_failure(review, "reviewer")
                 continue
             after_reviewer = [a["id"] for a in self.extra if a["after"] == "reviewer"]
             run.out(step, f"aprobado {score} → {after_reviewer[0] if after_reviewer else 'fin'}", ok=True)
@@ -686,6 +795,7 @@ class Unit:
             rejected = await self.run_extras("reviewer", rnd, ctx)
             if rejected:
                 feedback = rejected["feedback"] + self.notes_block(plan=False)
+                failure = self.judge_failure(rejected)
                 continue
             return True
 
@@ -695,6 +805,111 @@ class Unit:
         if passing:
             self.final_version = max(passing)
         return False
+
+    # ── métodos de desarrollo (app/metodos.py) ──────────────────────
+    def judge_failure(self, verdict: dict, source: str | None = None) -> dict:
+        """Lo que dejó un juez que no aprobó, para la retroalimentación precisa."""
+        return {"fuente": source or verdict.get("id") or "juez", "problemas": verdict.get("problems") or [],
+                "instrucciones": verdict.get("instructions") or "", "puntaje": verdict.get("score")}
+
+    def template_spec(self) -> str:
+        """Sin planner en «Crea un clásico»: el spec lo arma el orquestador con la plantilla y sus opciones (las
+        secciones del prompt), los criterios de la plantilla y del lore y el contrato del estado. Sin modelo."""
+        run = self.run
+        sections, _ = clasicos.load_sections()
+        values = clasicos.from_text(self.prompt, sections)
+        name = self.run.request.get("clasico_nombre") or self.clasico or "Juego"
+        lines = [f"# {name}", "", "> Spec armado por el orquestador con la plantilla y las opciones elegidas, sin planner."]
+        for s in sections:
+            value = values.get(s["id"])
+            if not value:
+                continue
+            lines += ["", f"## {s['etiqueta']}", "\n".join(f"- {x}" for x in value) if isinstance(value, list) else str(value)]
+        if self.bible:
+            lines += ["", "## Lore", "Usa este mundo para el título, los nombres, los textos y una pantalla corta de historia "
+                      "(2 o 3 frases, al empezar); no cambia la mecánica, las reglas ni los números:", self.bible]
+        lines += ["", "## Estructura técnica", TEMPLATE_TECH, "", "## Criterios de aceptación",
+                  *[criterios.spec_line(c) for c in self.all_criteria]]
+        spec, _, _ = criterios.ensure_in_spec("\n".join(lines), self.all_criteria, self.state_fields, self.test_functions)
+        self.spec_source = "plantilla"
+        (run.folder / "spec.md").write_text(spec, encoding="utf-8")
+        step = run.step(O, "Write", "spec.md")
+        run.out(step, f"armado con la plantilla, sin planner · {spec.count(chr(10)) + 1} líneas · "
+                      f"{len(self.all_criteria)} criterios", ok=True)
+        return spec
+
+    def idea_spec(self) -> str:
+        """Si el developer no escribió un plan (sin planner en «Libertad creativa»), la idea hace de spec."""
+        spec = f"# Juego\n\n## Idea del usuario\n{self.prompt}\n"
+        if self.all_criteria:
+            spec, _, _ = criterios.ensure_in_spec(spec, self.all_criteria, self.state_fields, self.test_functions)
+        self.spec_source = "idea"
+        (self.run.folder / "spec.md").write_text(spec, encoding="utf-8")
+        return spec
+
+    def dev_plan_from(self, text: str) -> str:
+        """El plan corto que el developer escribe antes del código (sin planner en «Libertad creativa»)."""
+        text = strip_think(text)
+        fence = re.search(r"```[ \t]*(?:html|HTML|htm)\b", text)
+        head = text[:fence.start()] if fence else text.split("```", 1)[0]
+        head = re.sub(r"```[A-Za-z]*", "", head).strip()  # por si lo envolvió en ```markdown
+        if not head:
+            return ""
+        spec = clean_markdown(head)
+        if self.all_criteria:
+            spec, _, _ = criterios.ensure_in_spec(spec, self.all_criteria, self.state_fields, self.test_functions)
+        return spec
+
+    def screenshots(self, rnd: int) -> list[dict]:
+        """Las capturas de la prueba automática de una versión, como data URL: durante la partida y al final."""
+        import base64
+        out = []
+        for path, name in ((self.run.folder / f"shot_v{rnd}_juego.png", "durante la partida, tras unos segundos con teclas al azar"),
+                           (self.run.folder / f"shot_v{rnd}.png", "al final de la prueba, tras la simulación")):
+            if path.exists() and path.stat().st_size:
+                out.append({"src": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
+                            "nombre": name, "archivo": path.name})
+        return out
+
+    async def final_judges(self, rnd: int, spec: str, code: str, test: dict, ctx: dict) -> bool:
+        """Jueces al final: el código ya pasó sus criterios; el reviewer (y los filtros, salvo con solo_reviewer)
+        juzgan una sola vez y su veredicto es el final. Si no aprueban, la corrida termina sin aprobar."""
+        run = self.run
+        gates = metodos.gates_judge(self.method)
+        names = ["reviewer"] + ([a["id"] for a in self.extra if a["kind"] == "gate"] if gates else [])
+        step = run.step(O, "Route", "jueces al final")
+        run.out(step, f"el código pasó sus criterios en la vuelta {rnd} · juzga{'n' if len(names) > 1 else ''} "
+                      f"{', '.join(names)}, una sola vez")
+        verdict = {"vuelta": rnd, "jueces": names, "aprobado": False, "rechazo": None, "capturas": 0}
+        self.final_verdict = verdict
+
+        def stop(who: str) -> bool:
+            verdict["rechazo"] = who
+            self.issue(O, "veredicto_final", f"{who} no aprobó la versión {rnd}")
+            return False
+
+        # Los de notas tras el developer ya corrieron en la vuelta; los de tras el tester, todavía no.
+        for point, kinds in (("developer", ("gate",)), ("tester", ("notes", "gate"))):
+            kinds = kinds if gates else tuple(k for k in kinds if k != "gate")
+            rejected = await self.run_extras(point, rnd, ctx, kinds, final=True) if kinds else None
+            if rejected:
+                return stop(rejected.get("id") or "filtro")
+        review = await self.phase_reviewer(rnd, spec, code, test, final=True)
+        verdict["capturas"] = review.get("capturas", 0)
+        self.history[-1]["reviewer"] = {"approved": review["approved"], "score": review["score"], "final": True}
+        if not review["approved"]:
+            step = run.step(O, "Gate", "reviewer")
+            score = f"{review['score']}/10" if review["score"] is not None else "sin puntaje"
+            run.out(step, f"no aprobado {score} → fin: con jueces al final el veredicto es uno solo", ok=False)
+            return stop("reviewer")
+        step = run.step(O, "Gate", "reviewer")
+        run.out(step, f"aprobado {review['score'] if review['score'] is not None else '?'}/10 → fin", ok=True)
+        ctx["review"] = review
+        rejected = await self.run_extras("reviewer", rnd, ctx, ("notes", "gate") if gates else ("notes",), final=True)
+        if rejected:
+            return stop(rejected.get("id") or "filtro")
+        verdict["aprobado"] = True
+        return True
 
     # ── fases ───────────────────────────────────────────────────────
     async def phase_planner(self) -> str:
@@ -786,10 +1001,76 @@ class Unit:
             run.out(step, " · ".join(c["id"] for c in self.lore_criteria) + " · los mide el código en el texto del juego")
         self.end(role)
 
-    async def phase_developer(self, rnd: int, spec: str, prev_code: str, prev_version: int, feedback: str | None) -> str:
+    def precise_request(self, rnd: int, prev_code: str, prev_version: int, failure: dict, patches: bool) -> tuple[str, bool]:
+        """Retroalimentación precisa: solo lo que falló y la parte del código implicada (app/unit/retro.py). Con
+        archivo completo, va el código entero porque el developer tiene que devolverlo; si no se encuentra la parte
+        implicada, también. Devuelve (pedido, si va el código completo)."""
+        run, role = self.run, "developer"
+        items, hints, line_numbers = retro.failed_items(failure, self.all_criteria)
+        hints = list(dict.fromkeys(hints + [h for text in items for h in retro.code_hints(text, prev_code)]))
+        fragment, shown = retro.excerpt(prev_code, hints, line_numbers) if patches else ("", 0)
+        full = not patches or not fragment
+        step = run.step(role, "Read", "lo que falló")
+        run.out(step, f"{len(items)} punto(s) · " + (f"{shown} líneas del código implicadas ({', '.join(hints[:4])}"
+                                                      f"{'…' if len(hints) > 4 else ''})" if not full else
+                                                      "con el código completo" + ("" if not patches else
+                                                                                  ": no encontré la parte implicada")))
+        for item in items[:3]:
+            run.text(role, clip(item, 110), tone="muted")
+        self.retro_log.append({"vuelta": rnd, "fuente": failure.get("fuente"), "puntos": len(items),
+                               "nombres": hints[:12], "lineas_mostradas": shown if not full else None,
+                               "lineas_codigo": prev_code.count("\n") + 1, "codigo_completo": full})
+        user = retro.message(prev_version, failure, items, prev_code, fragment, full)
+        return user + (parches.FORMAT if patches else "Devuelve el archivo HTML completo, con los arreglos."), full
+
+    async def apply_patches(self, rnd: int, text: str, user: str, prev_code: str, prev_version: int,
+                            code_sent: bool, system_extra: str) -> str:
+        """Ediciones por parches: aplica los bloques de buscar y reemplazar. Si alguno no aplica, se le pide al
+        developer el archivo completo, una sola vez. Si respondió con el archivo completo, se usa tal cual."""
+        run, role = self.run, "developer"
+        blocks = parches.parse(text)
+        log = {"vuelta": rnd, "bloques": len(blocks), "aplicado": False, "fallas": [],
+               "archivo_completo_pedido": False, "archivo_en_vez_de_parches": False}
+        self.patch_log.append(log)
+        if not blocks:
+            code = extract_html(text)
+            if code:
+                log["archivo_en_vez_de_parches"] = True
+                run.text(role, "mandó el archivo completo en vez de parches: se usa tal cual", tone="warn")
+            return code
+        new_code, failures, how = parches.apply(prev_code, blocks)
+        if not failures:
+            log["aplicado"] = True
+            step = run.step(role, "Patch", f"game_v{prev_version}.html")
+            loose = [h for h in how if h != "exacto"]
+            run.out(step, f"{len(blocks)} cambio(s) de buscar y reemplazar aplicados"
+                    + (f" · {len(loose)} {loose[0]}" if loose else ""), ok=True)
+            return new_code
+        log["fallas"] = failures
+        log["archivo_completo_pedido"] = True
+        self.issue(role, "parche_no_aplica", "; ".join(f"bloque {f['bloque']}: {f['motivo']}" for f in failures))
+        step = run.step(role, "Patch", f"game_v{prev_version}.html")
+        run.out(step, f"{len(failures)} de {len(blocks)} bloque(s) no aplican ({failures[0]['motivo']}) · "
+                      "pido el archivo completo, una vez", ok=False)
+        retry = parches.failed_message(failures, len(blocks), None if code_sent else prev_code, prev_version)
+        second = await self.call(role, user, allow_continue=True, system_extra=system_extra,
+                                 followup=[{"role": "assistant", "content": text}, {"role": "user", "content": retry}])
+        return extract_html(second)
+
+    async def phase_developer(self, rnd: int, spec: str, prev_code: str, prev_version: int, feedback: str | None,
+                              failure: dict | None = None) -> str:
         run, role = self.run, "developer"
         self.begin(role)
-        if prev_code:
+        # Método de desarrollo: parches desde la vuelta 2, retroalimentación precisa y, sin planner en «Libertad
+        # creativa», un plan corto antes del código en la primera llamada.
+        patches = bool(prev_code) and self.method["ediciones"] == "parches"
+        precise = bool(prev_code) and self.method["retroalimentacion"] == "precisa" and failure is not None
+        plan_first = not prev_code and not spec
+        system_extra = parches.SYSTEM_NOTE if patches else PLAN_SYSTEM_NOTE if plan_first else ""
+        code_sent = True
+        if precise:
+            user, code_sent = self.precise_request(rnd, prev_code, prev_version, failure, patches)
+        elif prev_code:
             step = run.step(role, "Read", "feedback")
             bullets = [l[2:] for l in (feedback or "").splitlines() if l.startswith("- ")]
             run.out(step, f"{len(bullets)} punto(s) a corregir" if bullets else clip(feedback or "", 80))
@@ -799,16 +1080,38 @@ class Unit:
                 f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n"
                 f"CÓDIGO ACTUAL (game_v{prev_version}.html):\n```html\n{prev_code}\n```\n\n"
                 f"FEEDBACK A CORREGIR:\n{feedback}\n\n"
-                "Corrige todos los puntos y devuelve el archivo HTML completo."
+                + ("Corrige todos los puntos.\n\n" + parches.FORMAT if patches else
+                   "Corrige todos los puntos y devuelve el archivo HTML completo.")
             )
+        elif plan_first:
+            step = run.step(role, "Read", "idea")
+            run.out(step, "sin planner: escribe un plan corto y el código en la misma llamada")
+            user = (f"IDEA DEL USUARIO:\n{self.prompt}" + (DEV_HOOKS_NOTE if self.test_hooks else "")
+                    + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions)
+                    + lore.planner_block(self.bible) + self.notes_block(current=False) + PLAN_FIRST)
+            if feedback:
+                user += f"\n\n{feedback}"
         else:
             step = run.step(role, "Read", "spec.md")
             run.out(step, f"{spec.count(chr(10)) + 1} líneas · {len(spec_criteria(spec))} criterios")
             user = f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\nEscribe el juego completo."
             if feedback:
                 user += f"\n\n{feedback}"
-        text = await self.call(role, user, allow_continue=True)
-        code = extract_html(text)
+        text = await self.call(role, user, allow_continue=True, system_extra=system_extra)
+        if plan_first:
+            self.dev_plan = self.dev_plan_from(text)
+            if self.dev_plan:
+                self.spec_source = "plan del developer"
+                (run.folder / "spec.md").write_text(self.dev_plan, encoding="utf-8")
+                step = run.step(role, "Write", "spec.md")
+                run.out(step, f"plan corto · {self.dev_plan.count(chr(10)) + 1} líneas · "
+                              f"{len(spec_criteria(self.dev_plan))} criterios")
+                if spec_title(self.dev_plan):
+                    run.text(role, spec_title(self.dev_plan), tone="title")
+                if not spec_criteria(self.dev_plan):
+                    self.issue(role, "spec_sin_criterios", "el plan del developer no trae criterios de aceptación")
+        code = (await self.apply_patches(rnd, text, user, prev_code, prev_version, code_sent, system_extra)
+                if patches else extract_html(text))
         if not code:
             run.text(role, "la respuesta no trae un archivo HTML", tone="error")
             self.end(role)
@@ -945,6 +1248,8 @@ class Unit:
         # 3) Veredicto del modelo, solo si el código no encontró fallas.
         if problems:
             run.text(role, "veredicto por código: no se llama al modelo", tone="muted")
+        elif not metodos.tester_model(self.method):
+            run.text(role, "con este método decide el verificador de código: no se llama al modelo", tone="muted")
         else:
             crit_block = criterios.tester_block(self.all_criteria, auto)
             user = (
@@ -1007,16 +1312,30 @@ class Unit:
                     ok=bool(state.get("changed")))
             run.text(role, clip(state["end"].replace("\n", " "), 130), tone="muted")
 
-    async def phase_reviewer(self, rnd: int, spec: str, code: str, test: dict) -> dict:
+    async def phase_reviewer(self, rnd: int, spec: str, code: str, test: dict, final: bool = False) -> dict:
+        """El reviewer. Con `final` (jueces al final) juzga una sola vez y, si su modelo acepta imágenes
+        (config/metodos.json → imagenes), recibe también las capturas de la prueba automática."""
         run, role = self.run, "reviewer"
         self.begin(role)
         name = f"game_v{rnd}.html"
         step = run.step(role, "Read", name)
-        run.out(step, f"{code.count(chr(10)) + 1} líneas · tester: pasa")
+        run.out(step, f"{code.count(chr(10)) + 1} líneas · tester: pasa" + (" · juzga una sola vez, al final" if final else ""))
         state = checks.state_text(test["browser"])
         if state:
             step = run.step(role, "Read", "render_game_to_text")
             run.out(step, f"estado del juego · {len(state)} caracteres")
+        images = None
+        if final:
+            model_id = self.models.get(role, "")
+            shots = self.screenshots(rnd)
+            step = run.step(role, "Read", "capturas")
+            if not shots:
+                run.out(step, "la prueba automática no dejó capturas · juzga con el estado en texto")
+            elif not metodos.accepts_images(model_id):
+                run.out(step, f"{short_model(model_id)} no acepta imágenes (config/metodos.json) · juzga con el estado en texto")
+            else:
+                images = shots
+                run.out(step, f"{len(shots)} imagen(es): {', '.join(s['archivo'] for s in shots)}", ok=True)
         if self.bible:
             step = run.step(role, "Read", "biblia.md")
             run.out(step, f"biblia de lore · {len(self.bible)} caracteres · revisa si el juego la respeta")
@@ -1030,7 +1349,8 @@ class Unit:
             + self.notes_block()
             + f"CÓDIGO ({name}):\n```html\n{code}\n```"
         )
-        text, data, evidence = await self.call_with_evidence(role, user, [code, state], rnd)
+        text, data, evidence = await self.call_with_evidence(role, user, [code, state], rnd, images=images)
+        sent = len(images or []) if self.models.get(role, "").split(":", 1)[-1] not in self.no_images else 0
         if data is None:
             self.issue(role, "json_invalido", strip_think(text))
             run.text(role, "respuesta sin JSON válido · cuenta como no aprobado", tone="warn")
@@ -1055,6 +1375,8 @@ class Unit:
             run.text(role, clip(problem, 130), tone="muted")
         review = {"approved": approved, "score": score, "problems": problems, "instructions": instructions,
                   "rubrica": (data or {}).get("rubrica"), "evidencia": {k: evidence[k] for k in ("faltan", "pedida_otra_vez")}}
+        if final:
+            review |= {"final": True, "capturas": sent}
         (run.folder / f"review_v{rnd}.json").write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")
         review["feedback"] = (
             f"El reviewer no aprobó el juego (puntaje {score if score is not None else '?'}/10).\n"
@@ -1065,12 +1387,14 @@ class Unit:
         return review
 
     # ── agentes extra (config/unit.json → agents) ───────────────────
-    async def run_extras(self, point: str, rnd: int, ctx: dict) -> dict | None:
-        """Corre los agentes extra que van tras `point`, en el orden de la configuración.
-        Devuelve el resultado del primer filtro (gate) que no aprueba, o None si todos pasan."""
+    async def run_extras(self, point: str, rnd: int, ctx: dict, kinds: tuple[str, ...] = ("notes", "gate"),
+                         final: bool = False) -> dict | None:
+        """Corre los agentes extra que van tras `point`, en el orden de la configuración. `kinds`: cuáles corren
+        (con jueces al final o sin jueces, los filtros no juzgan en cada vuelta). Devuelve el resultado del primer
+        filtro (gate) que no aprueba, o None si todos pasan."""
         run = self.run
         entry = self.history[-1] if rnd and self.history else None
-        for agent in (a for a in self.extra if a["after"] == point):
+        for agent in (a for a in self.extra if a["after"] == point and a["kind"] in kinds):
             result = await self.phase_extra(agent, rnd, ctx)
             if agent["kind"] == "notes":
                 if result["notes"]:
@@ -1079,11 +1403,13 @@ class Unit:
                     entry.setdefault("agents", {})[agent["id"]] = "notas"
                 continue
             if entry is not None:
-                entry.setdefault("agents", {})[agent["id"]] = {"approved": result["approved"], "score": result["score"]}
+                entry.setdefault("agents", {})[agent["id"]] = {"approved": result["approved"], "score": result["score"],
+                                                                **({"final": True} if final else {})}
             step = run.step(O, "Gate", agent["id"])
             score = f"{result['score']}/10" if result["score"] is not None else "sin puntaje"
             if not result["approved"]:
-                run.out(step, f"no aprobado {score} → developer", ok=False)
+                run.out(step, f"no aprobado {score} → " + ("fin: con jueces al final el veredicto es uno solo"
+                                                           if final else "developer"), ok=False)
                 return result
             run.out(step, f"aprobado {score} → sigue", ok=True)
         return None
@@ -1093,6 +1419,8 @@ class Unit:
         if key == "idea":
             return f"IDEA DEL USUARIO:\n{self.prompt}"
         if key == "spec":
+            if not ctx.get("spec"):  # sin planner en «Libertad creativa», antes de que el developer haga su plan
+                return f"IDEA DEL USUARIO (todavía no hay spec: con este método no hay planner):\n{self.prompt}"
             return f"SPEC DEL JUEGO:\n\n{ctx.get('spec', '')}"
         if key == "codigo" and ctx.get("code"):
             return f"CÓDIGO (game_v{rnd}.html):\n```html\n{ctx['code']}\n```"
@@ -1171,6 +1499,7 @@ class Unit:
         run.out(step, ("aprobado" if approved else "no aprobado") + (f" · {score}/10" if score is not None else ""), ok=approved)
         for problem in problems[:3]:
             run.text(role, clip(problem, 130), tone="muted")
+        result["id"] = role
         result["feedback"] = (
             f"El agente «{agent['label']}» no aprobó el juego (puntaje {score if score is not None else '?'}/10).\n"
             + ("Problemas:\n" + "\n".join(f"- {p}" for p in problems) + "\n" if problems else "")
@@ -1319,6 +1648,19 @@ class Unit:
                 for a in self.extra
             ],
             "fallbacks": self.fallbacks,
+            # Método de desarrollo (app/metodos.py): los 4 interruptores y quién juzgó con un modelo.
+            "metodo": {**self.method, "jueces_activos": metodos.judges(self.method, self.extra)},
+            "spec_origen": self.spec_source,
+            "jueces_al_final": self.final_verdict,
+            "parches": ({"vueltas": len(self.patch_log),
+                         "aplicados": sum(1 for p in self.patch_log if p["aplicado"]),
+                         "no_aplicaron": sum(1 for p in self.patch_log if p["fallas"]),
+                         "archivo_completo_en_vez": sum(1 for p in self.patch_log if p["archivo_en_vez_de_parches"]),
+                         "detalle": self.patch_log} if self.method["ediciones"] == "parches" else None),
+            "retroalimentacion_precisa": ({"vueltas": len(self.retro_log),
+                                           "con_fragmentos": sum(1 for r in self.retro_log if not r["codigo_completo"]),
+                                           "detalle": self.retro_log}
+                                          if self.method["retroalimentacion"] == "precisa" else None),
             "tokens": tokens,
             "tokens_total": self.tokens_total(),
             "claude_cost_usd_est": round(claude_cost, 4),

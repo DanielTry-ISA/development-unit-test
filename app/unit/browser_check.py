@@ -6,7 +6,8 @@ Uso: python -m app.unit.browser_check <juego.html> <reporte.json> [captura.png]
 Corre en un proceso aparte para aislar el navegador del servidor. Abre el
 juego, mira si el canvas dibuja y se anima, pulsa Enter/Espacio/clic para
 empezar, juega unos segundos en tiempo real con teclas al azar y junta los
-errores de consola.
+errores de consola. Con captura, guarda también <captura>_juego.png tras esos segundos de juego (la ve
+el juez al final de los métodos de desarrollo); la captura principal se toma al terminar la prueba.
 
 Si el juego expone `window.advanceTime(ms)`, además simula `--simulate` segundos
 de juego en pasos fijos, sin esperarlos en tiempo real, con teclas al azar. Si
@@ -173,6 +174,9 @@ def run(html: Path, shot: Path | None, realtime_s: float = REALTIME_SECONDS, sim
                     page.mouse.click(box["x"] + rng.random() * box["width"], box["y"] + rng.random() * box["height"])
                     inputs += 1
             s4 = page.evaluate(SNAPSHOT_JS)
+            if shot:
+                # Una captura a mitad de partida, para el juez al final (métodos de desarrollo); la otra va al final.
+                page.screenshot(path=str(shot.with_name(shot.stem + "_juego" + shot.suffix)))
 
             snaps = [s for s in (s1, s2, s3, s4) if s]
             report["canvas"] = {"w": s4["w"], "h": s4["h"], "colors": max(s["colors"] for s in snaps)} if s4 else None

@@ -19,10 +19,14 @@ Cómo se calcula (POST /api/estimar):
   más el promedio de los agentes extra elegidos.
 - **Costo con Claude:** los mismos tokens con los precios de referencia de config/unit.json, según el
   `claude_reference` de cada rol, como en las métricas.
+- **Método de desarrollo** (config/metodos.json): dentro del modelo, solo las corridas con el mismo método (las
+  anteriores a los métodos cuentan como «Completo»; el personalizado, con los mismos interruptores). Si no hay
+  ninguna, sale de las corridas de otros métodos sin los roles que no trabajan con este (planner, reviewer,
+  modelo del tester, filtros) y lo dice (`metodo_sin_datos`): ahorros como los parches no están en esa cuenta.
 """
 from __future__ import annotations
 
-from . import clasicos, config, lore
+from . import clasicos, config, lore, metodos
 from .unit import agents as extra_agents
 from .unit import metrics, skills
 
@@ -89,7 +93,7 @@ def _cost(tokens_in: float, tokens_out: float, ref: str, prices: dict) -> float:
 
 def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[str] | None,
              use_skills: bool | None, lore_chars: list[int] | None = None, lore_spent: dict | None = None,
-             models: dict | None = None, skills_modo: str | None = None) -> dict:
+             models: dict | None = None, skills_modo: str | None = None, metodo=None) -> dict:
     cfg = config.load_json("unit.json")
     prices = cfg.get("claude_prices_usd_per_mtok", {})
     use = bool(cfg.get("use_skills", True) if use_skills is None else use_skills)
@@ -121,9 +125,22 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
     done_all = _done(items)
     model = str((models or {}).get("developer") or cfg["roles"]["developer"].get("default_model") or "")
     done, other_model = model_pool(done_all, model)
+    # Método de desarrollo: solo las corridas con el mismo método; si no hay, las de otros métodos sin los roles
+    # que no trabajan con este.
+    method = metodos.resolve(metodo, mode)
+    method_key = metodos.key(method)
+    same_method = [m for m in done if metodos.key(metodos.of_run(m)) == method_key]
+    method_missing = not same_method
+    if same_method:
+        done = same_method
     group, label = reference_group(done, mode, (tipo or {}).get("id"))
     if not group:
-        return {"corridas": 0, "grupo": "", "sin_datos": True, "modelo": model}
+        return {"corridas": 0, "grupo": "", "sin_datos": True, "modelo": model, "metodo": metodos.label(method)}
+
+    def works(role: str, agent: dict | None = None) -> bool:
+        if role == "tester":
+            return metodos.tester_model(method)  # sin su modelo, el tester es código: no gasta tokens
+        return metodos.participates(method, role, agent)
 
     parts, missing, notes = [], [], []
 
@@ -151,17 +168,23 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
                 notes.append("sin corridas con lorista: su tiempo no está en la cuenta")
 
     for role in config.ROLES:
+        if not works(role):
+            continue
         avg = _role_average(group, role)
         extra_in = skill_tokens(role, cfg["roles"][role].get("skills")) * avg["calls"]
         extra_in += bible_tokens if role == "planner" else 0
         add(role, avg["input"] + extra_in, avg["output"], cfg["roles"][role].get("claude_reference", ""))
 
+    # Sin corridas del método, tampoco cuenta el tiempo del planner ni del reviewer si no trabajan con este.
+    skip = {r for r in ("planner", "reviewer") if method_missing and not metodos.participates(method, r)}
     base_seconds = _avg([max(0.0, m.get("duration_s", 0) - sum(t.get("seconds", 0) or 0 for r, t in m["tokens"].items()
-                                                              if r not in config.ROLES))
+                                                              if r not in config.ROLES or r in skip))
                          for m in group])
     extra_seconds = 0.0
     for agent_id in chosen:
         agent = by_id[agent_id]
+        if not works(agent_id, agent):
+            continue
         avg = _role_average(done, agent_id)
         if not avg["runs"] and not other_model:
             avg = _role_average(done_all, agent_id)
@@ -182,6 +205,10 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         notes.append("cuenta el catálogo de skills, no las que lean los agentes")
     if len(group) <= 2:
         notes.insert(0, f"sale de {len(group)} corrida{'s' if len(group) > 1 else ''}: puede variar mucho")
+    if method_missing:
+        notes.insert(0, f"sin corridas con el método «{metodos.label(method)}»: sale de corridas de otros métodos, "
+                        "sin los roles que no trabajan con este; los parches y la retroalimentación precisa no están "
+                        "en la cuenta")
     return {
         "corridas": len(group),
         "grupo": label,
@@ -193,6 +220,9 @@ def estimate(items: list[dict], *, mode: str, clasico: str | None, agents: list[
         "segundos": round(base_seconds + extra_seconds + lore_seconds),
         "skills": use,
         "skills_modo": skill_mode,
+        "metodo": metodos.label(method),
+        "metodo_id": method["id"],
+        "metodo_sin_datos": method_missing,
         "partes": parts,
         "sin_datos": missing,
         "notas": notes,

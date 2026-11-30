@@ -78,6 +78,7 @@ const state = {
   schema: [],                 // secciones del prompt (config/secciones.json)
   view: { libre: "secciones", clasico: "rapido" },  // cómo se edita en cada modo
   runsById: new Map(),
+  viewMethod: null,           // método cuyos roles muestran los paneles (el elegido o el de la corrida abierta)
 };
 
 // ── formato ────────────────────────────────────────────────────────
@@ -200,6 +201,43 @@ function resetView() {
   g.label.textContent = "";
   g.links.hidden = true;
   markDownload(null, true);
+  applyParticipation(state.viewMethod || currentMethod());
+}
+
+// ── método de desarrollo (web/metodo.js) ───────────────────────────
+function currentMethod() {
+  return window.Metodo ? window.Metodo.current() : null;
+}
+
+// Los paneles de los roles que no trabajan con el método se atenúan, con «no participa con este método».
+// El tester sin su modelo sigue: es el verificador de código.
+function applyParticipation(method) {
+  state.viewMethod = method;
+  if (!method || !window.Metodo) return;
+  for (const id of ROLES) {
+    const p = state.panels[id];
+    if (!p) continue;
+    const off = !window.Metodo.participates(method, id, state.config.roles[id]);
+    p.el.classList.toggle("off", off);
+    p.el.classList.toggle("codeonly", id === "tester" && !off && !window.Metodo.testerModel(method));
+    const empty = $(".empty", p.body);
+    if (empty) empty.textContent = off ? "no participa con este método" : p.def.empty;
+  }
+}
+
+// Al cambiar de método: los chips del equipo, el costo estimado y, si no hay un juego en curso, los paneles.
+// Una corrida abierta se suelta, como al cambiar el equipo, porque sus paneles son los de otro método.
+function onMethodChange() {
+  renderAgents();
+  scheduleEstimate();
+  if (state.running) return;
+  if (state.runId) {
+    detachRun();
+    state.viewMethod = null;
+    resetView();
+    return;
+  }
+  applyParticipation(currentMethod());
 }
 
 // Descarga de un juego que no se puede publicar (metrics.json → propiedad_intelectual): no se bloquea,
@@ -291,6 +329,7 @@ function detachRun() {
     state.es = null;
   }
   state.runId = null;
+  state.viewMethod = null;  // los paneles vuelven al método elegido
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   $("#status").textContent = "";
   markCurrentRow();
@@ -329,9 +368,12 @@ function renderAgents() {
   const box = $("#agents");
   box.textContent = "";
   box.append(h("span", "alabel", "equipo:"));
+  const method = currentMethod();
+  const works = (id) => !window.Metodo || window.Metodo.participates(method, id, state.config.roles[id]);
   for (const r of BASE_ROLES) {
-    const chip = h("span", "agent-chip base", r);
-    chip.title = `${state.config.roles[r]?.label || r} · siempre está`;
+    const chip = h("span", "agent-chip base" + (works(r) ? "" : " off"), r);
+    chip.title = `${state.config.roles[r]?.label || r} · ` + (works(r) ? "siempre está" : "no participa con este método")
+      + (r === "tester" && method && !window.Metodo.testerModel(method) ? " · con este método es solo el verificador de código" : "");
     box.append(chip);
   }
   const ids = selectableIds();
@@ -349,7 +391,8 @@ function renderAgents() {
       syncPanels();
     });
     label.append(input, h("span", "aname", id), h("span", "akind", `${KIND_TEXT[r.kind] || r.kind} tras ${r.after}`));
-    label.title = `${r.label}${r.description ? `: ${r.description}` : ""}`;
+    label.title = `${r.label}${r.description ? `: ${r.description}` : ""}` + (works(id) ? "" : " · no participa con este método");
+    label.classList.toggle("off", !works(id));
     box.append(label);
   }
   box.append(h("span", "ahint", ids.length
@@ -365,6 +408,9 @@ function setMode(mode) {
   try { localStorage.setItem(MODE_KEY, mode); } catch { /* solo esta sesión */ }
   renderMode();
   syncPanels();
+  window.Metodo?.refresh();  // «Eficiente» lleva planner en un modo y en el otro no
+  renderAgents();
+  if (!state.running && !state.runId) applyParticipation(currentMethod());
 }
 
 function renderMode() {
@@ -771,6 +817,7 @@ function updateAgent(ev) {
   if (!p) return;
   state.agents[ev.agent] = ev;
   p.el.dataset.status = ev.status;
+  if (ev.status === "off") p.el.classList.add("off");
   if (!["working", "waiting"].includes(ev.status)) {
     for (const s of state.steps.values()) {
       if (s.panel === p && s.dot.classList.contains("pending")) s.dot.className = "dot done";
@@ -920,9 +967,10 @@ function tick() {
 }
 
 // ── corridas ───────────────────────────────────────────────────────
-function attach(runId) {
-  // Una corrida vieja puede tener otro equipo: los paneles toman el suyo.
+function attach(runId, method = null) {
+  // Una corrida vieja puede tener otro equipo y otro método: los paneles toman los suyos.
   const known = state.runsById.get(runId);
+  state.viewMethod = method || (known && window.Metodo ? window.Metodo.ofRun(known) : null);
   if (known) setRoles(runOrder(known));
   if (state.es) state.es.close();
   resetView();
@@ -997,6 +1045,7 @@ async function startRun() {
     prompt, models, max_rounds: Number($("#rounds").value) || null, use_skills: $("#use-skills").checked,
     skills_modo: $("#skills-modo").value, agents: extras, mode: state.mode,
   };
+  if (window.Metodo) body.metodo = window.Metodo.payload();
   if (state.mode === "clasico") {
     body.clasico = state.tipoId;
     // Si la sección Estilo es la que armó el diseño visual, el diseño queda en request.json.
@@ -1021,7 +1070,7 @@ async function startRun() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "datos inválidos: revisa la idea y las vueltas");
-    attach(data.run_id);
+    attach(data.run_id, currentMethod());
     setRunning(true);
     loadRuns();
   } catch (err) {
@@ -1075,6 +1124,7 @@ async function updateEstimate() {
     mode: state.mode, agents: teamExtras().filter((a) => a !== "lorista"), use_skills: $("#use-skills").checked,
     skills_modo: $("#skills-modo").value, lore_caracteres: lore?.caracteres || [], lore_tokens_previos: lore?.tokens_previos || null, models,
   };
+  if (window.Metodo) body.metodo = window.Metodo.payload();
   if (state.mode === "clasico") body.clasico = state.tipoId;
   try {
     const res = await fetch("/api/estimar", {
@@ -1098,19 +1148,23 @@ function renderEstimate(e) {
   el.hidden = false;
   el.append(h("span", "est-label", "costo estimado"));
   if (!e.corridas) {
-    el.append(document.createTextNode(" sin datos: todavía no hay corridas terminadas con un modelo real (el demo no cuenta)"));
+    el.append(document.createTextNode(" sin datos: todavía no hay corridas terminadas con un modelo real (el demo no cuenta)"
+      + (e.metodo ? `, tampoco con el método ${e.metodo}` : "")));
     el.title = "";
     return;
   }
   el.append(document.createTextNode(` ≈ ${fmtEstTokens(e.tokens)} tokens · ≈ ${fmtUsd(e.usd)} con Claude · ≈ ${fmtEstTime(e.segundos)}`));
   const model = (e.modelo || "").split(":").slice(1).join(":") || e.modelo;
   el.append(h("span", "dim", ` · de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"} ${e.grupo}`
-    + (model && !e.otro_modelo ? ` con ${model}` : "")));
+    + (model && !e.otro_modelo ? ` con ${model}` : "") + (e.metodo && !e.metodo_sin_datos ? ` · método ${e.metodo}` : "")));
+  if (e.metodo_sin_datos) {
+    el.append(h("span", "est-warn", ` · sin corridas con el método ${e.metodo}: sale de otros métodos, sin los roles que no participan`));
+  }
   if (e.otro_modelo) el.append(h("span", "est-warn", ` · calculado con corridas de otro modelo (no hay con ${model})`));
   if (e.pocas) el.append(h("span", "est-warn", ` · sale de ${e.corridas} corrida${e.corridas === 1 ? "" : "s"}: puede variar mucho`));
   if (e.sin_datos?.length) el.append(h("span", "est-warn", ` · sin datos de ${e.sin_datos.join(", ")}: no suma`));
-  el.title = "Promedio de corridas reales terminadas (sin el demo) con el mismo modelo en el developer, con las skills "
-    + "y los agentes elegidos.\n"
+  el.title = "Promedio de corridas reales terminadas (sin el demo) con el mismo modelo en el developer y el mismo método, "
+    + "con las skills y los agentes elegidos.\n"
     + "El costo usa los precios de referencia de Claude de config/unit.json; otro modelo gastaría otros tokens.\n\n"
     + (e.partes || []).map((p) => `${p.nombre}: ≈${fmtMiles(p.tokens)} tokens · ${fmtUsd(p.usd)}`
       + (p.ya_gastados ? " (ya gastados)" : "")).join("\n")
@@ -1166,8 +1220,8 @@ function groupTable(title, columns, rows, note) {
   const thead = h("thead");
   thead.append(head);
   const tbody = h("tbody");
-  for (const [label, fn] of rows) {
-    const tr = h("tr");
+  for (const [label, fn, cls] of rows) {
+    const tr = h("tr", cls || null);
     tr.append(h("td", null, label), ...columns.map(([, g]) => h("td", null, fn(g))));
     tbody.append(tr);
   }
@@ -1193,6 +1247,24 @@ function renderCompare(s) {
   const box = $("#compare");
   box.textContent = "";
   const parts = [];
+  // Métodos de desarrollo (config/metodos.json): la métrica principal es tokens por juego aprobado.
+  const byM = s.by_metodo || {};
+  const mKeys = Object.keys(byM);
+  if (mKeys.length) {
+    const table = groupTable("por método", mKeys.map((k) => [byM[k].nombre, byM[k]]), [
+      ["corridas", (g) => String(g.runs)],
+      ["aprobadas", (g) => pctOf(g.approved_pct)],
+      ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+      ["criterios automáticos cumplidos", (g) => pctOf(g.criterios_auto_pct)],
+      ["tokens promedio", (g) => fmtTok(g.avg_tokens)],
+      ["tokens por juego aprobado", (g) => (g.tokens_por_aprobado == null ? "— (ninguna)" : fmtTok(g.tokens_por_aprobado)), "main"],
+      ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
+    ], "tokens por juego aprobado: todos los tokens de las corridas terminadas del método, aprobadas o no, divididos por "
+      + "las aprobadas; solo las corridas que registran el método; sin demo. Compara con el mismo modelo y las mismas plantillas.");
+    const heads = table.querySelectorAll("thead th");
+    mKeys.forEach((k, i) => { if (heads[i + 1]) heads[i + 1].title = byM[k].firma; });
+    parts.push(table);
+  }
   const skills = s.by_skills || {};
   const sk = ["con", "sin"].filter((k) => skills[k]);
   if (sk.length) {
@@ -1338,8 +1410,15 @@ function renderTable(runs) {
       idea.append(h("span", "tag classic", `clásico · ${name}`));
       classic = `[clásico: ${name}${m.clasico_editado ? ", editada" : m.clasico_editado === false ? ", sin editar" : ""}] `;
     }
+    let method = "";
+    if (m.metodo?.id && m.metodo.id !== "completo" && window.Metodo) {
+      const tag = h("span", "tag metodo", m.metodo.nombre || m.metodo.id);
+      tag.title = window.Metodo.signature(m.metodo);
+      idea.append(tag);
+      method = `[método: ${window.Metodo.label(m.metodo)}] `;
+    }
     idea.append(document.createTextNode(m.prompt || ""));
-    idea.title = (m.demo ? "[demo: no cuenta en las métricas] " : "") + classic + (m.prompt || "");
+    idea.title = (m.demo ? "[demo: no cuenta en las métricas] " : "") + classic + method + (m.prompt || "");
     const issuesTd = h("td", "issues", issues.length ? `${issues.length} · ${[...new Set(issues.map((i) => i.kind))].join(", ")}` : "—");
     issuesTd.title = issues.map((i) => `${i.role} · ${i.kind}: ${i.detail}`).join("\n");
     const btn = h("button", "ghost", "ver");
@@ -1535,6 +1614,7 @@ async function init() {
   if (!catalog) warnings.push("No se pudo leer config/clasicos.json: «Crea un clásico» queda sin plantillas.");
   else if (catalog.warnings?.length) warnings.push(`config/clasicos.json: ${catalog.warnings.join(" · ")}`);
   if (design?.warnings?.length) warnings.push(`config/diseno.json: ${design.warnings.join(" · ")}`);
+  if (cfg.metodos?.warnings?.length) warnings.push(`config/metodos.json: ${cfg.metodos.warnings.join(" · ")}`);
   if (warnings.length) notice(warnings.join(" — "), "error");
   // Diseño visual: lee y escribe la sección Estilo del prompt a través de estas funciones.
   window.Lore?.init({
@@ -1578,6 +1658,7 @@ async function init() {
   });
 
   restorePrefs();
+  window.Metodo?.init(cfg.metodos, { mode: () => state.mode, onChange: onMethodChange });
   $("#rounds").value = cfg.max_rounds;
   $("#use-skills").checked = cfg.use_skills !== false;
   $("#skills-modo").value = cfg.skills_modo || "fijas";

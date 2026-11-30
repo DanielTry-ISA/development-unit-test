@@ -10,6 +10,10 @@ pasa la historia al spec, y la versión 2 del juego la muestra en la pantalla de
 
 Con skills bajo demanda, el planner y el developer leen una skill de su catálogo en su primera respuesta: con
 la herramienta leer_skill si se la ofrecen, o con una línea «LEER_SKILL: nombre» si el catálogo pide texto.
+
+Métodos de desarrollo (config/metodos.json): sin planner en «Libertad creativa», el developer escribe un plan corto
+antes del código; con parches, la vuelta 2 es un bloque de buscar y reemplazar que arregla el error (con
+`DemoClient.bad_patch = True`, uno que no aplica, para probar el pedido del archivo completo). Acepta imágenes.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ import json
 import re
 from pathlib import Path
 
-from .base import ChatResult, DeltaFn, ModelInfo, Usage, estimate_tokens
+from .base import IMAGE_TOKENS, ChatResult, DeltaFn, ModelInfo, Usage, content_images, content_text, estimate_tokens
 
 DATA = Path(__file__).parent / "demo_data"
 BUG_FROM = "\n  dibujarJugador();\n"
@@ -34,7 +38,24 @@ Historia: Mirna sube al faro con su linterna mientras Rafaguín sopla las velas 
 START_LINE = "    texto('Enter, Espacio o clic para empezar', H / 2 + 35, 16);\n"
 
 
+PLAN = """# Lluvia de meteoritos
+
+## Reglas y balance
+- La nave se mueve en horizontal a 300 px/s; los meteoritos caen a 120–200 px/s y suben 4 px/s por segundo.
+- 10 puntos por segundo vivo; 3 vidas; un choque da 1,5 s de invulnerabilidad.
+
+## Criterios de aceptación
+- La pantalla de inicio se dibuja al cargar; Enter, Espacio o clic empiezan la partida.
+- La nave se mueve con flechas y con A / D sin salirse del canvas.
+- Un choque resta una vida; con 0 vidas aparece la pantalla de fin y se puede reiniciar.
+- Expone window.advanceTime(ms) y window.render_game_to_text() para las pruebas.
+- No hay errores en la consola durante 60 s de juego.
+"""
+
+
 class DemoClient:
+    bad_patch = False  # para probar un parche que no aplica (pruebas/probar_metodos.py)
+
     def __init__(self, name: str, cfg: dict):
         self.name = name
         self.label = cfg.get("label", "Demo")
@@ -62,7 +83,9 @@ class DemoClient:
         tools: list[dict] | None = None,
         tool_choice: str | None = None,
     ) -> ChatResult:
-        prompt = "".join(str(m.get("content", "")) for m in messages)
+        prompt = "".join(content_text(m.get("content", "")) for m in messages)
+        last = content_text(messages[-1].get("content", "")) if messages else ""
+        images = sum(content_images(m.get("content")) for m in messages)
         wanted = self._skill_wanted(role, system, messages, tools, tool_choice)
         if wanted and tools:
             await asyncio.sleep(0.3)
@@ -70,14 +93,14 @@ class DemoClient:
                     "function": {"name": "leer_skill", "arguments": json.dumps({"nombre": wanted})}}
             return ChatResult(text="", usage=Usage(estimate_tokens(system + prompt), 12, estimated=True),
                               finish_reason="tool_calls", model=model, tool_calls=[call])
-        text = f"LEER_SKILL: {wanted}" if wanted else self._answer(role, prompt, system)
+        text = f"LEER_SKILL: {wanted}" if wanted else self._answer(role, prompt, system, last)
         await asyncio.sleep(0.8)  # "pensando"
         step = 60 if role == "developer" else 25
         for i in range(0, len(text), step):
             if on_delta:
                 on_delta("text", text[i:i + step])
             await asyncio.sleep(0.03)
-        usage = Usage(estimate_tokens(system + prompt), estimate_tokens(text), estimated=True)
+        usage = Usage(estimate_tokens(system + prompt) + images * IMAGE_TOKENS, estimate_tokens(text), estimated=True)
         return ChatResult(text=text, usage=usage, finish_reason="stop", model=model)
 
     @staticmethod
@@ -97,8 +120,8 @@ class DemoClient:
         prefer = {"developer": "bucle-de-juego-paso-fijo", "planner": "spec-verificable-para-juegos"}[role]
         return prefer if prefer in names else (names[0] if names else "")
 
-    @staticmethod
-    def _answer(role: str, prompt: str, system: str = "") -> str:
+    @classmethod
+    def _answer(cls, role: str, prompt: str, system: str = "", last: str = "") -> str:
         if role == "lorista":
             frog = re.search(r"\branas?\b", prompt, re.I) and not prompt.startswith("Tu biblia trae")
             return BIBLE.format(heroe="Una rana faroleta" if frog else "Una faroleta valiente",
@@ -111,8 +134,17 @@ class DemoClient:
             return spec
         if role == "developer":
             game = (DATA / "game.html").read_text(encoding="utf-8")
-            if "CÓDIGO ACTUAL" not in prompt:
+            fix = any(k in prompt for k in ("CÓDIGO ACTUAL", "QUÉ FALLÓ"))
+            if "Devuelve ahora el archivo HTML COMPLETO" in last:
+                return f"```html\n{DemoClient._with_story(game, prompt)}```"  # tras un parche que no aplicó
+            if fix and "<<<<<<< BUSCAR" in prompt:
+                # Parche: cambia la llamada que no existe por la buena (o, para probar, busca un texto que no está).
+                search = "  dibujarNaveEspacial();" if cls.bad_patch else BUG_TO.strip("\n")
+                return f"<<<<<<< BUSCAR\n{search}\n=======\n{BUG_FROM.strip(chr(10))}\n>>>>>>> REEMPLAZAR\n"
+            if not fix:
                 game = game.replace(BUG_FROM, BUG_TO, 1)  # primera versión con un error
+                if "PLAN CORTO" in prompt:  # sin planner: el plan va antes del código
+                    return f"{PLAN}\n```html\n{game}```"
             else:
                 game = DemoClient._with_story(game, prompt)  # y la segunda trae la historia del lore
             return f"```html\n{game}```"

@@ -1,0 +1,159 @@
+"use strict";
+
+// Selector «Método de desarrollo» (config/metodos.json, app/metodos.py): cómo trabaja la unidad en cada juego.
+// Cada método es una combinación de 4 interruptores (planner, jueces, retroalimentación, ediciones). Se elige con
+// una tarjeta por método, con su línea de explicación; los interruptores están en «avanzado» y, si se mueve
+// alguno, el método pasa a «Personalizado». La elección se guarda en el navegador.
+// Usa h() y readJSON()/writeJSON() de app.js.
+window.Metodo = (() => {
+  const KEY = "unidades.metodo";
+  const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones"];
+  const COMPLETO = { planner: "si", jueces: "cada_vuelta", retroalimentacion: "completa", ediciones: "archivo_completo", solo_reviewer: false };
+  let cfg = { por_defecto: "completo", metodos: [], interruptores: {} };
+  let hooks = { mode: () => "libre", onChange: () => {} };
+  let choice = { id: "completo" };  // {id} o, en el personalizado, {id, planner, jueces, …, solo_reviewer}
+
+  const defs = () => cfg.metodos || [];
+  const def = (id) => defs().find((m) => m.id === id) || null;
+  const custom = () => defs().find((m) => m.personalizado) || null;
+  const pick = (value, mode) => (value && typeof value === "object" ? value[mode === "clasico" ? "clasico" : "libre"] : value);
+
+  // El método con sus interruptores ya decididos para el modo, como app/metodos.py → resolve.
+  function resolve(raw, mode) {
+    raw = typeof raw === "string" ? { id: raw } : raw || {};
+    const base = def(raw.id) || def(cfg.por_defecto) || { id: "completo", nombre: "Completo", ...COMPLETO };
+    const out = { id: base.id, nombre: base.nombre };
+    for (const key of SWITCHES) {
+      const allowed = Object.keys(cfg.interruptores?.[key]?.valores || {});
+      const value = base.personalizado ? raw[key] : undefined;
+      out[key] = allowed.includes(value) ? value : pick(base[key], mode) ?? COMPLETO[key];
+    }
+    const solo = base.personalizado && "solo_reviewer" in raw ? raw.solo_reviewer : base.solo_reviewer;
+    out.solo_reviewer = !!solo && out.jueces === "al_final";
+    return out;
+  }
+
+  // Lo de una corrida guardada (metrics.json); las anteriores a los métodos, «Completo».
+  function ofRun(m) {
+    return m?.metodo?.id ? m.metodo : { id: "completo", nombre: "Completo", ...COMPLETO };
+  }
+
+  const testerModel = (method) => (method?.jueces || "cada_vuelta") === "cada_vuelta";
+  const gatesJudge = (method) => {
+    const j = method?.jueces || "cada_vuelta";
+    return j === "cada_vuelta" || (j === "al_final" && !method.solo_reviewer);
+  };
+
+  // ¿El rol trabaja con este método? Como app/metodos.py → participates. `role`: lo de /api/config.
+  function participates(method, id, role) {
+    if (!method) return true;
+    if (id === "planner") return method.planner === "si";
+    if (id === "reviewer") return method.jueces !== "ninguno";
+    if (role?.extra) {
+      if (role.kind === "gate") return gatesJudge(method);
+      return !(role.after === "reviewer" && method.jueces === "ninguno");
+    }
+    return true;
+  }
+
+  const SHORT = {
+    planner: { si: "planner", no: "sin planner" },
+    jueces: { cada_vuelta: "jueces en cada vuelta", al_final: "jueces al final", ninguno: "sin jueces" },
+    retroalimentacion: { completa: "retro completa", precisa: "retro precisa" },
+    ediciones: { archivo_completo: "archivo completo", parches: "parches" },
+  };
+  function signature(method) {
+    return SWITCHES.map((k) => (SHORT[k][method[k]] || method[k]) + (k === "jueces" && method.solo_reviewer ? " (solo reviewer)" : "")).join(" · ");
+  }
+  function label(method) {
+    return method.id === custom()?.id ? `Personalizado (${signature(method)})` : method.nombre || method.id;
+  }
+
+  function current() { return resolve(choice, hooks.mode()); }
+
+  // Lo que va en POST /api/runs y /api/estimar.
+  function payload() {
+    const base = def(choice.id);
+    if (!base?.personalizado) return { id: choice.id };
+    const m = current();
+    return { id: m.id, planner: m.planner, jueces: m.jueces, retroalimentacion: m.retroalimentacion,
+      ediciones: m.ediciones, solo_reviewer: m.solo_reviewer };
+  }
+
+  function save() { writeJSON(KEY, choice); }
+
+  function render() {
+    const box = document.getElementById("metodo-cards");
+    const sw = document.getElementById("metodo-switches");
+    if (!box || !sw) return;
+    box.textContent = "";
+    const now = current();
+    for (const m of defs()) {
+      const card = h("label", "metodo-card");
+      const input = h("input");
+      input.type = "radio";
+      input.name = "metodo";
+      input.value = m.id;
+      input.checked = m.id === choice.id;
+      input.addEventListener("change", () => select(m.id));
+      card.append(input, h("span", "mname", m.nombre), h("span", "mdesc", m.descripcion || ""));
+      card.title = m.personalizado ? "Mueve los interruptores en «avanzado»." : signature(resolve(m.id, hooks.mode()));
+      box.append(card);
+    }
+    sw.textContent = "";
+    for (const key of SWITCHES) {
+      const info = cfg.interruptores?.[key] || { etiqueta: key, valores: {} };
+      const field = h("label", "field");
+      field.append(document.createTextNode(info.etiqueta));
+      const sel = h("select");
+      sel.dataset.switch = key;
+      for (const [value, text] of Object.entries(info.valores || {})) {
+        sel.append(new Option(text, value));
+        // Con jueces al final, también «solo el reviewer» (como el método «Developer + juez final»).
+        if (key === "jueces" && value === "al_final") sel.append(new Option(`${text} · solo el reviewer`, "al_final+solo"));
+      }
+      sel.value = key === "jueces" && now.solo_reviewer ? "al_final+solo" : now[key];
+      sel.title = info.ayuda || "";
+      sel.addEventListener("change", onSwitch);
+      field.title = info.ayuda || "";
+      field.append(sel);
+      sw.append(field);
+    }
+    const firma = document.getElementById("metodo-firma");
+    if (firma) firma.textContent = `${now.nombre}: ${signature(now)}`;
+  }
+
+  function select(id) {
+    const base = def(id);
+    if (!base) return;
+    // Al pasar al personalizado se parte de los interruptores que se veían.
+    choice = base.personalizado ? { ...current(), id } : { id };
+    save();
+    render();
+    hooks.onChange();
+  }
+
+  function onSwitch() {
+    const values = {};
+    for (const sel of document.querySelectorAll("#metodo-switches select")) values[sel.dataset.switch] = sel.value;
+    const solo = values.jueces === "al_final+solo";
+    if (solo) values.jueces = "al_final";
+    choice = { id: custom()?.id || "personalizado", ...values, solo_reviewer: solo };
+    save();
+    render();
+    hooks.onChange();
+  }
+
+  function init(data, options) {
+    cfg = data && Array.isArray(data.metodos) && data.metodos.length ? data : cfg;
+    hooks = { ...hooks, ...options };
+    const saved = readJSON(KEY, null);
+    choice = saved && def(saved.id) ? saved : { id: cfg.por_defecto || "completo" };
+    render();
+  }
+
+  // Al cambiar de modo, «Eficiente» cambia de planner: se vuelve a pintar.
+  function refresh() { render(); }
+
+  return { init, refresh, current, payload, resolve, ofRun, participates, testerModel, signature, label };
+})();

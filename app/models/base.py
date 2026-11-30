@@ -94,3 +94,17 @@ class ModelClient(Protocol):
 def estimate_tokens(text: str) -> int:
     """Aproximación de ~4 caracteres por token, solo cuando el proveedor no informa uso."""
     return max(1, len(text) // 4) if text else 0
+
+
+IMAGE_TOKENS = 260  # lo que cuenta una imagen al estimar, sin el base64 (Gemini cobra unos 258 por imagen chica)
+
+
+def content_text(content) -> str:
+    """El texto de un mensaje: un string o, con imágenes, la lista de partes (solo las de texto)."""
+    if isinstance(content, list):
+        return "".join(str(p.get("text", "")) for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return str(content or "")
+
+
+def content_images(content) -> int:
+    return sum(1 for p in content if isinstance(p, dict) and p.get("type") == "image_url") if isinstance(content, list) else 0

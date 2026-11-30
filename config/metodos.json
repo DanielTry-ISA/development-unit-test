@@ -1,0 +1,102 @@
+{
+  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 4 interruptores (planner, jueces, retroalimentacion, ediciones). El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
+  "por_defecto": "completo",
+  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo).",
+  "interruptores": {
+    "planner": {
+      "etiqueta": "planner",
+      "ayuda": "Con «no», en Crea un clásico el spec se arma con la plantilla y sus opciones, sin llamar a ningún modelo. En Libertad creativa no hay plantilla: el developer escribe primero un plan corto y luego el código, en la misma llamada.",
+      "valores": {
+        "si": "sí",
+        "no": "no"
+      }
+    },
+    "jueces": {
+      "etiqueta": "jueces",
+      "ayuda": "En cada vuelta: el modelo del tester, el reviewer y los filtros (como el playtester) juzgan cada versión que pasa el código, como hasta hoy. Al final: juzgan una sola vez, cuando el código ya pasó sus criterios automáticos, y su veredicto es el final; el tester queda solo como verificador de código. Ninguno: aprueba el verificador de código.",
+      "valores": {
+        "cada_vuelta": "en cada vuelta",
+        "al_final": "al final, una vez",
+        "ninguno": "ninguno"
+      }
+    },
+    "retroalimentacion": {
+      "etiqueta": "retroalimentación",
+      "ayuda": "Completa: al fallar una vuelta, el developer recibe el spec, el código entero y todo el reporte, como hasta hoy. Precisa: recibe solo lo que falló (los criterios, errores o problemas) y la parte del código implicada; con «archivo completo» recibe también el código entero, porque tiene que devolverlo.",
+      "valores": {
+        "completa": "completa",
+        "precisa": "precisa"
+      }
+    },
+    "ediciones": {
+      "etiqueta": "ediciones",
+      "ayuda": "Archivo completo: el developer devuelve el HTML entero en cada vuelta, como hasta hoy. Parches: desde la vuelta 2 manda cambios de buscar y reemplazar; si un parche no aplica, se le pide una vez el archivo completo.",
+      "valores": {
+        "archivo_completo": "archivo completo",
+        "parches": "parches"
+      }
+    }
+  },
+  "metodos": [
+    {
+      "id": "completo",
+      "nombre": "Completo",
+      "descripcion": "El flujo de hoy: planner, developer, tester y reviewer (y el playtester) en cada vuelta, con el archivo completo.",
+      "planner": "si",
+      "jueces": "cada_vuelta",
+      "retroalimentacion": "completa",
+      "ediciones": "archivo_completo"
+    },
+    {
+      "id": "un_developer",
+      "nombre": "Un solo developer",
+      "descripcion": "Solo el developer y el verificador de código: sin planner ni jueces; corrige lo que falló con parches.",
+      "planner": "no",
+      "jueces": "ninguno",
+      "retroalimentacion": "precisa",
+      "ediciones": "parches"
+    },
+    {
+      "id": "juez_final",
+      "nombre": "Developer + juez final",
+      "descripcion": "El developer y el verificador de código; al final, un solo juez, el reviewer, mira capturas del juego.",
+      "planner": "no",
+      "jueces": "al_final",
+      "solo_reviewer": true,
+      "retroalimentacion": "precisa",
+      "ediciones": "parches"
+    },
+    {
+      "id": "eficiente",
+      "nombre": "Eficiente",
+      "descripcion": "Planner solo en Libertad creativa, jueces una sola vez al final, corrección precisa y por parches.",
+      "planner": {
+        "libre": "si",
+        "clasico": "no"
+      },
+      "jueces": "al_final",
+      "retroalimentacion": "precisa",
+      "ediciones": "parches"
+    },
+    {
+      "id": "personalizado",
+      "nombre": "Personalizado",
+      "descripcion": "Tú mueves los 4 interruptores en «avanzado».",
+      "personalizado": true,
+      "planner": "si",
+      "jueces": "cada_vuelta",
+      "retroalimentacion": "completa",
+      "ediciones": "archivo_completo"
+    }
+  ],
+  "_imagenes_info": "Con jueces al final, el reviewer recibe 2 capturas del juego (durante la partida y tras la simulación) si su modelo acepta imágenes: patrones proveedor:modelo, con * como comodín. Si no, recibe solo el estado en texto, como siempre. Si el modelo rechaza la imagen (400), la corrida sigue con el estado en texto y queda la traba juez_sin_imagenes.",
+  "imagenes": {
+    "modelos": [
+      "gemini:gemini-*",
+      "groq:meta-llama/llama-4-*",
+      "openrouter:*vl*",
+      "openrouter:*vision*",
+      "demo:*"
+    ]
+  }
+}

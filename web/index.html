@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="diseno.css">
 <link rel="stylesheet" href="opciones.css">
 <link rel="stylesheet" href="lore.css">
+<link rel="stylesheet" href="metodo.css">
 </head>
 <body>
 <header class="top">
@@ -80,6 +81,19 @@
     <aside id="detail" class="detail" hidden></aside>
   </div>
   <div id="agents" class="agents"></div>
+  <section class="metodo" aria-labelledby="metodo-title">
+    <div class="metodo-head">
+      <span id="metodo-title" class="mlabel">Método de desarrollo</span>
+      <span class="mhint">cómo trabaja la unidad en este juego</span>
+      <span id="metodo-firma" class="mfirma"></span>
+    </div>
+    <div id="metodo-cards" class="metodo-cards" role="radiogroup" aria-labelledby="metodo-title"></div>
+    <details id="metodo-avanzado" class="metodo-avanzado">
+      <summary>avanzado: los 4 interruptores</summary>
+      <div id="metodo-switches" class="metodo-switches"></div>
+      <div class="mhint">Si mueves uno, el método pasa a «Personalizado». Pasa el mouse sobre cada interruptor para ver qué cambia.</div>
+    </details>
+  </section>
   <div class="controls">
     <label class="field">modelo para todos
       <select id="model-all"></select>
@@ -132,6 +146,7 @@
 <script src="diseno.js"></script>
 <script src="opciones.js"></script>
 <script src="lore.js"></script>
+<script src="metodo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

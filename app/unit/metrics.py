@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 
-from .. import config
+from .. import config, metodos
 
 FINISHED = ("approved", "not_approved")
 
@@ -88,6 +88,7 @@ def summarize(items: list[dict]) -> dict:
         "by_skills_clasico": compare_skills_classics(finished),
         "by_skills_modo": compare_skill_modes(finished),
         "skills_pedidas": skill_requests(finished),
+        "by_metodo": compare_methods(finished),
     }
 
 
@@ -245,6 +246,42 @@ def compare_skill_modes(finished: list[dict]) -> dict:
             "avg_skills_tokens": avg([m.get("skills_tokens_total", 0) for m in group], 0),
             "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
             "avg_reads": avg([sum(len(s.get("leidas") or []) for s in (m.get("skills") or {}).values()) for m in group]),
+        }
+    return out
+
+
+def compare_methods(finished: list[dict]) -> dict:
+    """Corridas por método de desarrollo (config/metodos.json), en el orden de la configuración; el personalizado,
+    por sus interruptores. Solo las que registran el método: las anteriores corrieron el flujo completo, pero con
+    otros criterios y otro reviewer, y no se mezclan. La métrica principal es **tokens por juego aprobado**: todos
+    los tokens de las corridas terminadas del método (aprobadas o no) divididos por las aprobadas."""
+    groups: dict[str, list[dict]] = {}
+    for m in finished:
+        if isinstance(m.get("metodo"), dict) and m["metodo"].get("id"):
+            groups.setdefault(metodos.key(m["metodo"]), []).append(m)
+    order = {m["id"]: i for i, m in enumerate(metodos.load()[0]["metodos"])}
+    out = {}
+    for key in sorted(groups, key=lambda k: (order.get(k.split(" · ")[0], 99), k)):
+        group = groups[key]
+        n = len(group)
+        approved = sum(1 for m in group if m.get("approved"))
+        total = sum(m.get("tokens_total", 0) or 0 for m in group)
+
+        def avg(values: list[float], digits: int = 1) -> float | None:
+            values = [v for v in values if v is not None]
+            return round(sum(values) / len(values), digits) if values else None
+
+        out[key] = {
+            "nombre": metodos.label(group[0]["metodo"]),
+            "firma": metodos.signature(group[0]["metodo"]),
+            "runs": n,
+            "approved": approved,
+            "approved_pct": round(100 * approved / n, 1),
+            "avg_rounds": avg([m.get("rounds", 0) for m in group]),
+            "criterios_auto_pct": avg([(m.get("criterios") or {}).get("pct_auto") for m in group]),
+            "avg_tokens": avg([m.get("tokens_total", 0) for m in group], 0),
+            "tokens_por_aprobado": round(total / approved) if approved else None,
+            "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
         }
     return out
 

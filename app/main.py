@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import clasicos, config, diseno, estimar, lore, marcas
+from . import clasicos, config, diseno, estimar, lore, marcas, metodos
 from .models import ModelError, Registry
 from .unit import agents as extra_agents
 from .unit import metrics, skills
@@ -43,6 +43,9 @@ class RunRequest(BaseModel):
     # Lore (en los dos modos): textos que subió el usuario, la biblia que escribió el lorista y revisó el
     # usuario, si confirmó los derechos y los tokens que gastó el lorista antes de crear el juego.
     lore: dict | None = None
+    # Método de desarrollo (config/metodos.json): {"id": …} y, en el personalizado, los 4 interruptores
+    # (planner, jueces, retroalimentacion, ediciones) y solo_reviewer. None = el por defecto.
+    metodo: dict | str | None = None
 
 
 class EstimateRequest(BaseModel):
@@ -55,6 +58,7 @@ class EstimateRequest(BaseModel):
     lore_tokens_previos: dict | None = None  # si la biblia ya está hecha: lo que gastó el lorista
     # Los modelos elegidos por rol: el estimado sale de las corridas con el mismo modelo en el developer.
     models: dict[str, str] | None = None
+    metodo: dict | str | None = None  # el método elegido: cuentan las corridas con ese método
 
 
 class LoreRequest(BaseModel):
@@ -108,6 +112,8 @@ async def get_config():
         "roles": roles,
         "order": extra_agents.flow_order(extra),
         "agent_warnings": warnings,
+        # Métodos de desarrollo (config/metodos.json): la lista, los interruptores con su ayuda y el por defecto.
+        "metodos": metodos.public(),
     }
 
 
@@ -122,7 +128,7 @@ async def estimate_run(req: EstimateRequest):
     """Tokens, costo con Claude y tiempo de la próxima corrida, con los datos reales de runs/ (app/estimar.py)."""
     return estimar.estimate(metrics.load_all(manager.runs), mode=req.mode, clasico=req.clasico, agents=req.agents,
                             use_skills=req.use_skills, skills_modo=req.skills_modo, lore_chars=req.lore_caracteres,
-                            lore_spent=req.lore_tokens_previos, models=req.models)
+                            lore_spent=req.lore_tokens_previos, models=req.models, metodo=req.metodo)
 
 
 @app.post("/api/lore/estimar")
@@ -250,7 +256,9 @@ async def create_run(req: RunRequest):
         models[role] = model_id
     prompt = req.prompt.strip()
     request = {"prompt": prompt, "models": models, "max_rounds": req.max_rounds,
-               "use_skills": req.use_skills, "skills_modo": req.skills_modo, "agents": chosen, "mode": req.mode}
+               "use_skills": req.use_skills, "skills_modo": req.skills_modo, "agents": chosen, "mode": req.mode,
+               # El método con sus interruptores ya decididos para este modo (app/metodos.py).
+               "metodo": metodos.resolve(req.metodo, req.mode)}
     if tipo:
         # Opciones elegidas: el prompt «sin editar» es el que arman esas opciones.
         opts = clasicos.normalize_choice(tipo, req.opciones)
