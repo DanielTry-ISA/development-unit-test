@@ -14,7 +14,8 @@ Hay dos maneras de empezar (ver [Dos modos de crear](#dos-modos-de-crear)):
    tema, reglas y números.
 
 Se pueden sumar agentes en cualquier punto del flujo desde `config/unit.json` (ver
-[Agregar agentes](#agregar-agentes)).
+[Agregar agentes](#agregar-agentes)). Y se elige cómo trabajan con el **método de desarrollo**: el flujo completo de
+arriba, un solo developer, un developer con un juez final o uno eficiente (ver [Métodos de desarrollo](#métodos-de-desarrollo)).
 
 Esta es la **Fase 0**: antes del MVP con la API de Anthropic, se prueba el flujo con APIs gratuitas.
 El objetivo es medir cómo se coordinan los agentes:
@@ -120,7 +121,8 @@ Luego abre http://127.0.0.1:8000.
 3. Elige un modo. En **1 · Libertad creativa** escribe al menos la idea y marca los agentes extra que
    quieras. En **2 · Crea un clásico** elige un tipo y edita las secciones que quieras. Pulsa **?** en
    cualquier sección para ver qué cambia en el juego.
-4. Pulsa **▶ crear juego** (o Ctrl+Enter).
+4. Elige el **método de desarrollo** (por defecto, Completo; ver [Métodos de desarrollo](#métodos-de-desarrollo)).
+5. Pulsa **▶ crear juego** (o Ctrl+Enter).
 
 Idea de prueba para Libertad creativa, sencilla y fácil de verificar:
 
@@ -739,6 +741,105 @@ incompleto lo frenan los criterios `lore-nombres` y `lore-historia`, que mide el
 
 Los prompts de cada rol están en `app/prompts/*.md` y se pueden editar sin reiniciar.
 
+## Métodos de desarrollo
+
+El usuario elige **cómo trabaja la unidad** para cada juego, y la unidad mide qué método es más eficiente en
+**tokens por juego aprobado**. La base es `resources/mejoras-segun-la-academia.md`: hacer un juego es una tarea
+secuencial, y la investigación dice que repartirla entre muchos agentes suele gastar más sin mejorar el resultado.
+Los métodos son la forma de medirlo con nuestros datos.
+
+Cada método es una combinación de 4 interruptores, en `config/metodos.json`:
+
+| Interruptor | Valores | Qué cambia |
+|---|---|---|
+| `planner` | `si` · `no` | Con `no`, en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones (las secciones, los criterios y el contrato del estado), sin llamar a ningún modelo. En Libertad creativa no hay plantilla: el developer escribe primero un plan corto (título, reglas con números y de 5 a 8 criterios) y luego el código, en la misma llamada; el plan queda como `spec.md`. |
+| `jueces` | `cada_vuelta` · `al_final` · `ninguno` | `cada_vuelta`: como hasta hoy, el modelo del tester, el reviewer y los filtros (el playtester) juzgan cada versión que pasa el código. `al_final`: el reviewer y los filtros juzgan **una sola vez**, cuando el código ya pasó sus criterios automáticos, y su veredicto es el final. `ninguno`: aprueba el verificador de código. Fuera de `cada_vuelta`, el tester es solo el verificador de código: no llama a su modelo. |
+| `retroalimentacion` | `completa` · `precisa` | `precisa`: al fallar una vuelta, el developer recibe solo lo que falló (los criterios con lo que midió el navegador, los errores de consola, los bugs o lo que dijo el juez) y la parte del código implicada, sin el spec. Con `archivo_completo` recibe también el código entero, porque tiene que devolverlo. |
+| `ediciones` | `archivo_completo` · `parches` | `parches`: desde la vuelta 2, el developer manda bloques de buscar y reemplazar. Si un parche no aplica, se le pide **una vez** el archivo completo. |
+
+Los métodos que vienen:
+
+| Método | planner | jueces | retroalimentación | ediciones | Quién trabaja |
+|---|---|---|---|---|---|
+| **Completo** (por defecto) | sí | en cada vuelta | completa | archivo completo | todos, como hasta hoy |
+| **Un solo developer** | no | ninguno | precisa | parches | el developer y el verificador de código |
+| **Developer + juez final** | no | al final, solo el reviewer | precisa | parches | el developer, el verificador y el reviewer, que mira capturas del juego |
+| **Eficiente** | no en Crea un clásico, sí en Libertad creativa | al final | precisa | parches | el reviewer y el playtester juzgan una vez, al final |
+| **Personalizado** | a mano | a mano | a mano | a mano | lo que digan los interruptores |
+
+**El método por defecto sigue siendo «Completo»**, el comportamiento de siempre: con él, los pedidos de cada rol
+son los mismos de antes. Se cambia con `por_defecto` en `config/metodos.json`.
+
+### Cómo funciona cada pieza
+
+- **Spec de la plantilla** (sin planner, Crea un clásico): cada sección del prompt va como un título del spec (Idea,
+  Tema, Objetivo, Controles, Reglas…), y después la estructura técnica con los ganchos de prueba, los criterios de
+  la plantilla y del lore con su id y el contrato del estado. Con lore, la biblia va en una sección propia. Mide
+  unas 70 líneas en el laberinto.
+- **Jueces al final:** los filtros que van tras el developer y tras el tester, el reviewer y los filtros tras el
+  reviewer juzgan en ese orden, una vez. El primero que no aprueba termina la corrida sin aprobar
+  (traba `veredicto_final`).
+- **Capturas para el juez:** con jueces al final, el reviewer recibe 2 capturas de la prueba automática (durante la
+  partida y al final de la simulación) si su modelo acepta imágenes (`imagenes.modelos` en `config/metodos.json`:
+  Gemini, Llama 4 en Groq, el demo). Si no, juzga con el estado en texto, como siempre. Si el modelo rechaza la
+  imagen, la corrida sigue sin ella (traba `juez_sin_imagenes`). Cada imagen cuesta unos 260 tokens.
+- **La parte del código implicada** (`app/unit/retro.py`) se busca por nombres: los campos del estado y las
+  funciones de prueba de cada criterio que falló (`vidas`, `completar_nivel`…), los identificadores de los errores
+  («dibujarNave is not defined») y los nombres de código que citan los problemas. De cada nombre van hasta 4
+  apariciones, primero donde se define, con 3 líneas de contexto o la función entera, y nunca más de 150 líneas.
+  Si no encuentra nada, va el código completo. En la prueba, con el juego del demo, van 43 de sus 207 líneas.
+- **Parches** (`app/unit/parches.py`): el formato es `<<<<<<< BUSCAR` … `=======` … `>>>>>>> REEMPLAZAR`. Cada
+  BUSCAR tiene que aparecer una sola vez; si no está tal cual, se prueba sin los espacios del final y sin números
+  de línea copiados de los fragmentos. Si un bloque no aplica, no se aplica ninguno. Si el developer manda el
+  archivo completo en vez de parches, se usa tal cual.
+
+### En la interfaz
+
+- **Selector «Método de desarrollo»**, debajo del equipo y antes de **▶ crear juego**, en los dos modos: una
+  tarjeta por método con su línea de explicación. En **avanzado** están los 4 interruptores, con su ayuda al pasar
+  el mouse; si mueves uno, el método pasa a Personalizado. La elección se guarda en el navegador.
+- **Panel de agentes:** los roles que no trabajan con el método se ven atenuados, con «no participa con este
+  método»; el tester sin su modelo dice «solo verificador de código». También los chips del equipo en Libertad
+  creativa. Al abrir una corrida vieja, los paneles toman el método de esa corrida.
+- **Costo estimado:** sale de las corridas con el mismo método (las anteriores a los métodos cuentan como
+  Completo). Si no hay ninguna, lo dice y estima con las de otros métodos sin los roles que no participan; ahí no
+  cuentan los ahorros de los parches ni de la retroalimentación precisa.
+
+### Registro y métricas
+
+- `request.json` y `metrics.json` guardan `metodo`: id, nombre, los 4 interruptores y `solo_reviewer`; en
+  `metrics.json`, también `jueces_activos` (los roles que juzgaron con un modelo).
+- `metrics.json` agrega `spec_origen` (planner, plantilla, plan del developer o idea), `jueces_al_final` (quién
+  juzgó, si aprobó, quién no y cuántas capturas vio), `parches` (por vuelta: bloques, si aplicó, por qué no y si
+  se pidió el archivo completo) y `retroalimentacion_precisa` (por vuelta: puntos, nombres buscados y líneas
+  mostradas).
+- En la pestaña de métricas, la tabla **por método**: corridas, aprobadas, vueltas, % de criterios automáticos
+  cumplidos, tokens promedio, **tokens por juego aprobado** (la métrica principal: todos los tokens de las
+  corridas terminadas del método, aprobadas o no, divididos por las aprobadas) y tiempo. Cuenta las corridas que
+  registran el método, sin el demo. En la tabla de corridas, las que no son Completo llevan el nombre del método.
+
+### El experimento
+
+`pruebas/experimento_metodos.py` corre plantillas de Crea un clásico con varios métodos, como la interfaz (vista
+Rápido, Normal + Clásico, tema por defecto, el playtester de la plantilla), con los mismos modelos en todos los
+brazos y sin modelo de respaldo:
+
+```powershell
+python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final,eficiente `
+  --plantillas laberinto,invasores,bloques --repeticiones 3 `
+  --planner gemini:gemini-3.8-flash --developer gemini:gemini-3.7-flash --tester gemini:gemini-3.5-flash-lite `
+  --reviewer gemini:gemini-3.8-flash --playtester gemini:gemini-3.5-flash-lite
+```
+
+- Alterna los métodos (repetición → plantilla → método), así que si se corta, cada método tiene casi las mismas
+  corridas.
+- Se detiene si un modelo se queda sin cupo o el proveedor no responde, y dice cómo retomarlo con `--saltar N`.
+- `--reintentos N` baja los reintentos del orquestador ante un 429 o un 503 solo en ese proceso: con el plan gratis
+  de Gemini, cada reintento gasta cupo.
+- Al final imprime la tabla por método de esa ejecución. `--demo` lo corre con el modelo demo.
+- **Prueba:** `python -m pruebas.probar_metodos` revisa los interruptores, los parches, la retroalimentación precisa
+  y el costo estimado, y corre cada método con el demo en los dos modos (con `--rapido`, sin corridas).
+
 ## Agregar agentes
 
 Se agregan roles nuevos en `agents` de `config/unit.json`, sin tocar el código. Cada agente tiene su
@@ -818,6 +919,8 @@ La sección **corridas** de la interfaz resume:
   los grupos sean las skills;
 - **por modo de skills** y **skills pedidas** (ver [Skills bajo demanda](#skills-bajo-demanda)): qué skills
   leen los agentes, por rol y por plantilla, y cuáles nunca;
+- **por método** (ver [Métodos de desarrollo](#métodos-de-desarrollo)): corridas, aprobadas, vueltas, criterios
+  automáticos, tokens y **tokens por juego aprobado**, la métrica principal para elegir método;
 - **por modo:** Libertad creativa contra Crea un clásico, con las mismas medidas;
 - **por plantilla:** corridas, aprobadas, vueltas y tokens de cada tipo de clásico, y cuántas veces se
   editó la plantilla.
@@ -845,6 +948,8 @@ algún rol. Lo calcula `POST /api/estimar` (`app/estimar.py`) con los `metrics.j
   elegidos.
 - **Costo con Claude:** los mismos precios de referencia de las métricas. Al pasar el mouse se ve el
   desglose por rol.
+- **Método de desarrollo:** solo las corridas con el mismo método; si no hay, lo dice y usa las de otros métodos
+  sin los roles que no participan (ver [Métodos de desarrollo](#métodos-de-desarrollo)).
 
 No tiene en cuenta las vueltas máximas: el promedio ya incluye las vueltas que dieron esas corridas.
 
@@ -1034,6 +1139,7 @@ app/
   diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
   lore.py                 lore desde textos del usuario: partes, biblia, costo y chequeo de copia
   estimar.py              costo estimado de la próxima corrida con los datos reales de runs/
+  metodos.py              métodos de desarrollo: los 4 interruptores y quién participa (config/metodos.json)
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
@@ -1044,23 +1150,27 @@ app/
     agents.py             lee y valida los agentes extra de config/unit.json
     run.py                estado de la corrida y flujo de eventos
     skills.py             skills de cada rol: fijas, catálogo, leer_skill y huellas
+    parches.py            ediciones por parches: bloques de buscar y reemplazar
+    retro.py              retroalimentación precisa: lo que falló y la parte del código implicada
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
     criterios.py          criterios de aceptación de las plantillas: spec, evaluación automática y %
     evidencia.py          revisión con evidencia: la cita de cada punto del reviewer y el playtester
     metrics.py            métricas agregadas
   prompts/                un prompt por rol
-config/                   unit.json (unidad), providers.json (proveedores), secciones.json (secciones
+config/                   unit.json (unidad), metodos.json (métodos de desarrollo), providers.json (proveedores), secciones.json (secciones
                           del prompt y su ayuda), clasicos.json (plantillas), diseno.json (épocas,
                           paletas y reglas del diseño visual) y marcas.json (lista simple de marcas
                           para avisar)
 skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
-                          opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore
+                          opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore,
+                          metodo.js y metodo.css el selector de método
 pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus opciones), los prompts
                           de referencia, reevaluar.py (vuelve a evaluar corridas guardadas, sin API),
-                          revisar.py (llama solo al reviewer sobre una corrida guardada) y
-                          experimento_skills.py (corre plantillas en varios modos de skills)
+                          revisar.py (llama solo al reviewer sobre una corrida guardada),
+                          experimento_skills.py (corre plantillas en varios modos de skills),
+                          experimento_metodos.py (compara métodos de desarrollo) y probar_metodos.py
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```
