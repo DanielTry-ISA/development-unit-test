@@ -838,7 +838,18 @@ python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final
   de Gemini, cada reintento gasta cupo.
 - Al final imprime la tabla por método de esa ejecución. `--demo` lo corre con el modelo demo.
 - **Prueba:** `python -m pruebas.probar_metodos` revisa los interruptores, los parches, la retroalimentación precisa
-  y el costo estimado, y corre cada método con el demo en los dos modos (con `--rapido`, sin corridas).
+  y el costo estimado, y corre cada método con el demo en los dos modos (con `--rapido`, sin corridas). Hoy pasa
+  121 de 121 comprobaciones. En Libertad creativa el demo se aprueba en 2 vueltas con todos los métodos: Completo
+  gasta ≈15.900 tokens, Eficiente ≈10.500, Developer + juez final ≈6.900 y Un solo developer ≈3.000. Son tokens
+  estimados de respuestas fijas: muestran que cada método llama a quien debe, no cuánto ahorra con un modelo real.
+  En Crea un clásico el demo nunca se aprueba, porque su juego no es el de la plantilla.
+
+**Estado** (29 de noviembre de 2026, noche): las 4 corridas reales con Gemini (laberinto, una por método; planner y
+reviewer `gemini-3.8-flash`, developer `gemini-3.7-flash`, tester y playtester `gemini-3.5-flash-lite`) **no se
+pudieron correr**. La primera, Completo (`20261129-205058-c955`), recibió un 503 de alta demanda y luego tiempo
+agotado en el planner, y el experimento se detuvo solo. Una prueba de un pedido a `gemini-3.7-flash`, el único
+modelo que necesita Un solo developer, también dio 503. Se gastaron 3 pedidos del cupo. Todavía no hay datos para
+elegir método: el por defecto sigue en Completo.
 
 ## Agregar agentes
 
