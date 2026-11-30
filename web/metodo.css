@@ -29,3 +29,6 @@
 .agent-chip.off { opacity: .45; }
 .runs .tag.metodo { border-color: var(--line); color: var(--muted); }
 .compare tr.main td { font-weight: 600; color: var(--text); }
+/* Mejoras opcionales de la investigación (cascada, versiones y notas en paralelo, veredicto): apagadas por defecto. */
+.metodo-switches .field.optional { color: var(--muted); }
+.metodo-switches .field.optional select { border-style: dashed; }

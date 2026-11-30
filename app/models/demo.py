@@ -23,6 +23,9 @@ Sirve para probar la biblioteca de arreglos (pruebas/probar_arreglos.py).
 Con `DemoClient.reinicio_al_continuar` («completo», «cortado» o «pedir»), las respuestas del developer que traen un
 archivo entero se cortan a mitad del script y la continuación vuelve a empezar el archivo, como hacen a veces los
 modelos reales (pruebas/probar_mejoras.py).
+
+Mejoras opcionales: con temperatura 0,8 o más (la segunda versión en paralelo), la primera versión del developer sale
+sin el error; con `DemoClient.reviewer_rechaza = True`, el reviewer no aprueba (para «una vuelta más» tras el juez).
 """
 from __future__ import annotations
 
@@ -89,6 +92,7 @@ class DemoClient:
     # Respuestas cortadas cuya continuación vuelve a empezar el archivo: "" (no), "completo", "cortado" o "pedir"
     # (pruebas/probar_mejoras.py).
     reinicio_al_continuar = ""
+    reviewer_rechaza = False  # el reviewer no aprueba (para probar «una vuelta más» tras el juez)
 
     @classmethod
     def _restart_on_continue(cls, system: str, messages: list[dict], last: str) -> tuple[str, str] | None:
@@ -183,6 +187,13 @@ class DemoClient:
             return ChatResult(text="", usage=Usage(estimate_tokens(system + prompt), 12, estimated=True),
                               finish_reason="tool_calls", model=model, tool_calls=[call])
         text = f"LEER_SKILL: {wanted}" if wanted else self._answer(role, prompt, system, last)
+        if role == "developer" and (temperature or 0) >= 0.8 and BUG_TO in text:
+            text = text.replace(BUG_TO, BUG_FROM, 1)  # versiones paralelas: con más temperatura sale sin el error
+        if role == "reviewer" and self.reviewer_rechaza:
+            data = json.loads(text)
+            data.update({"aprobado": False, "puntaje": 5, "problemas": ["El HUD no muestra las vidas que quedan."],
+                         "instrucciones": "Dibuja las vidas que quedan arriba a la derecha."})
+            text = json.dumps(data, ensure_ascii=False)
         await asyncio.sleep(0.8)  # "pensando"
         step = 60 if role == "developer" else 25
         for i in range(0, len(text), step):

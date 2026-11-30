@@ -9,6 +9,10 @@ antes de ellas. Cada mejora se enciende con un interruptor del método (config/m
 
 1. El principio: con «Completo» no se enciende ninguna mejora, y una corrida demo de Completo pide lo de siempre.
    Guardar arreglos en la biblioteca no cambia el juego; el interruptor global «guardar_arreglos» lo apaga.
+2. Interruptores nuevos (apagados salvo en «Investigación completa»): cascada, versiones paralelas, notas en paralelo
+   y una vuelta más tras el juez, con corridas demo de cada uno y de «Investigación completa» en los dos modos.
+   2e. Esqueletos que crecen: el diff contra game_v0 fuera de las zonas ADAPTA y la propuesta tras 3 modelos.
+   2f. Descarga sin funciones de prueba: el <script> que apaga los ganchos, el navegador y el endpoint.
 3. Un error, no una mejora (vale para todos los métodos): la continuación de una respuesta cortada que vuelve a
    empezar el archivo. Las piezas de textutil.join_continuation y 3 corridas demo que fuerzan el caso.
 Las corridas quedan en runs/ y no cuentan en las métricas (son demo). La biblioteca de arreglos se usa en un archivo
@@ -31,7 +35,7 @@ from app.unit import arreglos
 
 FAILS: list[str] = []
 CHECKS = 0
-MODELS = {r: "demo:simulado" for r in ("planner", "developer", "tester", "reviewer", "playtester")}
+MODELS = {r: "demo:simulado" for r in ("planner", "developer", "tester", "reviewer", "playtester", "artista", "sonido")}
 IDEA = ("Una nave esquiva meteoritos que caen del cielo; 3 vidas y 10 puntos por segundo. Pantalla de inicio y de fin "
         "con reintento.")
 # Lo que cada interruptor vale en «Completo»: el flujo de siempre, sin ninguna mejora.
@@ -192,6 +196,270 @@ async def principle_runs() -> None:
             demo.DemoClient.romper_esqueleto = False
 
 
+# ── 2. interruptores nuevos: cascada, versiones y notas en paralelo, una vuelta más tras el juez ──
+OPCIONALES = {"cascada": "no", "versiones_paralelas": "1", "notas_en_paralelo": "no", "veredicto_jueces": "unico"}
+LEAN_FREE = {"id": "personalizado", "planner": "no", "jueces": "ninguno", "retroalimentacion": "precisa",
+             "ediciones": "parches", "base": "desde_cero", "biblioteca": "no"}
+
+
+def switches_pieces() -> None:
+    print("2. interruptores nuevos", flush=True)
+    data, _ = metodos.load()
+    ids = [m["id"] for m in data["metodos"]]
+    check("investigacion" in ids and ids[-1] == "personalizado", f"métodos: {', '.join(ids)}")
+    for mid in ids:
+        if mid == "investigacion":
+            continue
+        for mode in ("libre", "clasico"):
+            r = metodos.resolve(mid, mode)
+            if {k: r[k] for k in OPCIONALES} != OPCIONALES:
+                check(False, f"«{mid}» ({mode}) enciende una mejora opcional")
+    check(True, "ningún método, salvo «Investigación completa», enciende cascada, versiones, notas en paralelo ni "
+                "una vuelta más (apagadas por defecto)")
+    check(metodos.signature(metodos.resolve("completo", "libre")) ==
+          "planner · jueces en cada vuelta · retro completa · archivo completo · desde cero · sin biblioteca",
+          "la firma de «Completo» no cambia")
+    inv = metodos.resolve("investigacion", "clasico")
+    check((inv["planner"], inv["base"], inv["ediciones"], inv["retroalimentacion"], inv["jueces"], inv["veredicto_jueces"],
+           inv["biblioteca"], inv["cascada"], inv["versiones_paralelas"], inv["notas_en_paralelo"])
+          == ("no", "esqueleto", "parches", "precisa", "al_final", "una_vuelta_mas", "si", "si", "2", "si"),
+          "«Investigación completa» en Crea un clásico: sin planner, esqueleto, parches, precisa, jueces al final con una "
+          "vuelta más, biblioteca, cascada, 2 versiones y notas en paralelo")
+    free = metodos.resolve("investigacion", "libre")
+    check(free["planner"] == "si" and free["base"] == "desde_cero", "y en Libertad creativa, con planner y desde cero")
+    check(inv["modelo_barato"] == data["cascada"]["modelo_barato"] and inv["vueltas_baratas"] == 1,
+          f"cascada: modelo barato {inv['modelo_barato']}, 1 vuelta")
+    check(metodos.resolve({"id": "investigacion", "modelo_barato": "demo:barato"}, "libre")["modelo_barato"] == "demo:barato",
+          "el pedido puede traer otro modelo barato")
+    odd = metodos.resolve({**LEAN_FREE, "jueces": "cada_vuelta", "veredicto_jueces": "una_vuelta_mas",
+                           "versiones_paralelas": 3}, "libre")
+    check(odd["veredicto_jueces"] == "unico" and odd["versiones_paralelas"] == "3",
+          "una vuelta más solo vale con jueces al final; versiones_paralelas acepta un número")
+    check(metodos.temperatures(odd, 0.4) == [0.4, 0.8, 1.1] and metodos.temperatures(free, 0.4) == [0.4, 0.8],
+          "temperaturas: la del developer y después 0,8 y 1,1")
+
+
+async def switches_runs() -> None:
+    print("2. interruptores nuevos · corridas demo", flush=True)
+    import time as _time
+    # a) cascada: la vuelta 1 con el modelo barato falla, la 2 escala al elegido.
+    with Spy() as spy:
+        run, m = await run_demo(free_request({**LEAN_FREE, "cascada": "si", "modelo_barato": "demo:barato"}))
+    c = m["cascada"]
+    dev_models = [s["model"] for s in spy.seen if s["role"] == "developer"]
+    check(dev_models[:1] == ["barato"] and dev_models[-1] == "simulado", f"cascada: el developer usó {dev_models}")
+    check(c and c["escalo"] and c["escalo_en_vuelta"] == 2 and c["modelo_por_version"] == {"1": "demo:barato", "2": "demo:simulado"},
+          "cascada: la v1 (barato) falló el código y la v2 la hizo el modelo elegido")
+    check(m["approved"] and c["modelo_aprobada"] == "demo:simulado" and set(c["tokens_por_modelo"]) == {"demo:barato", "demo:simulado"},
+          "metrics.json: qué modelo hizo la versión aprobada y los tokens de cada uno")
+
+    # b) 2 versiones en paralelo: la de más temperatura sale sin el error y gana.
+    with Spy() as spy:
+        run, m = await run_demo(free_request({**LEAN_FREE, "versiones_paralelas": "2"}))
+    p = m["versiones_paralelas"] or {}
+    temps = sorted(s["temperature"] for s in spy.seen if s["role"] == "developer")
+    cands = p.get("candidatas") or []
+    check(temps == [0.4, 0.8] and len(cands) == 2, f"2 versiones a la vez, con temperaturas {temps}")
+    check(p.get("elegida") == "b" and cands[0]["problemas"] > cands[1]["problemas"] and cands[1]["errores_consola"] == 0,
+          "se verifican las dos y se queda la que tiene menos problemas (la b, sin el error)")
+    check(m["approved"] and m["rounds"] == 1 and all(c.get("tokens") for c in cands)
+          and (run.folder / "game_v1_a.html").exists() and (run.folder / "game_v1_b.html").exists(),
+          "aprobada en la vuelta 1; las dos quedan en runs/ y en metrics.json, con sus tokens")
+
+    # c) notas en paralelo: el artista corre a la vez que el developer de la vuelta 1.
+    timing: dict = {}
+    original = demo.DemoClient.chat
+
+    async def timed(client, model, system, messages, **kw):
+        t0 = _time.monotonic()
+        out = await original(client, model, system, messages, **kw)
+        timing.setdefault(kw.get("role"), []).append((t0, _time.monotonic()))
+        return out
+
+    demo.DemoClient.chat = timed
+    try:
+        with Spy() as spy:
+            run, m = await run_demo(free_request({"id": "personalizado", **SIEMPRE, "notas_en_paralelo": "si"},
+                                                 agents=["artista"]))
+    finally:
+        demo.DemoClient.chat = original
+    dev = spy.first("developer")
+    art, dev1 = timing.get("artista", [(0, 0)])[0], timing.get("developer", [(0, 0)])[0]
+    check(art[0] < dev1[1] and dev1[0] < art[1], "el artista y el developer de la vuelta 1 corren a la vez")
+    check(dev and "NOTAS DE OTROS AGENTES" not in dev[0] and len(dev) > 1 and "NOTAS DE OTROS AGENTES" in dev[1],
+          "el developer de la vuelta 1 no recibe las notas; el de la vuelta 2, sí")
+    check(m["approved"] and (m["notas_en_paralelo"] or {}).get("agentes") == ["artista"], "metrics.json lo registra")
+
+    # d) una vuelta más tras el juez: el reviewer no aprueba; con «unico» termina, con «una_vuelta_mas» no.
+    judge = {**LEAN_FREE, "jueces": "al_final", "solo_reviewer": True}
+    demo.DemoClient.reviewer_rechaza = True
+    try:
+        run, m = await run_demo(free_request(judge))
+        check(not m["approved"] and m["rounds"] == 2 and m["jueces_al_final"]["rechazo"] == "reviewer",
+              "veredicto único: el reviewer no aprueba y la corrida termina sin aprobar, como hoy")
+        with Spy() as spy:
+            run, m = await run_demo(free_request({**judge, "veredicto_jueces": "una_vuelta_mas"}))
+        dev = spy.first("developer")
+        calls = {r: t["calls"] for r, t in m["tokens"].items()}
+        check(m["approved"] and m["rounds"] == 3 and calls.get("reviewer") == 1
+              and (m["jueces_al_final"].get("vuelta_extra") or {}).get("pasa") is True,
+              "una vuelta más: la v3 pasa el código y se acepta sin volver a juzgar (el reviewer, 1 vez)")
+        check(len(dev) >= 3 and "revisión del reviewer" in dev[2] and "HUD no muestra las vidas" in dev[2]
+              and "Dibuja las vidas" in dev[2],
+              "el developer recibe lo que dijo el juez")
+    finally:
+        demo.DemoClient.reviewer_rechaza = False
+
+    # e) «Investigación completa» en los dos modos.
+    with Spy() as spy:
+        run, m = await run_demo(free_request({"id": "investigacion"}, agents=["artista", "playtester"]))
+    calls = {r: t["calls"] for r, t in m["tokens"].items()}
+    check(m["approved"] and m["metodo"]["id"] == "investigacion" and calls.get("planner") == 1 and calls.get("tester", 0) == 0,
+          "Investigación completa · libre: aprobada, con planner y el tester como verificador de código")
+    check(m["cascada"]["modelo_barato"] == "demo:simulado" and m["versiones_paralelas"]["n"] == 2
+          and m["notas_en_paralelo"]["agentes"] == ["artista"] and m["jueces_al_final"]["jueces"] == ["reviewer", "playtester"],
+          "cascada (con el demo, el barato también es el demo), 2 versiones, notas en paralelo y jueces al final")
+    with Spy() as spy:
+        run, m = await run_demo(classic_request("laberinto", {"id": "investigacion"}))
+    check(m["approved"] and m["spec_origen"] == "plantilla" and m["base"]["tipo"] == "esqueleto"
+          and m["versiones_paralelas"]["n"] == 2 and m["biblioteca"]["activa"],
+          "Investigación completa · laberinto: sin planner, desde el esqueleto, 2 versiones y biblioteca")
+
+
+# ── 2e. esqueletos que crecen ────────────────────────────────────────
+def growth_pieces() -> None:
+    import hashlib
+    from app import clasicos, esqueletos
+    from app import mejoras_esqueletos as growth
+    print("2e. esqueletos que crecen", flush=True)
+    check(config.load_json("unit.json").get("proponer_mejoras_esqueletos") is False, "proponer_mejoras_esqueletos viene apagado")
+    tipo = clasicos.get("laberinto")
+    v0 = esqueletos.render(tipo, clasicos.normalize_choice(tipo, None), None)
+    lines = v0.splitlines()
+    zones = growth.zones(v0)
+    title_at = next(i for i, x in enumerate(lines) if x.strip().startswith("titulo:"))
+    mech_at = next(i for i, x in enumerate(zones) if x.startswith("ESTADO Y MECÁNICA") and lines[i].strip().startswith("function"))
+    check(zones[title_at].startswith("ADAPTA"), f"el título está en una zona ADAPTA («{zones[title_at]}»)")
+    final = list(lines)
+    final[title_at] = "  titulo: 'Mi laberinto',"                                  # zona ADAPTA: no cuenta
+    final.insert(mech_at, "function limitar(v, a, b) { return Math.max(a, Math.min(b, v)); }")  # fuera: cuenta
+    final = [x.replace("<title>Juego</title>", "<title>Mi laberinto</title>") for x in final]  # solo texto: no cuenta
+    found = growth.cambios(v0, "\n".join(final))
+    check(len(found) == 1 and found[0]["zona"].startswith("ESTADO Y MECÁNICA") and "limitar" in found[0]["agrega"][0],
+          f"solo cuenta el cambio fuera de las zonas ADAPTA que no es solo texto ({len(found)} cambio)")
+    base = Path(tempfile.mkdtemp())
+    runs, props = base / "runs", base / "propuestas"
+    skeleton_hash = hashlib.sha1(esqueletos.raw("laberinto").encode("utf-8")).hexdigest()
+    for i, model in enumerate(("groq:a", "gemini:b", "groq:a"), 1):
+        (runs / f"r{i}").mkdir(parents=True)
+        growth.registrar(runs / f"r{i}", plantilla="laberinto", modelo=model, corrida=f"r{i}", v0=v0, final="\n".join(final))
+    check(growth.proponer("laberinto", runs=runs, carpeta=props) == [],
+          "3 corridas con solo 2 modelos distintos: no se propone")
+    (runs / "r4").mkdir()
+    growth.registrar(runs / "r4", plantilla="laberinto", modelo="openrouter:c", corrida="r4", v0=v0, final="\n".join(final))
+    made = growth.proponer("laberinto", runs=runs, carpeta=props)
+    text = made[0].read_text(encoding="utf-8") if made else ""
+    check(len(made) == 1 and made[0].name.startswith("laberinto-") and found[0]["huella"] in text and "No se aplicó" in text
+          and "probar_esqueletos --plantillas laberinto" in text,
+          f"con 3 modelos distintos se escribe la propuesta {made[0].name if made else ''}, para que la revise una persona")
+    check(growth.proponer("laberinto", runs=runs, carpeta=props) == [], "la misma huella no se propone dos veces")
+    check(hashlib.sha1(esqueletos.raw("laberinto").encode("utf-8")).hexdigest() == skeleton_hash,
+          "el esqueleto no cambia")
+    shutil.rmtree(base, ignore_errors=True)
+
+
+async def growth_runs() -> None:
+    print("2e. esqueletos que crecen · corridas demo", flush=True)
+    run, m = await run_demo(classic_request("laberinto", {"id": "un_developer"}))
+    check(m["mejoras_esqueleto"] is None and not (run.folder / "mejoras_esqueleto.json").exists(),
+          "apagado (por defecto): no se registra nada")
+    with unit_cfg(proponer_mejoras_esqueletos=True):
+        run, m = await run_demo(classic_request("laberinto", {"id": "un_developer"}))
+    g = m["mejoras_esqueleto"] or {}
+    check(m["approved"] and (run.folder / "mejoras_esqueleto.json").exists() and g.get("cambios") == 0 and not g.get("propuestas"),
+          "encendido: la corrida aprobada registra sus cambios fuera de las zonas ADAPTA (el demo solo cambió el título: 0)")
+
+
+# ── 2f. descarga sin funciones de prueba ────────────────────────────
+FROZEN_GAME = """<!DOCTYPE html><html><body><canvas id="c" width="200" height="100"></canvas><script>
+const ctx = document.getElementById('c').getContext('2d'); let x = 0;
+window.advanceTime = (ms) => { x = (x + ms / 10) % 200; ctx.fillStyle = '#123'; ctx.fillRect(0, 0, 200, 100);
+  ctx.fillStyle = '#fc0'; ctx.fillRect(x, 40, 20, 20); };
+window.render_game_to_text = () => JSON.stringify({x});
+window.__pruebas = { saltar() { x = 0; } };
+function bucle() { window.advanceTime(16); requestAnimationFrame(bucle); }
+requestAnimationFrame(bucle);
+</script></body></html>"""
+# Un juego que usa __pruebas para moverse: sin sus funciones de prueba se congela.
+BROKEN_GAME = FROZEN_GAME.replace("window.__pruebas = { saltar() { x = 0; } };",
+                                  "window.__pruebas = { paso(v) { return (v + 2) % 200; } };").replace(
+    "function bucle() { window.advanceTime(16);", "function bucle() { x = window.__pruebas.paso(x); window.advanceTime(0);")
+
+
+def clean_pieces() -> None:
+    from app import limpiar
+    print("2f. descarga sin funciones de prueba", flush=True)
+    game = (demo.DATA / "game.html").read_text(encoding="utf-8")
+    clean = limpiar.strip_hooks(game)
+    check(clean.count(limpiar.MARK) == 1 and clean.index(limpiar.MARK) < clean.lower().rindex("</body>")
+          and clean.replace(clean[clean.index("<script>\n/* " + limpiar.MARK):clean.lower().rindex("</body>")], "") == game,
+          "agrega un solo <script> al final, antes de </body>, sin tocar el código del juego")
+
+
+async def clean_runs() -> None:
+    from fastapi.testclient import TestClient
+    from playwright.async_api import async_playwright
+    from app import limpiar
+    from app import main as server
+    print("2f. descarga sin funciones de prueba · navegador", flush=True)
+    run, m = await run_demo(free_request({"id": "un_developer"}))
+    v = m["final_version"]
+    info = await asyncio.to_thread(limpiar.clean_version, run.folder, v)
+    path = run.folder / (info.get("archivo") or "x")
+    check(info["ok"] and info["apagados"] == list(limpiar.STUB_ALL) and path.exists(),
+          f"el juego demo se limpia y sigue funcionando ({info['detalle']})")
+    async with async_playwright() as p:
+        browser = None
+        for channel in ("msedge", "chrome", None):
+            try:
+                browser = await (p.chromium.launch(channel=channel) if channel else p.chromium.launch())
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        page = await browser.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        await page.goto(path.as_uri())
+        await page.wait_for_timeout(600)
+        out = await page.evaluate("""() => {
+          const before = window.render_game_to_text();
+          window.advanceTime(5000);
+          let threw = false;
+          try { window.__pruebas.inmortal(); window.__pruebas.completar_nivel(); } catch (e) { threw = true; }
+          window.advanceTime = () => { throw new Error('volvió'); };
+          return { before, after: window.render_game_to_text(), threw, again: typeof window.advanceTime };
+        }""")
+        await browser.close()
+    check(out["before"] == "{}" and out["after"] == "{}" and not out["threw"] and not errors,
+          "en el navegador: render_game_to_text da «{}», advanceTime y __pruebas no hacen nada y no lanzan errores")
+    original = (run.folder / f"game_v{v}.html").read_text(encoding="utf-8")
+    check(original.count(limpiar.MARK) == 0, "la descarga normal (game_vN.html) no cambia")
+    (run.folder / "game_v8.html").write_text(FROZEN_GAME, encoding="utf-8")
+    info = await asyncio.to_thread(limpiar.clean_version, run.folder, 8)
+    check(info["ok"] and info["apagados"] == ["__pruebas"] and not info["intentos"][0]["ok"],
+          "un juego cuyo bucle usa advanceTime: apagarlo lo congela, así que solo se apaga __pruebas")
+    (run.folder / "game_v9.html").write_text(BROKEN_GAME, encoding="utf-8")
+    info = await asyncio.to_thread(limpiar.clean_version, run.folder, 9)
+    check(not info["ok"] and not (run.folder / "game_v9_sin_pruebas.html").exists(),
+          f"si tampoco funciona así, no se entrega: {info['detalle']}")
+    client = TestClient(server.app)
+    res = await asyncio.to_thread(client.get, f"/api/runs/{run.id}/sin-pruebas/{v}")
+    check(res.status_code == 200 and limpiar.MARK in res.text and "sin-pruebas" in res.headers.get("content-disposition", ""),
+          "GET /api/runs/<id>/sin-pruebas/<versión> entrega el archivo limpio")
+    res = await asyncio.to_thread(client.get, f"/api/runs/{run.id}/sin-pruebas/9")
+    check(res.status_code == 409 and "no funciona" in res.json().get("detail", ""), "y 409 con el motivo si no se puede")
+
+
 # ── 3. la continuación que vuelve a empezar el archivo (un error, para todos los métodos) ──
 def continuation_pieces() -> None:
     from app.unit.textutil import extract_html, join_continuation, strip_leading_fence
@@ -251,8 +519,10 @@ def main() -> None:
     args = parser.parse_args()
     parts = {p.strip() for p in args.solo.split(",") if p.strip()}
     want = (lambda p: not parts or p in parts)  # noqa: E731
-    pieces = [("1", principle_pieces), ("3", continuation_pieces)]
-    runs = [("1", principle_runs), ("3", continuation_runs)]
+    pieces = [("1", principle_pieces), ("2", switches_pieces), ("2e", growth_pieces), ("2f", clean_pieces),
+              ("3", continuation_pieces)]
+    runs = [("1", principle_runs), ("2", switches_runs), ("2e", growth_runs), ("2f", clean_runs),
+            ("3", continuation_runs)]
     for part, fn in pieces:
         if want(part):
             fn()

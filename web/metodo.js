@@ -2,15 +2,20 @@
 
 // Selector «Método de desarrollo» (config/metodos.json, app/metodos.py): cómo trabaja la unidad en cada juego.
 // Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentación, ediciones, base y
-// biblioteca de arreglos). «base: esqueleto» solo vale en Crea un clásico; en Libertad creativa siempre es desde cero. Se elige con
+// biblioteca de arreglos) y 4 mejoras opcionales (cascada, versiones en paralelo, notas en paralelo y veredicto de los
+// jueces), apagadas salvo en «Investigación completa». «base: esqueleto» solo vale en Crea un clásico; en Libertad creativa siempre es desde cero. Se elige con
 // una tarjeta por método, con su línea de explicación; los interruptores están en «avanzado» y, si se mueve
 // alguno, el método pasa a «Personalizado». La elección se guarda en el navegador.
 // Usa h() y readJSON()/writeJSON() de app.js.
 window.Metodo = (() => {
   const KEY = "unidades.metodo";
-  const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones", "base", "biblioteca"];
+  const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones", "base", "biblioteca",
+    "cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces"];
+  // Las mejoras opcionales: en la firma solo se nombran cuando están encendidas.
+  const OPTIONAL = ["cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces"];
   const COMPLETO = { planner: "si", jueces: "cada_vuelta", retroalimentacion: "completa", ediciones: "archivo_completo",
-    base: "desde_cero", biblioteca: "no", solo_reviewer: false };
+    base: "desde_cero", biblioteca: "no", cascada: "no", versiones_paralelas: "1", notas_en_paralelo: "no",
+    veredicto_jueces: "unico", solo_reviewer: false };
   let cfg = { por_defecto: "completo", metodos: [], interruptores: {} };
   let hooks = { mode: () => "libre", onChange: () => {} };
   let choice = { id: "completo" };  // {id} o, en el personalizado, {id, planner, jueces, …, solo_reviewer}
@@ -27,12 +32,14 @@ window.Metodo = (() => {
     const out = { id: base.id, nombre: base.nombre };
     for (const key of SWITCHES) {
       const allowed = Object.keys(cfg.interruptores?.[key]?.valores || {});
-      const value = base.personalizado ? raw[key] : undefined;
-      out[key] = allowed.includes(value) ? value : pick(base[key], mode) ?? COMPLETO[key];
+      const value = base.personalizado && raw[key] != null ? String(raw[key]) : undefined;
+      const own = pick(base[key], mode);
+      out[key] = allowed.includes(value) ? value : (own != null ? String(own) : COMPLETO[key]);
     }
     if (mode !== "clasico") out.base = "desde_cero";  // sin plantilla no hay esqueleto
     const solo = base.personalizado && "solo_reviewer" in raw ? raw.solo_reviewer : base.solo_reviewer;
     out.solo_reviewer = !!solo && out.jueces === "al_final";
+    if (out.jueces !== "al_final") out.veredicto_jueces = "unico";  // solo vale con jueces al final
     return out;
   }
 
@@ -66,10 +73,15 @@ window.Metodo = (() => {
     ediciones: { archivo_completo: "archivo completo", parches: "parches" },
     base: { desde_cero: "desde cero", esqueleto: "esqueleto" },
     biblioteca: { no: "sin biblioteca", si: "biblioteca de arreglos" },
+    cascada: { no: "sin cascada", si: "cascada" },
+    versiones_paralelas: { 1: "1 versión", 2: "2 versiones en paralelo", 3: "3 versiones en paralelo" },
+    notas_en_paralelo: { no: "notas antes", si: "notas en paralelo" },
+    veredicto_jueces: { unico: "veredicto único", una_vuelta_mas: "una vuelta más tras el juez" },
   };
   function signature(method) {
-    return SWITCHES.map((k) => (SHORT[k][method[k] ?? COMPLETO[k]] || method[k])
-      + (k === "jueces" && method.solo_reviewer ? " (solo reviewer)" : "")).join(" · ");
+    return SWITCHES.filter((k) => !OPTIONAL.includes(k) || String(method[k] ?? COMPLETO[k]) !== COMPLETO[k])
+      .map((k) => (SHORT[k][method[k] ?? COMPLETO[k]] || method[k])
+        + (k === "jueces" && method.solo_reviewer ? " (solo reviewer)" : "")).join(" · ");
   }
   function label(method) {
     return method.id === custom()?.id ? `Personalizado (${signature(method)})` : method.nombre || method.id;
@@ -85,7 +97,9 @@ window.Metodo = (() => {
     // base va como se eligió (en Libertad creativa el servidor la deja en desde cero).
     const raw = choice.base && Object.keys(cfg.interruptores?.base?.valores || {}).includes(choice.base) ? choice.base : m.base;
     return { id: m.id, planner: m.planner, jueces: m.jueces, retroalimentacion: m.retroalimentacion,
-      ediciones: m.ediciones, base: raw, biblioteca: m.biblioteca, solo_reviewer: m.solo_reviewer };
+      ediciones: m.ediciones, base: raw, biblioteca: m.biblioteca, cascada: m.cascada,
+      versiones_paralelas: m.versiones_paralelas, notas_en_paralelo: m.notas_en_paralelo,
+      veredicto_jueces: m.veredicto_jueces, solo_reviewer: m.solo_reviewer };
   }
 
   function save() { writeJSON(KEY, choice); }
@@ -127,6 +141,14 @@ window.Metodo = (() => {
         sel.disabled = true;
         sel.title = "Solo en Crea un clásico: en Libertad creativa el developer siempre escribe desde cero.";
       }
+      if (key === "veredicto_jueces" && now.jueces !== "al_final") {
+        sel.disabled = true;
+        sel.title = "Solo con jueces al final.";
+      }
+      if (key === "cascada" && cfg.cascada?.modelo_barato) {
+        sel.title += ` Modelo barato: ${cfg.cascada.modelo_barato} (config/metodos.json → cascada).`;
+      }
+      if (OPTIONAL.includes(key)) field.classList.add("optional");
       sel.addEventListener("change", onSwitch);
       field.title = info.ayuda || "";
       field.append(sel);
@@ -153,6 +175,7 @@ window.Metodo = (() => {
     for (const sel of document.querySelectorAll("#metodo-switches select")) {
       values[sel.dataset.switch] = sel.disabled && sel.dataset.switch === "base" ? prevBase : sel.value;
     }
+    if (values.jueces !== "al_final" && values.jueces !== "al_final+solo") values.veredicto_jueces = "unico";
     const solo = values.jueces === "al_final+solo";
     if (solo) values.jueces = "al_final";
     choice = { id: custom()?.id || "personalizado", ...values, solo_reviewer: solo };

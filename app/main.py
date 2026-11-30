@@ -6,11 +6,11 @@ import json
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import clasicos, config, diseno, estimar, lore, marcas, metodos
+from . import clasicos, config, diseno, estimar, limpiar, lore, marcas, metodos
 from .models import ModelError, Registry
 from .unit import agents as extra_agents
 from .unit import metrics, skills
@@ -43,8 +43,9 @@ class RunRequest(BaseModel):
     # Lore (en los dos modos): textos que subió el usuario, la biblia que escribió el lorista y revisó el
     # usuario, si confirmó los derechos y los tokens que gastó el lorista antes de crear el juego.
     lore: dict | None = None
-    # Método de desarrollo (config/metodos.json): {"id": …} y, en el personalizado, los 6 interruptores
-    # (planner, jueces, retroalimentacion, ediciones, base, biblioteca) y solo_reviewer. None = el por defecto.
+    # Método de desarrollo (config/metodos.json): {"id": …} y, en el personalizado, los interruptores (planner,
+    # jueces, retroalimentacion, ediciones, base, biblioteca y las mejoras opcionales: cascada, versiones_paralelas,
+    # notas_en_paralelo, veredicto_jueces) y solo_reviewer. Con cascada, opcional: modelo_barato. None = el por defecto.
     metodo: dict | str | None = None
 
 
@@ -259,6 +260,15 @@ async def create_run(req: RunRequest):
                "use_skills": req.use_skills, "skills_modo": req.skills_modo, "agents": chosen, "mode": req.mode,
                # El método con sus interruptores ya decididos para este modo (app/metodos.py).
                "metodo": metodos.resolve(req.metodo, req.mode)}
+    method = request["metodo"]
+    if method.get("cascada") == "si":
+        # Cascada: el modelo barato también tiene que estar disponible. Con el demo, el barato también es el demo.
+        if models.get("developer", "").startswith("demo:") and not method["modelo_barato"].startswith("demo:"):
+            method["modelo_barato"] = "demo:simulado"
+        try:
+            registry.resolve(method["modelo_barato"])
+        except ModelError as err:
+            raise HTTPException(400, f"cascada (modelo barato {method['modelo_barato']}): {err}")
     if tipo:
         # Opciones elegidas: el prompt «sin editar» es el que arman esas opciones.
         opts = clasicos.normalize_choice(tipo, req.opciones)
@@ -310,6 +320,24 @@ async def create_run(req: RunRequest):
             (folder / f"{i:02d}.txt").write_text(t["texto"], encoding="utf-8")
     run.task = asyncio.create_task(Unit(run, registry).execute())
     return {"run_id": run.id}
+
+
+@app.get("/api/runs/{run_id}/sin-pruebas/{version}")
+async def download_without_tests(run_id: str, version: int):
+    """La versión N del juego sin funciones de prueba (app/limpiar.py): advanceTime, render_game_to_text y __pruebas
+    apagados con funciones que no hacen nada, comprobado en el navegador. 409 si el juego no funciona sin ellos (la
+    descarga normal sigue igual)."""
+    folder = manager.folder(run_id)
+    if not folder:
+        raise HTTPException(404, "corrida no encontrada")
+    if not 1 <= version <= 20:
+        raise HTTPException(400, "versión inválida")
+    info = await asyncio.to_thread(limpiar.clean_version, folder, version)
+    if not info.get("ok"):
+        raise HTTPException(409, info.get("detalle") or "no se pudo preparar la descarga sin funciones de prueba")
+    return FileResponse(folder / info["archivo"], media_type="text/html; charset=utf-8",
+                        filename=f"juego-{run_id}-v{version}-sin-pruebas.html",
+                        headers={"X-Apagados": ",".join(info.get("apagados") or [])})
 
 
 @app.post("/api/runs/{run_id}/cancel")

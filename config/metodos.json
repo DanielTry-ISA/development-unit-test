@@ -1,7 +1,7 @@
 {
-  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentacion, ediciones, base, biblioteca). El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
+  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentacion, ediciones, base, biblioteca) y 4 mejoras opcionales de la investigación (cascada, versiones_paralelas, notas_en_paralelo, veredicto_jueces), apagadas salvo en «Investigación completa»; con «Completo», el flujo de siempre. El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
   "por_defecto": "completo",
-  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo). base: desde_cero (como hasta hoy: el developer escribe el juego entero) | esqueleto (en Crea un clásico, el developer recibe el esqueleto de la plantilla, config/esqueletos/<tipo>.html, con los números de las opciones ya puestos, y lo adapta con parches desde la primera vuelta; en Libertad creativa no hay plantilla y vale desde_cero). biblioteca: no | si (cuando un criterio automático o un error de consola falla, la retroalimentación al developer incluye hasta 3 arreglos que funcionaron antes, de config/arreglos.jsonl). Los arreglos se guardan siempre, con cualquier método, en Crea un clásico.",
+  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo). base: desde_cero (como hasta hoy: el developer escribe el juego entero) | esqueleto (en Crea un clásico, el developer recibe el esqueleto de la plantilla, config/esqueletos/<tipo>.html, con los números de las opciones ya puestos, y lo adapta con parches desde la primera vuelta; en Libertad creativa no hay plantilla y vale desde_cero). biblioteca: no | si (cuando un criterio automático o un error de consola falla, la retroalimentación al developer incluye hasta 3 arreglos que funcionaron antes, de config/arreglos.jsonl). Los arreglos se guardan siempre, con cualquier método, en Crea un clásico (salvo con guardar_arreglos apagado en config/unit.json). Mejoras opcionales: cascada (no | si: el developer empieza con cascada.modelo_barato y escala al modelo elegido si tras cascada.vueltas vueltas fallan criterios automáticos), versiones_paralelas (1 | 2 | 3: en la vuelta 1, N versiones con temperaturas distintas; se queda la que cumple más criterios automáticos), notas_en_paralelo (no | si: los agentes de notas tras el planner corren a la vez que el developer) y veredicto_jueces (unico | una_vuelta_mas, solo con jueces al final: si el juez no aprueba, una vuelta más del developer, aceptada si pasa el código, sin volver a juzgar).",
   "interruptores": {
     "planner": {
       "etiqueta": "planner",
@@ -46,12 +46,57 @@
     },
     "biblioteca": {
       "etiqueta": "biblioteca de arreglos",
-      "ayuda": "Sí: cuando falla un criterio automático o hay un error de consola, el developer recibe hasta 3 arreglos que ya funcionaron en otras corridas (config/arreglos.jsonl), primero los de la misma plantilla y el mismo criterio. No: como hasta hoy. Los arreglos se guardan siempre.",
+      "ayuda": "Sí: cuando falla un criterio automático o hay un error de consola, el developer recibe hasta 3 arreglos que ya funcionaron en otras corridas (config/arreglos.jsonl), primero los de la misma plantilla y el mismo criterio. No: como hasta hoy. Los arreglos se guardan siempre (salvo con guardar_arreglos apagado en config/unit.json).",
       "valores": {
         "no": "no",
         "si": "sí"
       }
+    },
+    "cascada": {
+      "etiqueta": "modelos en cascada",
+      "ayuda": "Sí: el developer empieza con un modelo barato (cascada.modelo_barato, abajo) y, si tras cascada.vueltas vueltas fallan criterios automáticos, sigue con el modelo elegido para el developer. No: como hasta hoy, siempre el modelo elegido.",
+      "valores": {
+        "no": "no",
+        "si": "sí"
+      }
+    },
+    "versiones_paralelas": {
+      "etiqueta": "versiones en paralelo",
+      "ayuda": "En la vuelta 1, el developer genera esa cantidad de versiones a la vez, con temperaturas distintas; el código las verifica todas y se queda la que cumple más criterios automáticos (si empatan, la de menos problemas y menos tokens). 1: como hasta hoy.",
+      "valores": {
+        "1": "1 (como hoy)",
+        "2": "2",
+        "3": "3"
+      }
+    },
+    "notas_en_paralelo": {
+      "etiqueta": "notas en paralelo",
+      "ayuda": "Sí: los agentes de notas que van tras el planner (artista, sonido, dificultad) no dependen del código y corren a la vez que el developer de la vuelta 1, no antes; sus notas llegan al tester, a los jueces y al developer desde la vuelta 2. No: como hasta hoy, antes del developer.",
+      "valores": {
+        "no": "no",
+        "si": "sí"
+      }
+    },
+    "veredicto_jueces": {
+      "etiqueta": "veredicto de los jueces",
+      "ayuda": "Solo con jueces al final. Único: si el juez no aprueba, la corrida termina sin aprobar, como hasta hoy. Una vuelta más: el developer recibe una vuelta más con lo que dijo el juez, y esa versión se acepta si pasa los criterios del código, sin volver a juzgar.",
+      "valores": {
+        "unico": "único",
+        "una_vuelta_mas": "una vuelta más"
+      }
     }
+  },
+  "_cascada_info": "Con el interruptor cascada: el modelo barato con el que empieza el developer (proveedor:modelo; el pedido puede traer otro en metodo.modelo_barato) y cuántas vueltas trabaja antes de escalar si fallan criterios automáticos.",
+  "cascada": {
+    "modelo_barato": "groq:openai/gpt-oss-20b",
+    "vueltas": 1
+  },
+  "_versiones_paralelas_info": "Con 2 o 3 versiones en paralelo: la primera usa la temperatura del developer (config/unit.json); la segunda y la tercera, estas.",
+  "versiones_paralelas": {
+    "temperaturas_extra": [
+      0.8,
+      1.1
+    ]
   },
   "metodos": [
     {
@@ -103,16 +148,38 @@
       "biblioteca": "si"
     },
     {
+      "id": "investigacion",
+      "nombre": "Investigación completa",
+      "descripcion": "Todas las mejoras de la investigación: como Eficiente, más una vuelta tras el juez, modelos en cascada, 2 versiones en paralelo y notas en paralelo.",
+      "planner": {
+        "libre": "si",
+        "clasico": "no"
+      },
+      "jueces": "al_final",
+      "retroalimentacion": "precisa",
+      "ediciones": "parches",
+      "base": "esqueleto",
+      "biblioteca": "si",
+      "cascada": "si",
+      "versiones_paralelas": "2",
+      "notas_en_paralelo": "si",
+      "veredicto_jueces": "una_vuelta_mas"
+    },
+    {
       "id": "personalizado",
       "nombre": "Personalizado",
-      "descripcion": "Tú mueves los 6 interruptores en «avanzado».",
+      "descripcion": "Tú mueves los interruptores en «avanzado».",
       "personalizado": true,
       "planner": "si",
       "jueces": "cada_vuelta",
       "retroalimentacion": "completa",
       "ediciones": "archivo_completo",
       "base": "desde_cero",
-      "biblioteca": "no"
+      "biblioteca": "no",
+      "cascada": "no",
+      "versiones_paralelas": "1",
+      "notas_en_paralelo": "no",
+      "veredicto_jueces": "unico"
     }
   ],
   "_imagenes_info": "Con jueces al final, el reviewer recibe 2 capturas del juego (durante la partida y tras la simulación) si su modelo acepta imágenes: patrones proveedor:modelo, con * como comodín. Si no, recibe solo el estado en texto, como siempre. Si el modelo rechaza la imagen (400), la corrida sigue con el estado en texto y queda la traba juez_sin_imagenes.",

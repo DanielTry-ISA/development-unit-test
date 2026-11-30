@@ -163,7 +163,15 @@ function buildPanels() {
       download.addEventListener("click", () => {
         if (download.dataset.privado) notice(download.dataset.privado);
       });
-      links.append(open, download, why);
+      // Descarga sin funciones de prueba (app/limpiar.py): advanceTime, render_game_to_text y __pruebas apagados,
+      // comprobado en el navegador. La descarga normal no cambia.
+      const clean = h("a", "clean-download", "sin funciones de prueba ↓");
+      clean.href = "#";
+      clean.title = "Descarga el juego sin advanceTime, render_game_to_text ni window.__pruebas (las funciones de las "
+        + "pruebas automáticas), apagadas con funciones que no hacen nada. Antes se comprueba en el navegador que el "
+        + "juego sigue funcionando.";
+      clean.addEventListener("click", (e) => { e.preventDefault(); downloadClean(); });
+      links.append(open, download, clean, why);
       links.hidden = true;
       foot.append(links);
       stats.replaceWith(label);
@@ -173,7 +181,7 @@ function buildPanels() {
       frame.hidden = true;
       const placeholder = h("div", "placeholder", def.empty);
       body.append(placeholder, frame);
-      state.game = { frame, placeholder, label, links, open, download, why };
+      state.game = { frame, placeholder, label, links, open, download, clean, why };
     }
     el.append(head, body, foot);
     grid.append(el);
@@ -238,6 +246,38 @@ function onMethodChange() {
     return;
   }
   applyParticipation(currentMethod());
+}
+
+// Descarga sin funciones de prueba: el servidor apaga los ganchos de las pruebas, comprueba el juego en el navegador
+// (unos segundos) y lo entrega; si el juego no funciona sin ellos, lo dice y la descarga normal sigue igual.
+async function downloadClean() {
+  const g = state.game;
+  if (!g?.version || !state.runId || g.clean.dataset.busy) return;
+  if (g.download.dataset.privado) notice(g.download.dataset.privado);
+  const label = g.clean.textContent;
+  g.clean.dataset.busy = "1";
+  g.clean.textContent = "comprobando el juego…";
+  try {
+    const res = await fetch(`/api/runs/${state.runId}/sin-pruebas/${g.version}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      notice(`No se pudo descargar sin funciones de prueba: ${body.detail || res.status}. La descarga normal sigue disponible.`, "warn");
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = h("a");
+    a.href = url;
+    a.download = `juego-${state.runId}-v${g.version}-sin-pruebas.html`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    notice(`No se pudo descargar sin funciones de prueba: ${err}`, "warn");
+  } finally {
+    delete g.clean.dataset.busy;
+    g.clean.textContent = label;
+  }
 }
 
 // Descarga de un juego que no se puede publicar (metrics.json → propiedad_intelectual): no se bloquea,
@@ -907,6 +947,7 @@ function showGame(ev) {
   g.open.href = ev.file;
   g.download.href = ev.file;
   g.download.download = `juego-${state.runId}-v${ev.version}.html`;
+  g.version = ev.version;
   g.links.hidden = false;
   markDownload(null, !ev.final);
   const p = state.panels.game;

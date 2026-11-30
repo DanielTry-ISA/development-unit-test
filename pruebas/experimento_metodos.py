@@ -1,7 +1,7 @@
 """Experimento de métodos de desarrollo: corre plantillas de «Crea un clásico» con varios métodos y los compara
 en tokens por juego aprobado.
 
-    python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final,eficiente \\
+    python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final,eficiente,investigacion \\
         --plantillas laberinto --repeticiones 3 \\
         --planner gemini:gemini-3.8-flash --developer gemini:gemini-3.7-flash --tester gemini:gemini-3.5-flash-lite \\
         --reviewer gemini:gemini-3.8-flash --playtester gemini:gemini-3.5-flash-lite
@@ -82,8 +82,15 @@ def summary(m: dict) -> dict:
         "spec": m.get("spec_origen"),
         "parches": ({k: patches.get(k) for k in ("vueltas", "aplicados", "no_aplicaron", "archivo_completo_en_vez")}
                     if patches else None),
-        "jueces_al_final": ({k: verdict.get(k) for k in ("jueces", "aprobado", "rechazo", "capturas")}
+        "jueces_al_final": ({k: verdict.get(k) for k in ("jueces", "aprobado", "rechazo", "capturas", "vuelta_extra")}
                             if verdict else None),
+        # Mejoras opcionales: qué modelo hizo la versión final con la cascada y qué versión paralela se eligió.
+        "cascada": ({k: (m.get("cascada") or {}).get(k) for k in ("escalo", "escalo_en_vuelta", "modelo_version_final")}
+                    if m.get("cascada") else None),
+        "versiones": ({"elegida": m["versiones_paralelas"].get("elegida"),
+                       "criterios": [f"{c.get('letra')}: {c.get('pasan')}/{c.get('medidos')}"
+                                     for c in m["versiones_paralelas"].get("candidatas") or []]}
+                      if m.get("versiones_paralelas") else None),
         "error": m.get("error"),
     }
 
@@ -167,7 +174,7 @@ async def main_async(args) -> int:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--metodos", default="completo,un_developer,juez_final,eficiente")
+    parser.add_argument("--metodos", default="completo,un_developer,juez_final,eficiente,investigacion")
     parser.add_argument("--plantillas", default="laberinto")
     parser.add_argument("--repeticiones", type=int, default=1)
     parser.add_argument("--demo", action="store_true")

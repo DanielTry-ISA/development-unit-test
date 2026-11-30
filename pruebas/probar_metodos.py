@@ -37,8 +37,8 @@ def pieces() -> None:
     print("1. métodos", flush=True)
     data, warnings = metodos.load()
     check(not warnings, f"config/metodos.json sin avisos {warnings or ''}")
-    check([m["id"] for m in data["metodos"]] == ["completo", "un_developer", "juez_final", "eficiente", "personalizado"],
-          "los 5 métodos, en orden")
+    check([m["id"] for m in data["metodos"]] == ["completo", "un_developer", "juez_final", "eficiente", "investigacion",
+                                                 "personalizado"], "los 6 métodos, en orden")
     check(data["por_defecto"] == "completo", "el por defecto es «Completo»")
     full = metodos.resolve(None, "clasico")
     check({k: full[k] for k in metodos.SWITCHES} == {k: metodos.COMPLETO[k] for k in metodos.SWITCHES},

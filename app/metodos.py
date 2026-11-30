@@ -1,6 +1,6 @@
 """Métodos de desarrollo (config/metodos.json): cómo trabaja la unidad en una corrida.
 
-Cada método es una combinación de 6 interruptores:
+Cada método es una combinación de 6 interruptores de base y 4 de mejoras opcionales:
 - planner: «si» | «no». Con «no», en «Crea un clásico» el spec lo arma el orquestador con la plantilla y sus
   opciones, sin modelo; en «Libertad creativa» el developer escribe primero un plan corto y luego el código, en
   la misma llamada. Un método puede dar un valor por modo: {"libre": "si", "clasico": "no"}.
@@ -16,6 +16,18 @@ Cada método es una combinación de 6 interruptores:
   «Libertad creativa» no hay plantilla: siempre vale «desde_cero».
 - biblioteca: «no» o «si»: cuando falla un criterio automático o hay un error de consola, la retroalimentación al
   developer incluye hasta 3 arreglos verificados de otras corridas (config/arreglos.jsonl, app/unit/arreglos.py).
+
+Mejoras opcionales de la investigación (README → «Mejoras opcionales»), apagadas en todos los métodos salvo
+«Investigación completa»:
+- cascada: «no» | «si». El developer empieza con un modelo barato (`cascada.modelo_barato` de config/metodos.json, o
+  `modelo_barato` en el pedido) y, si tras `cascada.vueltas` vueltas fallan criterios automáticos, escala al modelo
+  elegido para el developer.
+- versiones_paralelas: «1» | «2» | «3». En la vuelta 1 el developer genera N versiones a la vez, con temperaturas
+  distintas; el código las verifica todas y se queda la que cumple más criterios automáticos.
+- notas_en_paralelo: «no» | «si». Los agentes de notas que van tras el planner (artista, sonido, dificultad) no
+  dependen del código: corren a la vez que el developer de la vuelta 1, no antes.
+- veredicto_jueces: «unico» | «una_vuelta_mas». Solo con jueces al final: si el juez no aprueba, el developer recibe
+  una vuelta más con lo que dijo, y esa versión se acepta si pasa los criterios del código, sin volver a juzgar.
 
 `resolve` devuelve el método de una corrida con los interruptores ya decididos para su modo; eso es lo que
 guardan request.json y metrics.json. Las corridas anteriores a los métodos cuentan como «Completo».
@@ -33,13 +45,23 @@ SWITCHES: dict[str, tuple[str, ...]] = {
     "ediciones": ("archivo_completo", "parches"),
     "base": ("desde_cero", "esqueleto"),
     "biblioteca": ("no", "si"),
+    # Mejoras opcionales: en la firma solo aparecen cuando están encendidas.
+    "cascada": ("no", "si"),
+    "versiones_paralelas": ("1", "2", "3"),
+    "notas_en_paralelo": ("no", "si"),
+    "veredicto_jueces": ("unico", "una_vuelta_mas"),
 }
+OPTIONAL = ("cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces")
 DEFAULT_ID = "completo"
 CUSTOM_ID = "personalizado"
 # El flujo de siempre: lo que vale si falta config/metodos.json o un interruptor.
 COMPLETO = {"id": DEFAULT_ID, "nombre": "Completo", "planner": "si", "jueces": "cada_vuelta",
             "retroalimentacion": "completa", "ediciones": "archivo_completo", "base": "desde_cero", "biblioteca": "no",
+            "cascada": "no", "versiones_paralelas": "1", "notas_en_paralelo": "no", "veredicto_jueces": "unico",
             "solo_reviewer": False}
+# Valores de las mejoras que no son interruptores (config/metodos.json → cascada, versiones_paralelas).
+CASCADA = {"modelo_barato": "groq:openai/gpt-oss-20b", "vueltas": 1}
+TEMPERATURAS_EXTRA = [0.8, 1.1]
 SHORT = {
     "planner": {"si": "planner", "no": "sin planner"},
     "jueces": {"cada_vuelta": "jueces en cada vuelta", "al_final": "jueces al final", "ninguno": "sin jueces"},
@@ -47,6 +69,10 @@ SHORT = {
     "ediciones": {"archivo_completo": "archivo completo", "parches": "parches"},
     "base": {"desde_cero": "desde cero", "esqueleto": "esqueleto"},
     "biblioteca": {"no": "sin biblioteca", "si": "biblioteca de arreglos"},
+    "cascada": {"no": "sin cascada", "si": "cascada"},
+    "versiones_paralelas": {"1": "1 versión", "2": "2 versiones en paralelo", "3": "3 versiones en paralelo"},
+    "notas_en_paralelo": {"no": "notas antes", "si": "notas en paralelo"},
+    "veredicto_jueces": {"unico": "veredicto único", "una_vuelta_mas": "una vuelta más tras el juez"},
 }
 
 
@@ -71,6 +97,7 @@ def load() -> tuple[dict, list[str]]:
                  "solo_reviewer": bool(item.get("solo_reviewer"))}
         for key, values in SWITCHES.items():
             value = item.get(key, COMPLETO[key])
+            value = str(value) if isinstance(value, int) and not isinstance(value, bool) else value
             if isinstance(value, dict):
                 by_mode = {m: value.get(m) for m in ("libre", "clasico")}
                 bad = [m for m, v in by_mode.items() if v not in values]
@@ -99,7 +126,25 @@ def load() -> tuple[dict, list[str]]:
         switches[key] = {"etiqueta": str(info.get("etiqueta") or key), "ayuda": str(info.get("ayuda") or ""),
                          "valores": {v: str(labels.get(v) or v) for v in values}}
     images = [str(p) for p in ((raw.get("imagenes") or {}).get("modelos") or []) if str(p).strip()]
-    return {"por_defecto": default, "metodos": methods, "interruptores": switches, "imagenes": images}, warnings
+    cascade = raw.get("cascada") if isinstance(raw.get("cascada"), dict) else {}
+    cheap = str(cascade.get("modelo_barato") or CASCADA["modelo_barato"])
+    if ":" not in cheap:
+        warnings.append(f"cascada.modelo_barato «{cheap}» no es proveedor:modelo; queda «{CASCADA['modelo_barato']}»")
+        cheap = CASCADA["modelo_barato"]
+    try:
+        rounds = max(1, int(cascade.get("vueltas", CASCADA["vueltas"])))
+    except (TypeError, ValueError):
+        warnings.append("cascada.vueltas no es un número; queda 1")
+        rounds = CASCADA["vueltas"]
+    par = raw.get("versiones_paralelas") if isinstance(raw.get("versiones_paralelas"), dict) else {}
+    temps = par.get("temperaturas_extra")
+    if not (isinstance(temps, list) and len(temps) >= 2 and all(isinstance(t, (int, float)) for t in temps)):
+        if temps is not None:
+            warnings.append("versiones_paralelas.temperaturas_extra espera 2 números; quedan 0.8 y 1.1")
+        temps = TEMPERATURAS_EXTRA
+    return {"por_defecto": default, "metodos": methods, "interruptores": switches, "imagenes": images,
+            "cascada": {"modelo_barato": cheap, "vueltas": rounds},
+            "versiones_paralelas": {"temperaturas_extra": [float(t) for t in temps[:2]]}}, warnings
 
 
 def get(mid: str | None) -> dict | None:
@@ -122,11 +167,19 @@ def resolve(raw, mode: str = "libre") -> dict:
     out = {"id": base["id"], "nombre": base["nombre"]}
     for key, values in SWITCHES.items():
         value = raw.get(key) if base["personalizado"] else None
+        value = str(value) if isinstance(value, int) and not isinstance(value, bool) else value
         out[key] = value if value in values else _pick(base[key], mode)
     if mode != "clasico":
         out["base"] = "desde_cero"  # sin plantilla no hay esqueleto
     solo = raw.get("solo_reviewer") if base["personalizado"] and "solo_reviewer" in raw else base["solo_reviewer"]
     out["solo_reviewer"] = bool(solo) and out["jueces"] == "al_final"
+    if out["jueces"] != "al_final":
+        out["veredicto_jueces"] = "unico"  # una vuelta más tras el juez solo vale con jueces al final
+    if out["cascada"] == "si":
+        # El modelo barato: el del pedido (con cualquier método) o el de config/metodos.json.
+        cheap = str(raw.get("modelo_barato") or "")
+        out["modelo_barato"] = cheap if ":" in cheap else data["cascada"]["modelo_barato"]
+        out["vueltas_baratas"] = data["cascada"]["vueltas"]
     return out
 
 
@@ -141,6 +194,8 @@ def signature(method: dict) -> str:
     esqueleto · biblioteca de arreglos». Las corridas anteriores a un interruptor tienen el valor de «Completo»."""
     parts = []
     for key in SWITCHES:
+        if key in OPTIONAL and (method.get(key) or COMPLETO[key]) == COMPLETO[key]:
+            continue  # las mejoras opcionales apagadas no se nombran: la firma de «Completo» sigue igual
         text = SHORT[key].get(method.get(key) or COMPLETO[key], str(method.get(key)))
         if key == "jueces" and method.get("solo_reviewer"):
             text += " (solo reviewer)"
@@ -202,8 +257,15 @@ def accepts_images(model_id: str) -> bool:
     return any(fnmatch.fnmatchcase(model_id or "", p) for p in patterns)
 
 
+def temperatures(method: dict, base: float | None) -> list[float | None]:
+    """Las temperaturas de las versiones paralelas: la primera, la del developer (config/unit.json); las demás, las de
+    `versiones_paralelas.temperaturas_extra` (config/metodos.json)."""
+    n = int(method.get("versiones_paralelas") or 1)
+    return ([base] + load()[0]["versiones_paralelas"]["temperaturas_extra"])[:max(1, n)]
+
+
 def public() -> dict:
     """Lo que necesita la interfaz: métodos, interruptores con su ayuda y el por defecto."""
     data, warnings = load()
     return {"por_defecto": data["por_defecto"], "metodos": data["metodos"], "interruptores": data["interruptores"],
-            "warnings": warnings}
+            "cascada": data["cascada"], "warnings": warnings}

@@ -216,6 +216,25 @@ class Unit:
         self.fix_discarded: list[dict] = []
         self.fix_tokens = 0
         self.no_images: set[str] = set()  # modelos que rechazaron las capturas en esta corrida
+        # Mejoras opcionales del método (app/metodos.py), apagadas con «Completo».
+        # Cascada: el developer empieza con el modelo barato y escala al elegido si fallan criterios automáticos.
+        self.cascade: bool = self.method.get("cascada") == "si"
+        self.cheap_model: str = str(self.method.get("modelo_barato") or "") if self.cascade else ""
+        self.cheap_rounds: int = max(1, int(self.method.get("vueltas_baratas") or 1))
+        self.escalated_at: int | None = None
+        self.dev_model_now: str = ""          # el modelo del developer en la vuelta en curso (vacío: el elegido)
+        self.version_models: dict[int, str] = {}
+        self.model_tokens: dict[str, dict[str, dict]] = {}  # rol → «proveedor:modelo» → tokens y llamadas
+        # Versiones paralelas en la vuelta 1, notas en paralelo con el developer y una vuelta más tras el juez.
+        self.parallel_n: int = int(self.method.get("versiones_paralelas") or 1)
+        self.parallel_log: dict | None = None
+        self.notes_parallel: bool = self.method.get("notas_en_paralelo") == "si"
+        self.notes_task: asyncio.Task | None = None
+        self.notes_log: dict | None = None
+        self.one_more: bool = self.method.get("veredicto_jueces") == "una_vuelta_mas"
+        self.extra_round = False             # la vuelta que da el developer tras el «no» del juez
+        self.approved_status = False
+        self.final_rejection: dict | None = None
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
         self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
         # Skills por rol (app/unit/skills.py). skills_modo (la corrida o config/unit.json): fijas (la lista
@@ -427,12 +446,17 @@ class Unit:
     # ── llamadas al modelo ──────────────────────────────────────────
     async def call(self, role: str, user: str, *, allow_continue: bool = False,
                    followup: list[dict] | None = None, system_extra: str = "",
-                   images: list[dict] | None = None) -> str:
+                   images: list[dict] | None = None, temperature: float | None = None,
+                   ledger: dict | None = None) -> str:
         """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe.
         `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido). `system_extra`: una
         nota que se suma al prompt de sistema (el formato de los parches o del plan del developer). `images`: las
-        capturas del juego para un juez ({"src": data URL, "nombre"}); si el modelo las rechaza, sigue sin ellas."""
-        client, model = self.registry.resolve(self.models[role])
+        capturas del juego para un juez ({"src": data URL, "nombre"}); si el modelo las rechaza, sigue sin ellas.
+        `temperature`: otra que la del rol (versiones paralelas). `ledger`: suma aquí los tokens de esta llamada.
+        Con la cascada, el developer usa el modelo de la vuelta (`dev_model_now`), no siempre el elegido."""
+        model_id = self.dev_model_now if role == "developer" and self.dev_model_now else self.models[role]
+        client, model = self.registry.resolve(model_id)
+        tune = {"temperature": temperature, "ledger": ledger}
         protocol = None
         if self.skills[role]["catalog"]:
             protocol = "texto" if self.skills_protocol == "texto" or model in self.no_tools else "funciones"
@@ -441,7 +465,7 @@ class Unit:
         while True:
             try:
                 return await self._call_role(role, client, model, user, followup, allow_continue, protocol,
-                                             system_extra, images)
+                                             system_extra, images, tune)
             except ModelError as err:
                 low = str(err).lower()
                 # El modelo no acepta imágenes: se repite sin las capturas (el juez tiene el estado en texto) y el
@@ -467,7 +491,7 @@ class Unit:
 
     async def _call_role(self, role: str, client, model: str, user: str, followup: list[dict] | None,
                          allow_continue: bool, protocol: str | None, system_extra: str = "",
-                         images: list[dict] | None = None) -> str:
+                         images: list[dict] | None = None, tune: dict | None = None) -> str:
         """Una llamada del rol, con su catálogo si tiene. Con «funciones», cada pedido de leer_skill se responde
         y se vuelve a llamar (hasta 3 skills y 3 rondas; después tool_choice=none). Con cualquier protocolo,
         una respuesta que es solo «LEER_SKILL: nombre» se responde una vez. Luego, la respuesta normal, que
@@ -492,10 +516,12 @@ class Unit:
         asked_again = False  # una continuación que volvió a empezar el archivo se pide otra vez, una sola vez
         while True:
             closed = bool(tools) and (part > 0 or len(taken) >= max_reads or tool_rounds >= max_reads)
+            temperature = (tune or {}).get("temperature")
             res = await self._call_once(role, client, model, system, messages,
-                                        int(role_cfg.get("max_tokens", 4096)), role_cfg.get("temperature"),
+                                        int(role_cfg.get("max_tokens", 4096)),
+                                        role_cfg.get("temperature") if temperature is None else temperature,
                                         role_cfg.get("reasoning_effort"), tools=tools,
-                                        tool_choice="none" if closed else None)
+                                        tool_choice="none" if closed else None, ledger=(tune or {}).get("ledger"))
             if tools and res.tool_calls and not closed:
                 tool_rounds += 1
                 self.skill_requests[role]["pedidos"] += 1
@@ -558,8 +584,18 @@ class Unit:
             messages = messages + [{"role": "assistant", "content": res.text}, {"role": "user", "content": CONTINUE_MSG}]
         return text
 
+    def count_usage(self, role: str, client, model: str, usage, ledger: dict | None) -> None:
+        """Tokens por modelo de cada rol (la cascada los registra por separado) y, si hay, en el `ledger` de la llamada."""
+        key = f"{getattr(client, 'name', '?')}:{model}"
+        row = self.model_tokens.setdefault(role, {}).setdefault(key, {"input": 0, "output": 0, "calls": 0})
+        for target in (row, ledger) if ledger is not None else (row,):
+            target["input"] = target.get("input", 0) + usage.input_tokens
+            target["output"] = target.get("output", 0) + usage.output_tokens
+            target["calls"] = target.get("calls", 0) + 1
+
     async def _call_once(self, role, client, model, system, messages, max_tokens, temperature, effort, *,
-                         tools: list[dict] | None = None, tool_choice: str | None = None) -> ChatResult:
+                         tools: list[dict] | None = None, tool_choice: str | None = None,
+                         ledger: dict | None = None) -> ChatResult:
         run = self.run
         state = run.agents[role]
         step = run.step(role, "Model", short_model(model))
@@ -597,6 +633,7 @@ class Unit:
                     state.tokens_in += err.usage.input_tokens
                     state.tokens_out += err.usage.output_tokens
                     state.calls += 1
+                    self.count_usage(role, client, model, err.usage, ledger)
                     run.agent(role)
                 if err.kind == "length" and max_tokens < MAX_TOKENS_CEILING:
                     max_tokens = min(MAX_TOKENS_CEILING, max_tokens * 2)
@@ -639,6 +676,7 @@ class Unit:
             state.tokens_in += res.usage.input_tokens
             state.tokens_out += res.usage.output_tokens
             state.calls += 1
+            self.count_usage(role, client, model, res.usage, ledger)
             approx = "≈" if res.usage.estimated else ""
             cut = res.finish_reason == "length"
             asked = [skills.tool_arg(tc) for tc in res.tool_calls] if tools and tool_choice != "none" else []
@@ -787,23 +825,30 @@ class Unit:
             spec = self.template_spec()
         else:
             spec = ""  # sin planner en «Libertad creativa»: el developer escribe un plan corto en la vuelta 1
-        await self.run_extras("planner", 0, {"spec": spec})
+        await self.start_plan_notes(spec)
         each_round = self.judging == "cada_vuelta"
         # Con jueces al final o sin jueces, los filtros no juzgan en cada vuelta (los de notas sí corren).
         kinds = ("notes", "gate") if each_round else ("notes",)
         code, version, feedback, failure = "", 0, None, None
         if self.base == "esqueleto":
             code = self.load_skeleton()  # la versión 0: la vuelta 1 la adapta con parches
-        for rnd in range(1, self.max_rounds + 1):
+        rnd, limit = 0, self.max_rounds
+        while rnd < limit:
+            rnd += 1
             self.current_round = rnd
-            run.set_status("running", round=rnd, max_rounds=self.max_rounds)
+            run.set_status("running", round=rnd, max_rounds=limit)
+            self.pick_developer_model(rnd)
             step = run.step(O, "Route", "developer")
-            run.out(step, f"vuelta {rnd}/{self.max_rounds}" + (" · con feedback" if feedback else ""))
+            run.out(step, f"vuelta {rnd}/{limit}" + (" · con feedback" if feedback else "")
+                    + (" · una vuelta más tras el juez" if self.extra_round else ""))
             entry: dict = {"round": rnd}
+            if self.extra_round:
+                entry["vuelta_extra"] = True
             self.history.append(entry)
             self.round_notes = []
 
             new_code = await self.phase_developer(rnd, spec, code, version, feedback, failure)
+            await self.join_plan_notes()  # notas en paralelo: llegan al tester, a los jueces y a la vuelta siguiente
             if not spec and self.dev_plan:
                 spec = self.dev_plan
             if not new_code:
@@ -817,6 +862,7 @@ class Unit:
                 spec = self.idea_spec()
             code, version = new_code, rnd
             self.final_version = rnd
+            self.version_models[rnd] = self.dev_model_now or self.models["developer"]
             ctx = {"spec": spec, "code": code, "rnd": rnd}
 
             rejected = await self.run_extras("developer", rnd, ctx, kinds)
@@ -837,6 +883,13 @@ class Unit:
             entry["hooks"] = all((test["browser"].get("hooks") or {}).get(h) for h in ("advanceTime", "render_game_to_text"))
             step = run.step(O, "Gate", "tester")
             if not test["passed"]:
+                if self.extra_round:
+                    # La vuelta más tras el juez solo se acepta si pasa el código: no hay otra.
+                    run.out(step, f"falla ({len(test['problems'])} problema(s)) → fin: la vuelta más tras el juez no pasó "
+                                  "los criterios del código", ok=False)
+                    self.issue(O, "vuelta_extra_falla", f"la versión {rnd}, tras el «no» del juez, no pasó el código")
+                    (self.final_verdict or {}).setdefault("vuelta_extra", {}).update({"vuelta": rnd, "pasa": False})
+                    break
                 run.out(step, f"falla ({len(test['problems'])} problema(s)) → developer", ok=False)
                 fixes = self.library_block(rnd)
                 feedback = test["feedback"] + fixes + self.notes_block(plan=False)
@@ -849,8 +902,25 @@ class Unit:
                 await self.run_extras("tester", rnd, ctx, ("notes",))
                 return True
             if self.judging == "al_final":
+                if self.extra_round:
+                    run.out(step, "pasa → fin: la vuelta más tras el juez se acepta si pasa el código, sin volver a juzgar",
+                            ok=True)
+                    (self.final_verdict or {}).setdefault("vuelta_extra", {}).update({"vuelta": rnd, "pasa": True})
+                    self.final_verdict["aprobado"] = True
+                    return True
                 run.out(step, "pasa → jueces al final", ok=True)
-                return await self.final_judges(rnd, spec, code, test, ctx)
+                if await self.final_judges(rnd, spec, code, test, ctx):
+                    return True
+                if not self.one_more or not self.final_rejection:
+                    return False
+                # Una vuelta más: el developer recibe lo que dijo el juez; esa versión no se vuelve a juzgar.
+                self.extra_round = True
+                limit = rnd + 1
+                rejection = self.final_rejection
+                feedback = rejection["feedback"] + self.notes_block(plan=False)
+                failure = self.judge_failure(rejection, "reviewer" if rejection.get("id") is None else None)
+                self.final_verdict["vuelta_extra"] = {"vuelta": rnd + 1, "pasa": None}
+                continue
             after_tester = [a["id"] for a in self.extra if a["after"] == "tester"]
             run.out(step, f"pasa → {(after_tester or ['reviewer'])[0]}", ok=True)
 
@@ -880,12 +950,63 @@ class Unit:
                 continue
             return True
 
-        self.issue(O, "max_vueltas", f"sin aprobación tras {self.max_rounds} vueltas")
+        if not self.extra_round:
+            self.issue(O, "max_vueltas", f"sin aprobación tras {self.max_rounds} vueltas")
         # Se entrega la última versión que pasó las pruebas, si la hay.
         passing = [v for v, ok in self.tests.items() if ok]
         if passing:
             self.final_version = max(passing)
         return False
+
+    # ── mejoras opcionales: cascada, versiones y notas en paralelo ──
+    def pick_developer_model(self, rnd: int) -> None:
+        """Cascada: las primeras `cheap_rounds` vueltas, el modelo barato; después, si la última versión probada no
+        pasó los criterios automáticos del código, escala al modelo elegido para el developer y se queda ahí."""
+        if not self.cascade or not self.cheap_model:
+            return
+        run, strong = self.run, self.models["developer"]
+        state = run.agents["developer"]
+        if rnd == 1:
+            self.dev_model_now = self.cheap_model
+            state.model = self.cheap_model
+            run.agent("developer")
+            step = run.step(O, "Cascade", "developer")
+            run.out(step, f"empieza con el modelo barato {short_model(self.cheap_model)}; si tras {self.cheap_rounds} "
+                          f"vuelta(s) fallan criterios automáticos, sigue con {short_model(strong)}")
+            return
+        if self.escalated_at is not None or rnd <= self.cheap_rounds:
+            return
+        prev = self.history[-1] if self.history else {}
+        if prev.get("tester") not in ("falla", "sin_html"):
+            return  # la última versión pasó el código (o la frenó un juez): sigue el modelo barato
+        self.escalated_at = rnd
+        self.dev_model_now = strong
+        state.model = f"{self.cheap_model} → {strong}"
+        run.agent("developer")
+        step = run.step(O, "Cascade", "developer")
+        run.out(step, f"la vuelta {rnd - 1} no pasó los criterios automáticos con {short_model(self.cheap_model)} · "
+                      f"escalo a {short_model(strong)}", ok=False)
+
+    async def start_plan_notes(self, spec: str) -> None:
+        """Los agentes de notas que van tras el planner. Con notas en paralelo, no dependen del código: corren a la vez
+        que el developer de la vuelta 1 (que no las recibe) y sus notas llegan al tester, a los jueces y a la vuelta 2."""
+        notes = [a for a in self.extra if a["after"] == "planner" and a["kind"] == "notes"]
+        if not self.notes_parallel or not notes:
+            await self.run_extras("planner", 0, {"spec": spec})
+            return
+        self.notes_log = {"agentes": [a["id"] for a in notes], "en_paralelo": True}
+        step = self.run.step(O, "Parallel", "notas")
+        self.run.out(step, f"{', '.join(a['id'] for a in notes)} corre(n) a la vez que el developer de la vuelta 1 · sus "
+                           "notas llegan al tester, a los jueces y a la vuelta siguiente")
+        self.notes_task = asyncio.create_task(self.run_extras("planner", 0, {"spec": spec}, ("notes",)))
+
+    async def join_plan_notes(self) -> None:
+        if self.notes_task is not None:
+            task, self.notes_task = self.notes_task, None
+            t0 = time.time()
+            await task
+            if self.notes_log is not None:
+                self.notes_log["espera_tras_developer_s"] = round(time.time() - t0, 1)
 
     # ── métodos de desarrollo (app/metodos.py) ──────────────────────
     def judge_failure(self, verdict: dict, source: str | None = None) -> dict:
@@ -1050,6 +1171,12 @@ class Unit:
             run.out(step, f"ningún arreglo para {len(self.failing[rnd])} falla(s) · {arreglos.tamano()} en la biblioteca")
         return arreglos.bloque(found)
 
+    def final_no_text(self) -> str:
+        """Qué pasa cuando un juez al final no aprueba: fin (veredicto único) o una vuelta más del developer."""
+        if self.one_more and not self.extra_round:
+            return "developer: una vuelta más con lo que dijo el juez, que se acepta si pasa el código, sin volver a juzgar"
+        return "fin: con jueces al final el veredicto es uno solo"
+
     async def final_judges(self, rnd: int, spec: str, code: str, test: dict, ctx: dict) -> bool:
         """Jueces al final: el código ya pasó sus criterios; el reviewer (y los filtros, salvo con solo_reviewer)
         juzgan una sola vez y su veredicto es el final. Si no aprueban, la corrida termina sin aprobar."""
@@ -1062,8 +1189,9 @@ class Unit:
         verdict = {"vuelta": rnd, "jueces": names, "aprobado": False, "rechazo": None, "capturas": 0}
         self.final_verdict = verdict
 
-        def stop(who: str) -> bool:
+        def stop(who: str, result: dict) -> bool:
             verdict["rechazo"] = who
+            self.final_rejection = result  # con «una vuelta más», lo que dijo el juez va al developer
             self.issue(O, "veredicto_final", f"{who} no aprobó la versión {rnd}")
             return False
 
@@ -1072,21 +1200,21 @@ class Unit:
             kinds = kinds if gates else tuple(k for k in kinds if k != "gate")
             rejected = await self.run_extras(point, rnd, ctx, kinds, final=True) if kinds else None
             if rejected:
-                return stop(rejected.get("id") or "filtro")
+                return stop(rejected.get("id") or "filtro", rejected)
         review = await self.phase_reviewer(rnd, spec, code, test, final=True)
         verdict["capturas"] = review.get("capturas", 0)
         self.history[-1]["reviewer"] = {"approved": review["approved"], "score": review["score"], "final": True}
         if not review["approved"]:
             step = run.step(O, "Gate", "reviewer")
             score = f"{review['score']}/10" if review["score"] is not None else "sin puntaje"
-            run.out(step, f"no aprobado {score} → fin: con jueces al final el veredicto es uno solo", ok=False)
-            return stop("reviewer")
+            run.out(step, f"no aprobado {score} → {self.final_no_text()}", ok=False)
+            return stop("reviewer", review)
         step = run.step(O, "Gate", "reviewer")
         run.out(step, f"aprobado {review['score'] if review['score'] is not None else '?'}/10 → fin", ok=True)
         ctx["review"] = review
         rejected = await self.run_extras("reviewer", rnd, ctx, ("notes", "gate") if gates else ("notes",), final=True)
         if rejected:
-            return stop(rejected.get("id") or "filtro")
+            return stop(rejected.get("id") or "filtro", rejected)
         verdict["aprobado"] = True
         return True
 
@@ -1296,21 +1424,16 @@ class Unit:
             user = f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\nEscribe el juego completo."
             if feedback:
                 user += f"\n\n{feedback}"
-        text = await self.call(role, user, allow_continue=True, system_extra=system_extra)
-        if plan_first:
-            self.dev_plan = self.dev_plan_from(text)
-            if self.dev_plan:
-                self.spec_source = "plan del developer"
-                (run.folder / "spec.md").write_text(self.dev_plan, encoding="utf-8")
-                step = run.step(role, "Write", "spec.md")
-                run.out(step, f"plan corto · {self.dev_plan.count(chr(10)) + 1} líneas · "
-                              f"{len(spec_criteria(self.dev_plan))} criterios")
-                if spec_title(self.dev_plan):
-                    run.text(role, spec_title(self.dev_plan), tone="title")
-                if not spec_criteria(self.dev_plan):
-                    self.issue(role, "spec_sin_criterios", "el plan del developer no trae criterios de aceptación")
-        code = (await self.apply_patches(rnd, text, user, prev_code, prev_version, code_sent, system_extra)
-                if patches else extract_html(text))
+        if self.parallel_n > 1 and rnd == 1:
+            # Versiones paralelas: N respuestas a la vez, con temperaturas distintas; se queda la que más cumple.
+            text, code = await self.parallel_versions(rnd, spec, user, prev_code, prev_version, patches, plan_first,
+                                                      code_sent, system_extra)
+        else:
+            text = await self.call(role, user, allow_continue=True, system_extra=system_extra)
+            if plan_first:
+                self.save_dev_plan(text)
+            code = (await self.apply_patches(rnd, text, user, prev_code, prev_version, code_sent, system_extra)
+                    if patches else extract_html(text))
         if not code:
             run.text(role, "la respuesta no trae un archivo HTML", tone="error")
             self.end(role)
@@ -1333,6 +1456,146 @@ class Unit:
         run.emit("run", "artifact", file=f"/runs/{run.id}/{name}", version=rnd, label=f"v{rnd} · en pruebas")
         self.end(role)
         return code
+
+    def save_dev_plan(self, text: str) -> None:
+        """Sin planner en «Libertad creativa»: el plan corto del developer queda como spec.md."""
+        run, role = self.run, "developer"
+        self.dev_plan = self.dev_plan_from(text)
+        if not self.dev_plan:
+            return
+        self.spec_source = "plan del developer"
+        (run.folder / "spec.md").write_text(self.dev_plan, encoding="utf-8")
+        step = run.step(role, "Write", "spec.md")
+        run.out(step, f"plan corto · {self.dev_plan.count(chr(10)) + 1} líneas · {len(spec_criteria(self.dev_plan))} criterios")
+        if spec_title(self.dev_plan):
+            run.text(role, spec_title(self.dev_plan), tone="title")
+        if not spec_criteria(self.dev_plan):
+            self.issue(role, "spec_sin_criterios", "el plan del developer no trae criterios de aceptación")
+
+    async def parallel_versions(self, rnd: int, spec: str, user: str, prev_code: str, prev_version: int, patches: bool,
+                                plan_first: bool, code_sent: bool, system_extra: str) -> tuple[str, str]:
+        """Versiones paralelas (vuelta 1): el mismo pedido N veces a la vez, con temperaturas distintas. El código
+        verifica cada versión (chequeos estáticos, navegador y criterios automáticos) y se queda la que cumple más
+        criterios automáticos; si empatan, la de menos problemas del verificador y, después, la que gastó menos
+        tokens. Una versión cuyos parches no aplican no cuenta; si ninguna sirve, se sigue con la primera como si
+        fuera la única (con el pedido del archivo completo). Devuelve (respuesta, código) de la elegida."""
+        run, role = self.run, "developer"
+        temps = metodos.temperatures(self.method, self.role_cfg(role).get("temperature"))
+        letters = "abc"[:len(temps)]
+        step = run.step(O, "Parallel", f"{len(temps)} versiones")
+        shown = " · ".join(f"{letter} {temp if temp is not None else 'del rol'}" for letter, temp in zip(letters, temps))
+        run.out(step, f"temperaturas {shown} · el código las verifica y me quedo con la que cumple más criterios automáticos")
+        ledgers = [{"input": 0, "output": 0, "calls": 0} for _ in temps]
+        results = await asyncio.gather(*(self.call(role, user, allow_continue=True, system_extra=system_extra,
+                                                   temperature=t, ledger=led) for t, led in zip(temps, ledgers)),
+                                       return_exceptions=True)
+        for res in results:
+            if isinstance(res, (BudgetExceeded, asyncio.CancelledError)):
+                raise res
+        if all(isinstance(res, BaseException) for res in results):
+            raise results[0]
+        model = self.dev_model_now or self.models[role]
+        cands: list[dict] = []
+        for letter, temp, led, res in zip(letters, temps, ledgers, results):
+            c = {"letra": letter, "temperatura": temp, "modelo": model, "tokens": led["input"] + led["output"],
+                 "tokens_entrada": led["input"], "tokens_salida": led["output"], "llamadas": led["calls"],
+                 "texto": "", "codigo": "", "plan": "", "bloques": None, "error": None}
+            if isinstance(res, BaseException):
+                c["error"] = clip(f"{type(res).__name__}: {res}", 200)
+            else:
+                c["texto"] = res
+                c["plan"] = self.dev_plan_from(res) if plan_first else ""
+                blocks = parches.parse(res) if patches else []
+                if blocks:
+                    new, failures, _ = parches.apply(prev_code, blocks)
+                    if failures:
+                        c["error"] = f"{len(failures)} de {len(blocks)} parche(s) no aplican ({failures[0]['motivo']})"
+                    else:
+                        c["codigo"], c["bloques"] = new, blocks
+                else:
+                    c["codigo"] = extract_html(res)
+                    if not c["codigo"]:
+                        c["error"] = "sin archivo HTML"
+            cands.append(c)
+        valid = [c for c in cands if c["codigo"]]
+        checked = await asyncio.gather(*(self.verify_candidate(rnd, c["letra"], c["codigo"], c["plan"] or spec)
+                                         for c in valid))
+        for c, v in zip(valid, checked):
+            c.update(v)
+        ranked = sorted(valid, key=lambda c: (-c["pasan"], c["problemas"], c["tokens"]))
+        keys = ("letra", "temperatura", "modelo", "tokens", "tokens_entrada", "tokens_salida", "llamadas", "archivo",
+                "pasan", "fallan", "medidos", "problemas", "errores_consola", "error")
+        for c in cands:
+            step = run.step(O, "Parallel", f"versión {c['letra']}")
+            if c["codigo"]:
+                run.out(step, f"{c['pasan']} de {c['medidos']} criterios automáticos · {c['problemas']} problema(s) · "
+                              f"{fmt_tokens(c['tokens'])} tokens · temperatura {c['temperatura']}",
+                        ok=bool(ranked) and c is ranked[0])
+            else:
+                run.out(step, f"no sirve: {c['error']} · {fmt_tokens(c['tokens'])} tokens", ok=False)
+        self.parallel_log = {"n": len(temps), "vuelta": rnd, "elegida": ranked[0]["letra"] if ranked else None,
+                             "regla": "más criterios automáticos; si empatan, menos problemas del verificador y menos tokens",
+                             "candidatas": [{k: c.get(k) for k in keys} for c in cands]}
+        if not ranked:
+            first = next(c for c in cands if c["texto"])
+            step = run.step(O, "Parallel", "ninguna sirve")
+            run.out(step, f"sigo con la versión {first['letra']} como si fuera la única", ok=False)
+            if plan_first:
+                self.save_dev_plan(first["texto"])
+            code = (await self.apply_patches(rnd, first["texto"], user, prev_code, prev_version, code_sent, system_extra)
+                    if patches else extract_html(first["texto"]))
+            return first["texto"], code
+        win = ranked[0]
+        step = run.step(O, "Parallel", f"elijo la versión {win['letra']}")
+        run.out(step, f"{win['pasan']} de {win['medidos']} criterios automáticos → game_v{rnd}.html", ok=True)
+        if plan_first:
+            self.save_dev_plan(win["texto"])
+        if patches:
+            blocks = win["bloques"] or []
+            self.patch_log.append({"vuelta": rnd, "bloques": len(blocks), "aplicado": bool(blocks), "fallas": [],
+                                   "archivo_completo_pedido": False, "archivo_en_vez_de_parches": not blocks})
+            if blocks:
+                self.version_edits[rnd] = {"formato": "parches", "bloques": blocks}
+                (run.folder / f"parches_v{rnd}.txt").write_text("\n\n".join(
+                    f"<<<<<<< BUSCAR\n{b['buscar']}\n=======\n{b['reemplazar']}\n>>>>>>> REEMPLAZAR" for b in blocks),
+                    encoding="utf-8")
+                step = run.step(role, "Patch", f"game_v{prev_version}.html")
+                run.out(step, f"{len(blocks)} cambio(s) de buscar y reemplazar aplicados (versión {win['letra']})", ok=True)
+        return win["texto"], win["codigo"]
+
+    @property
+    def measured_criteria(self) -> list[dict]:
+        """Los criterios que se miden con el estado del juego en el navegador (los del lore miran el texto)."""
+        return self.criteria
+
+    def browser_plan(self) -> tuple[list[int] | None, list[dict] | None]:
+        """Cuándo leer el estado y qué partidas de prueba hacer en el navegador, según los criterios que se miden así."""
+        crit = self.measured_criteria
+        if not crit:
+            return None, None
+        return criterios.snapshot_times(crit, self.simulate_s), criterios.action_groups(crit)
+
+    async def verify_candidate(self, rnd: int, letter: str, code: str, spec: str) -> dict:
+        """Verifica una versión paralela como el verificador de código (sin modelo y sin el panel del tester)."""
+        folder = self.run.folder
+        name = f"game_v{rnd}_{letter}.html"
+        (folder / name).write_text(code, encoding="utf-8")
+        static = await asyncio.to_thread(checks.static_checks, code, folder, f"{rnd}{letter}")
+        snaps, groups = self.browser_plan()
+        browser = await asyncio.to_thread(checks.run_browser, folder / name, folder / f"browser_v{rnd}_{letter}.json",
+                                          folder / f"shot_v{rnd}_{letter}.png", realtime_s=self.realtime_s,
+                                          simulate_s=self.simulate_s, snapshots=snaps, actions=groups,
+                                          timeout=90 + 10 * len(groups or []))
+        require_hooks = re.search(r"advance_?time", spec, re.I) is not None
+        problems = static["problems"] + checks.browser_problems(browser, require_hooks)
+        auto = (criterios.evaluate(self.all_criteria, (browser.get("state_text") or {}).get("snapshots") or [],
+                                   browser.get("acciones"), visible=marcas.visible_text(code))
+                if self.all_criteria else {})
+        values = [r["auto"] for r in auto.values()]
+        fails = values.count("falla")
+        return {"archivo": name, "pasan": values.count("pasa"), "fallan": fails, "medidos": values.count("pasa") + fails,
+                "problemas": len(problems) + (fails if self.auto_blocks else 0),
+                "errores_consola": len(browser.get("errors") or [])}
 
     async def phase_tester(self, rnd: int, spec: str, code: str) -> dict:
         run, role = self.run, "tester"
@@ -1390,8 +1653,7 @@ class Unit:
         step = run.step(role, "Bash", f"browser {name}")
         run.out(step, "abriendo navegador sin interfaz y jugando…", live=True)
         shot = run.folder / f"shot_v{rnd}.png"
-        snaps = criterios.snapshot_times(self.criteria, self.simulate_s) if self.criteria else None
-        groups = criterios.action_groups(self.criteria) if self.criteria else None
+        snaps, groups = self.browser_plan()
         browser = await asyncio.to_thread(checks.run_browser, run.folder / name, run.folder / f"browser_v{rnd}.json", shot,
                                           realtime_s=self.realtime_s, simulate_s=self.simulate_s, snapshots=snaps,
                                           actions=groups, timeout=90 + 10 * len(groups or []))
@@ -1612,8 +1874,7 @@ class Unit:
             step = run.step(O, "Gate", agent["id"])
             score = f"{result['score']}/10" if result["score"] is not None else "sin puntaje"
             if not result["approved"]:
-                run.out(step, f"no aprobado {score} → " + ("fin: con jueces al final el veredicto es uno solo"
-                                                           if final else "developer"), ok=False)
+                run.out(step, f"no aprobado {score} → " + (self.final_no_text() if final else "developer"), ok=False)
                 return result
             run.out(step, f"aprobado {score} → sigue", ok=True)
         return None
@@ -1721,6 +1982,9 @@ class Unit:
                 agent.stop("error" if status == "error" and name != O else "done")
                 run.agent(name)
 
+        if self.notes_task is not None and not self.notes_task.done():
+            self.notes_task.cancel()  # notas en paralelo que no alcanzaron a terminar (error o cancelación)
+        self.approved_status = status == "approved"
         clean = self.tests.get(self.final_version, False)
         if self.final_version:
             src = run.folder / f"game_v{self.final_version}.html"
@@ -1732,7 +1996,9 @@ class Unit:
 
         self.publish_reasons = self.publish_blockers()
         self.publishable = not self.publish_reasons
+        self.growth_log = self.skeleton_growth(status)
         metrics = self.metrics(status, error, clean)
+        metrics["mejoras_esqueleto"] = self.growth_log
         (run.folder / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
         step = run.step(O, "Done")
@@ -1752,6 +2018,45 @@ class Unit:
         run.emit("run", "metrics", metrics=metrics)
         run.set_status(status, error=error, round=len(self.history), max_rounds=self.max_rounds)
         run.finish()
+
+    def skeleton_growth(self, status: str) -> dict | None:
+        """Esqueletos que crecen (config/unit.json → proponer_mejoras_esqueletos, apagado): en una corrida aprobada que
+        partió del esqueleto, guarda los cambios fuera de las zonas ADAPTA y, si uno se repite en 3 corridas con
+        modelos distintos, escribe una propuesta para que la revise una persona. Nunca cambia el esqueleto."""
+        if self.cfg.get("proponer_mejoras_esqueletos") is not True or status != "approved" or not self.skeleton_code:
+            return None
+        from .. import mejoras_esqueletos as growth
+        run = self.run
+        final = run.folder / f"game_v{self.final_version}.html"
+        if not final.exists():
+            return None
+        try:
+            model = self.version_models.get(self.final_version) or self.models.get("developer", "")
+            record = growth.registrar(run.folder, plantilla=self.clasico, modelo=model, corrida=run.id,
+                                      v0=self.skeleton_code, final=final.read_text(encoding="utf-8"))
+            demo = model.startswith("demo:")  # el demo no propone: no es un modelo real
+            made = [] if demo else growth.proponer(self.clasico)
+        except Exception as exc:  # noqa: BLE001 - registrar una propuesta nunca debe romper el cierre de la corrida
+            self.issue(O, "mejoras_esqueleto", f"{type(exc).__name__}: {exc}")
+            return {"error": str(exc)}
+        step = run.step(O, "Skeleton", "mejoras del esqueleto")
+        run.out(step, f"{len(record['cambios'])} cambio(s) fuera de las zonas ADAPTA → {growth.ARCHIVO}"
+                + (f" · propuesta nueva: {', '.join(p.name for p in made)} (la revisa una persona)" if made else ""),
+                ok=True)
+        return {"cambios": len(record["cambios"]), "huellas": [c["huella"] for c in record["cambios"]],
+                "propuestas": [str(p.relative_to(config.ROOT)).replace("\\", "/") for p in made]}
+
+    def cascade_report(self) -> dict | None:
+        """Cascada: qué modelo hizo cada versión, cuál hizo la final (y la aprobada) y los tokens de cada modelo."""
+        if not self.cascade:
+            return None
+        final = self.version_models.get(self.final_version) if self.final_version else None
+        return {"modelo_barato": self.cheap_model, "modelo_fuerte": self.models.get("developer"),
+                "vueltas_baratas": self.cheap_rounds, "escalo": self.escalated_at is not None,
+                "escalo_en_vuelta": self.escalated_at,
+                "modelo_por_version": {str(v): m for v, m in sorted(self.version_models.items())},
+                "modelo_version_final": final, "modelo_aprobada": final if self.approved_status else None,
+                "tokens_por_modelo": self.model_tokens.get("developer") or {}}
 
     def footprint_report(self) -> dict:
         """Huellas en la versión final del juego: por cada skill activa con metadata.huella, si el patrón está
@@ -1865,6 +2170,10 @@ class Unit:
             "biblioteca": {"activa": self.library, "tamano": arreglos.tamano(), "ofrecidos": self.fix_offers,
                            "tokens_ofrecidos": self.fix_tokens, "seguimiento": self.fix_follow,
                            "guardados": self.fix_saved, "descartados": self.fix_discarded},
+            # Mejoras opcionales (README → «Mejoras opcionales»): None si están apagadas.
+            "cascada": self.cascade_report(),
+            "versiones_paralelas": self.parallel_log,
+            "notas_en_paralelo": self.notes_log,
             "parches": ({"vueltas": len(self.patch_log),
                          "aplicados": sum(1 for p in self.patch_log if p["aplicado"]),
                          "no_aplicaron": sum(1 for p in self.patch_log if p["fallas"]),
