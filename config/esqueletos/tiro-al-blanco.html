@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juego</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b10; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="juego" width="800" height="600"></canvas>
+<script>
+"use strict";
+// ESQUELETO · Tiro al blanco (config/esqueletos/tiro-al-blanco.html)
+// Juego mínimo que ya funciona: bucle de paso fijo, teclado y táctil, pantallas de inicio, juego y fin, HUD,
+// ganchos de prueba (advanceTime, render_game_to_text y window.__pruebas) y la mecánica central en su forma
+// mínima. Adáptalo en las zonas «ADAPTA» y completa la mecánica con las reglas del spec. Lo marcado
+// «NO CAMBIES» lo usan las pruebas automáticas: los nombres de los campos del estado y de las funciones de prueba.
+
+// ═══ ADAPTA · TEMA Y NOMBRES (el título sale del spec o de la biblia del lore) ═══
+const TEMA = {
+  titulo: '{titulo}',
+  blanco_a: '{blanco_a}',
+  blanco_b: '{blanco_b}',
+  blanco_c: '{blanco_c}',
+  prohibido: '{prohibido}',
+  municion: '{municion}',
+};
+
+// ═══ ADAPTA · TEXTOS QUE VE EL JUGADOR ═══
+const TEXTOS = {
+  controles: '{controles}',
+  empezar: 'Enter, Espacio o clic para empezar',
+  reintentar: 'Enter o clic para reintentar',
+  fin: 'Fin de la partida',
+  pausa: 'Pausa: P para seguir',
+  puntos: 'Puntos',
+  ronda: 'Ronda',
+  tiempo: 'Tiempo',
+  aciertos: 'Aciertos',
+  recargando: 'Recargando…',
+};
+
+// ═══ ADAPTA · HISTORIA DEL LORE ═══
+// Con lore, 2 o 3 frases de la historia con los nombres de la biblia: salen en la pantalla de inicio.
+const HISTORIA = [];
+
+// ═══ ADAPTA · COLORES (los del editor de diseño, en «Estilo» del spec: un color por papel) ═══
+const PALETA = {
+  fondo: '{color_fondo}', escenario: '{color_escenario}', jugador: '{color_jugador}', enemigo: '{color_enemigo}',
+  premio: '{color_premio}', acento: '{color_acento}', hud: '{color_hud}',
+};
+
+// ═══ PARÁMETROS (de las opciones elegidas: dificultad y ritmo; si el spec dice otro número, cámbialo aquí) ═══
+const P = {
+  ronda_s: {ronda_s},   // s que dura cada ronda
+  aciertos: {aciertos}, // aciertos que pide la primera ronda
+  cargador: {cargador}, // munición por cargador
+  aumento: {aumento},   // % más rápidos los blancos en cada ronda
+};
+
+// ═══ UTILIDADES ═══
+const lienzo = document.getElementById('juego');
+const ctx = lienzo.getContext('2d');
+const W = lienzo.width, H = lienzo.height;
+const PASO = 1 / 60;                                   // paso fijo de la lógica, en segundos
+const azar = (a, b) => a + Math.random() * (b - a);
+const azarEntero = (a, b) => Math.floor(azar(a, b + 1));
+const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = (n) => Math.round(n * 10) / 10;
+const r2 = (n) => Math.round(n * 100) / 100;
+const PRUEBAS = { inmortal: false };                  // lo cambia window.__pruebas.inmortal()
+
+// ═══ ESTADO Y MECÁNICA (forma mínima de la plantilla: complétala con las reglas del spec) ═══
+const S = { escena: 'inicio', t: 0, pausa: false, puntos: 0 };
+const FILAS = [                                        // de arriba abajo: rápidos y chicos, los que suben, los grandes
+  { y: 150, vel: 200, r: 14, valor: 50, forma: 'rombo' },
+  { y: 290, vel: 120, r: 22, valor: 20, forma: 'circulo' },
+  { y: 430, vel: 90, r: 26, valor: 10, forma: 'hexagono' },
+];
+const VEL_MIRA = 450, RECARGA_S = 1;
+Object.assign(S, { ronda: 1, tiempo: 0, aciertos: 0, pedidos: 0, corchos: 0, recarga: 0, racha: 0, factor: 1, escala: 1,
+  mira: { x: W / 2, y: H / 2 }, blancos: [], relojes: [0, 0, 0] });
+
+function nuevaRonda() {
+  Object.assign(S, { tiempo: P.ronda_s, aciertos: 0, blancos: [], relojes: [0.2, 0.6, 1] });
+  S.pedidos = P.aciertos + 2 * (S.ronda - 1);
+  S.factor = Math.pow(1 + P.aumento / 100, S.ronda - 1);
+  S.escala = Math.pow(0.95, S.ronda - 1);
+}
+function nuevaPartida() {
+  Object.assign(S, { ronda: 1, corchos: P.cargador, recarga: 0, racha: 0 });
+  Object.assign(S.mira, { x: W / 2, y: H / 2 });
+  nuevaRonda();
+}
+function soltarBlanco(i) {
+  const f = FILAS[i], dir = i % 2 ? -1 : 1;
+  S.blancos.push({ fila: i, x: dir > 0 ? -30 : W + 30, y: f.y, vx: dir * f.vel * S.factor, r: f.r * S.escala, t: 0,
+    prohibido: i === 2 && Math.random() < 0.15 });
+}
+function recargar() { if (S.recarga <= 0 && S.corchos < P.cargador) S.recarga = RECARGA_S; }
+function disparar() {
+  if (S.corchos <= 0) return;
+  S.corchos -= 1;
+  const b = S.blancos.find((x) => Math.hypot(x.x - S.mira.x, x.y - S.mira.y) < x.r);
+  if (!b) S.racha = 0;
+  else if (b.prohibido) { S.puntos -= 50; S.racha = 0; b.fuera = true; }   // el blanco prohibido resta
+  else { S.puntos += FILAS[b.fila].valor + 5 * S.racha; S.racha += 1; S.aciertos += 1; b.fuera = true; }
+  if (S.corchos === 0) recargar();                    // al vaciarse, se recarga solo
+}
+function actualizarJuego(dt) {
+  const m = S.mira;
+  m.x += ((derecha() ? 1 : 0) - (izquierda() ? 1 : 0)) * VEL_MIRA * dt;
+  m.y += ((abajo() ? 1 : 0) - (arriba() ? 1 : 0)) * VEL_MIRA * dt;
+  if (puntero.movido) { m.x = puntero.x; m.y = puntero.y; puntero.movido = false; }
+  m.x = limitar(m.x, 0, W); m.y = limitar(m.y, 30, H);
+  if (S.recarga > 0) { S.recarga -= dt; if (S.recarga <= 0) { S.recarga = 0; S.corchos = P.cargador; } }
+  S.tiempo = Math.max(0, S.tiempo - dt);
+  for (let i = 0; i < 3; i++) {
+    S.relojes[i] -= dt;
+    if (S.relojes[i] <= 0) { S.relojes[i] = azar(0.8, 1.6); soltarBlanco(i); }
+  }
+  for (const b of S.blancos) { b.t += dt; b.x += b.vx * dt; if (b.fila === 1) b.y = FILAS[1].y - 20 * Math.sin(b.t * 2); }
+  S.blancos = S.blancos.filter((b) => !b.fuera && b.x > -60 && b.x < W + 60);
+  if (S.aciertos >= S.pedidos) {                      // ronda cumplida: 100 por segundo que sobra
+    S.puntos += 100 * Math.floor(S.tiempo);
+    S.ronda += 1;
+    nuevaRonda();
+  } else if (S.tiempo <= 0) terminar();
+}
+function alPulsar(codigo) {
+  if (codigo === 'Space') disparar();
+  if (codigo === 'KeyR') recargar();
+}
+function alTocar(p) { S.mira.x = p.x; S.mira.y = p.y; disparar(); }
+function hud() {
+  return [TEXTOS.puntos + ' ' + S.puntos, TEXTOS.ronda + ' ' + S.ronda, TEXTOS.tiempo + ' ' + Math.ceil(S.tiempo),
+    TEXTOS.aciertos + ' ' + S.aciertos + '/' + S.pedidos, TEMA.municion + ' ' + S.corchos];
+}
+function estadoParaPruebas() {
+  return {
+    escena: S.escena, puntos: S.puntos, ronda: S.ronda, tiempo: r1(S.tiempo), aciertos: S.aciertos,
+    aciertos_pedidos: S.pedidos, corchos: S.corchos, filas: FILAS.length,
+    mira: { x: Math.round(S.mira.x), y: Math.round(S.mira.y) },
+  };
+}
+function empezar() {
+  PRUEBAS.inmortal = false;
+  S.escena = 'juego';
+  S.t = 0;
+  S.pausa = false;
+  S.puntos = 0;
+  nuevaPartida();
+}
+function terminar() { S.escena = 'fin'; }
+function actualizar(dt) {
+  if (S.escena !== 'juego' || S.pausa) return;
+  S.t += dt;
+  actualizarJuego(dt);
+}
+nuevaPartida();
+
+// ═══ ADAPTA · ARTE (figuras genéricas: cámbialas por las del tema) ═══
+function figura(forma, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (forma === 'circulo') ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (forma === 'rombo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); }
+  else if (forma === 'triangulo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); }
+  else if (forma === 'hexagono') for (let i = 0; i < 6; i++) ctx.lineTo(x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3));
+  else ctx.rect(x - r, y - r, 2 * r, 2 * r);
+  ctx.closePath();
+  ctx.fill();
+}
+function caja(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function texto(t, x, y, tam, color, alinear) {
+  ctx.font = 'bold ' + (tam || 16) + 'px monospace';
+  ctx.textAlign = alinear || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillText(t, x + 2, y + 2);
+  ctx.fillStyle = color || PALETA.hud;
+  ctx.fillText(t, x, y);
+}
+function parrafo(t, x, y, ancho, tam, color) {        // texto en varias líneas; devuelve dónde termina
+  ctx.font = 'bold ' + tam + 'px monospace';
+  const lineas = [];
+  let linea = '';
+  for (const palabra of String(t).split(' ')) {
+    const prueba = linea ? linea + ' ' + palabra : palabra;
+    if (linea && ctx.measureText(prueba).width > ancho) { lineas.push(linea); linea = palabra; } else linea = prueba;
+  }
+  if (linea) lineas.push(linea);
+  lineas.forEach((l, i) => texto(l, x, y + i * tam * 1.4, tam, color));
+  return y + lineas.length * tam * 1.4;
+}
+function dibujarEscena() {
+  for (const f of FILAS) caja(0, f.y + 34, W, 8, PALETA.escenario);
+  for (const b of S.blancos) figura(FILAS[b.fila].forma, b.x, b.y, b.r, b.prohibido ? PALETA.enemigo : PALETA.premio);
+  ctx.strokeStyle = PALETA.jugador;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(S.mira.x, S.mira.y, 14, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(S.mira.x - 20, S.mira.y); ctx.lineTo(S.mira.x + 20, S.mira.y);
+  ctx.moveTo(S.mira.x, S.mira.y - 20); ctx.lineTo(S.mira.x, S.mira.y + 20); ctx.stroke();
+  ctx.lineWidth = 1;
+  if (S.recarga > 0) texto(TEXTOS.recargando, W / 2, H - 20, 14, PALETA.acento);
+}
+function dibujarHUD() {
+  caja(0, 0, W, 28, 'rgba(0,0,0,0.5)');
+  const items = hud();
+  items.forEach((item, i) => texto(item, (i + 0.5) * W / items.length, 14, 14, PALETA.hud));
+}
+function dibujarInicio() {
+  texto(TEMA.titulo, W / 2, H * 0.22, 28, PALETA.jugador);
+  const y = parrafo(TEXTOS.controles, W / 2, H * 0.38, W - 60, 14, PALETA.hud);
+  if (HISTORIA.length) parrafo(HISTORIA.join(' '), W / 2, y + 24, W - 80, 13, PALETA.premio);
+  if (Math.floor(performance.now() / 500) % 2 === 0) texto(TEXTOS.empezar, W / 2, H * 0.86, 16, PALETA.premio);
+}
+function dibujarFin() {
+  caja(0, 0, W, H, 'rgba(0,0,0,0.55)');
+  texto(TEXTOS.fin, W / 2, H * 0.4, 26, PALETA.enemigo);
+  texto(TEXTOS.puntos + ': ' + S.puntos, W / 2, H * 0.5, 18, PALETA.hud);
+  texto(TEXTOS.reintentar, W / 2, H * 0.62, 15, PALETA.premio);
+}
+function dibujar() {
+  ctx.fillStyle = PALETA.fondo;
+  ctx.fillRect(0, 0, W, H);
+  if (S.escena === 'inicio') { dibujarInicio(); return; }
+  dibujarEscena();
+  dibujarHUD();
+  if (S.pausa) texto(TEXTOS.pausa, W / 2, H / 2, 18, PALETA.hud);
+  if (S.escena === 'fin') dibujarFin();
+}
+
+// ═══ ENTRADA: teclado y táctil (el mouse cuenta como un dedo) ═══
+const teclas = new Set();
+const puntero = { x: W / 2, y: H / 2, activo: false, movido: false, tipo: '' };
+const tecla = (...codigos) => codigos.some((c) => teclas.has(c));
+const izquierda = () => tecla('ArrowLeft', 'KeyA');
+const derecha = () => tecla('ArrowRight', 'KeyD');
+const arriba = () => tecla('ArrowUp', 'KeyW');
+const abajo = () => tecla('ArrowDown', 'KeyS');
+addEventListener('keydown', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  const nueva = !teclas.has(e.code) && !e.repeat;
+  teclas.add(e.code);
+  if (!nueva) return;
+  if (S.escena !== 'juego') { if (e.code === 'Enter' || e.code === 'Space') empezar(); return; }
+  if (e.code === 'KeyP') { S.pausa = !S.pausa; return; }
+  if (!S.pausa) alPulsar(e.code);
+});
+addEventListener('keyup', (e) => teclas.delete(e.code));
+addEventListener('blur', () => teclas.clear());
+function enLienzo(e) {
+  const b = lienzo.getBoundingClientRect();
+  return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height };
+}
+lienzo.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  Object.assign(puntero, enLienzo(e), { activo: true, movido: true, tipo: e.pointerType });
+  if (S.escena !== 'juego') { empezar(); return; }
+  if (!S.pausa) alTocar(puntero);
+});
+lienzo.addEventListener('pointermove', (e) => Object.assign(puntero, enLienzo(e), { movido: true, tipo: e.pointerType }));
+addEventListener('pointerup', () => { puntero.activo = false; });
+
+// ═══ BUCLE DE PASO FIJO (NO CAMBIES: advanceTime usa los mismos pasos) ═══
+let acumulado = 0;
+let ultimo = performance.now();
+function bucle(ahora) {
+  acumulado += Math.min(0.25, Math.max(0, (ahora - ultimo) / 1000));
+  ultimo = ahora;
+  while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }
+  dibujar();
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
+
+// ═══ GANCHOS DE PRUEBA (NO CAMBIES los nombres: los leen los criterios; agrega campos si el spec los pide) ═══
+window.advanceTime = (ms) => {
+  const pasos = Math.max(1, Math.round(ms / 1000 / PASO));
+  for (let i = 0; i < pasos; i++) actualizar(PASO);
+  dibujar();
+};
+window.render_game_to_text = () => JSON.stringify(estadoParaPruebas());
+window.__pruebas = {
+  inmortal() { PRUEBAS.inmortal = true; },
+  vaciar_cargador() { S.corchos = 0; recargar(); },
+  acabar_ronda() { S.tiempo = 0; S.aciertos = 0; },
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juego</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b10; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="juego" width="800" height="600"></canvas>
+<script>
+"use strict";
+// ESQUELETO · Aterrizaje con física (config/esqueletos/aterrizaje.html)
+// Juego mínimo que ya funciona: bucle de paso fijo, teclado y táctil, pantallas de inicio, juego y fin, HUD,
+// ganchos de prueba (advanceTime, render_game_to_text y window.__pruebas) y la mecánica central en su forma
+// mínima. Adáptalo en las zonas «ADAPTA» y completa la mecánica con las reglas del spec. Lo marcado
+// «NO CAMBIES» lo usan las pruebas automáticas: los nombres de los campos del estado y de las funciones de prueba.
+
+// ═══ ADAPTA · TEMA Y NOMBRES (el título sale del spec o de la biblia del lore) ═══
+const TEMA = {
+  titulo: '{titulo}',
+  nave: '{nave}',
+};
+
+// ═══ ADAPTA · TEXTOS QUE VE EL JUGADOR ═══
+const TEXTOS = {
+  controles: '{controles}',
+  empezar: 'Enter, Espacio o clic para empezar',
+  reintentar: 'Enter o clic para reintentar',
+  fin: 'Fin de la partida',
+  pausa: 'Pausa: P para seguir',
+  puntos: 'Puntos',
+  combustible: 'Combustible',
+  aterrizajes: 'Aterrizajes',
+};
+
+// ═══ ADAPTA · HISTORIA DEL LORE ═══
+// Con lore, 2 o 3 frases de la historia con los nombres de la biblia: salen en la pantalla de inicio.
+const HISTORIA = [];
+
+// ═══ ADAPTA · COLORES (los del editor de diseño, en «Estilo» del spec: un color por papel) ═══
+const PALETA = {
+  fondo: '{color_fondo}', escenario: '{color_escenario}', jugador: '{color_jugador}', enemigo: '{color_enemigo}',
+  premio: '{color_premio}', acento: '{color_acento}', hud: '{color_hud}',
+};
+
+// ═══ PARÁMETROS (de las opciones elegidas: dificultad y ritmo; si el spec dice otro número, cámbialo aquí) ═══
+const P = {
+  gravedad: {gravedad},             // px/s² hacia abajo
+  combustible: {combustible},       // unidades al empezar
+  vel_vertical: {vel_vertical},     // px/s como máximo al posarse
+  vel_horizontal: {vel_horizontal}, // px/s como máximo al posarse
+  castigo: {castigo},               // unidades que cuesta estrellarse
+};
+
+// ═══ UTILIDADES ═══
+const lienzo = document.getElementById('juego');
+const ctx = lienzo.getContext('2d');
+const W = lienzo.width, H = lienzo.height;
+const PASO = 1 / 60;                                   // paso fijo de la lógica, en segundos
+const azar = (a, b) => a + Math.random() * (b - a);
+const azarEntero = (a, b) => Math.floor(azar(a, b + 1));
+const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = (n) => Math.round(n * 10) / 10;
+const r2 = (n) => Math.round(n * 100) / 100;
+const PRUEBAS = { inmortal: false };                  // lo cambia window.__pruebas.inmortal()
+
+// ═══ ESTADO Y MECÁNICA (forma mínima de la plantilla: complétala con las reglas del spec) ═══
+const S = { escena: 'inicio', t: 0, pausa: false, puntos: 0 };
+const EMPUJE = 100, GASTO = 10, GIRO = 90, PATAS = 10, VALORES = [50, 120, 300];
+Object.assign(S, { combustible: 0, gravedad: 0, aterrizajes: 0, terreno: [], plataformas: [], sonda: { x: 0, y: 0, vx: 0, vy: 0, angulo: 0 }, motor: false });
+
+function nuevoTerreno() {                              // montañas al azar con 3 plataformas planas de distinto ancho
+  const angosta = Math.pow(0.9, Math.floor(S.aterrizajes / 3));
+  const anchos = [110, 70, 40].map((a) => Math.round(a * angosta));
+  const huecos = [[60, 280], [300, 520], [540, 760]].sort(() => Math.random() - 0.5);
+  S.plataformas = anchos.map((ancho, i) => {
+    const x = Math.round(azar(huecos[i][0], huecos[i][1] - ancho));
+    return { x, ancho, y: Math.round(azar(400, 540)), puntos: VALORES[i] };
+  }).sort((a, b) => a.x - b.x);
+  S.terreno = [{ x: 0, y: azar(380, 560) }];
+  for (const p of S.plataformas) {
+    S.terreno.push({ x: Math.max(S.terreno[S.terreno.length - 1].x + 20, p.x - 40), y: azar(360, 570) });
+    S.terreno.push({ x: p.x, y: p.y }, { x: p.x + p.ancho, y: p.y });
+  }
+  S.terreno.push({ x: W, y: azar(380, 560) });
+  Object.assign(S.sonda, { x: azar(150, W - 150), y: 60, vx: azar(-20, 20), vy: 0, angulo: 0 });
+}
+function alturaEn(x) {
+  const t = S.terreno;
+  for (let i = 1; i < t.length; i++) {
+    if (x <= t[i].x) { const k = (x - t[i - 1].x) / Math.max(1, t[i].x - t[i - 1].x); return t[i - 1].y + (t[i].y - t[i - 1].y) * k; }
+  }
+  return t[t.length - 1].y;
+}
+function nuevaPartida() {
+  Object.assign(S, { combustible: P.combustible, gravedad: P.gravedad, aterrizajes: 0 });
+  nuevoTerreno();
+}
+function tocarSuelo() {                                // posarse suave sobre una plataforma, o estrellarse
+  const s = S.sonda;
+  const p = S.plataformas.find((x) => s.x - PATAS >= x.x && s.x + PATAS <= x.x + x.ancho);
+  if (p && Math.abs(s.vy) < P.vel_vertical && Math.abs(s.vx) < P.vel_horizontal && Math.abs(s.angulo) < 10) {
+    S.aterrizajes += 1;
+    S.puntos += p.puntos + Math.floor(S.combustible / 20);
+    if (S.aterrizajes % 3 === 0) S.gravedad *= 1.1;    // cada 3 aterrizajes, más gravedad y plataformas más angostas
+  } else S.combustible = Math.max(0, S.combustible - P.castigo);
+  nuevoTerreno();                                      // vuelve arriba con otro terreno
+}
+function actualizarJuego(dt) {
+  const s = S.sonda;
+  let giro = (derecha() ? 1 : 0) - (izquierda() ? 1 : 0);
+  S.motor = (arriba() || tecla('Space')) && S.combustible > 0;
+  if (puntero.activo) {
+    if (puntero.x < W / 3) giro = -1; else if (puntero.x > 2 * W / 3) giro = 1; else S.motor = S.combustible > 0;
+  }
+  s.angulo = limitar(s.angulo + giro * GIRO * dt, -90, 90);
+  s.vy += S.gravedad * dt;
+  if (S.motor) {                                       // empuja hacia donde apunta y gasta combustible
+    const a = s.angulo * Math.PI / 180;
+    s.vx += Math.sin(a) * EMPUJE * dt;
+    s.vy -= Math.cos(a) * EMPUJE * dt;
+    S.combustible = Math.max(0, S.combustible - GASTO * dt);
+  }
+  s.x = (s.x + s.vx * dt + W) % W;
+  s.y += s.vy * dt;
+  if (s.y + 14 >= Math.min(alturaEn(s.x - PATAS), alturaEn(s.x + PATAS))) tocarSuelo();
+  if (S.combustible <= 0) terminar();                  // sin combustible, termina la partida
+}
+function alPulsar() {}
+function alTocar() {}
+function hud() { return [TEXTOS.puntos + ' ' + S.puntos, TEXTOS.combustible + ' ' + Math.round(S.combustible), TEXTOS.aterrizajes + ' ' + S.aterrizajes]; }
+function estadoParaPruebas() {
+  const s = S.sonda;
+  return {
+    escena: S.escena, puntos: S.puntos, combustible: Math.round(S.combustible), gravedad: r2(S.gravedad),
+    plataformas: S.plataformas.map((p) => ({ x: p.x, ancho: p.ancho, puntos: p.puntos })),
+    sonda: { x: Math.round(s.x), y: Math.round(s.y), vx: r1(s.vx), vy: r1(s.vy), angulo: Math.round(s.angulo) },
+    aterrizajes: S.aterrizajes,
+  };
+}
+function empezar() {
+  PRUEBAS.inmortal = false;
+  S.escena = 'juego';
+  S.t = 0;
+  S.pausa = false;
+  S.puntos = 0;
+  nuevaPartida();
+}
+function terminar() { S.escena = 'fin'; }
+function actualizar(dt) {
+  if (S.escena !== 'juego' || S.pausa) return;
+  S.t += dt;
+  actualizarJuego(dt);
+}
+nuevaPartida();
+
+// ═══ ADAPTA · ARTE (figuras genéricas: cámbialas por las del tema) ═══
+function figura(forma, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (forma === 'circulo') ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (forma === 'rombo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); }
+  else if (forma === 'triangulo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); }
+  else if (forma === 'hexagono') for (let i = 0; i < 6; i++) ctx.lineTo(x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3));
+  else ctx.rect(x - r, y - r, 2 * r, 2 * r);
+  ctx.closePath();
+  ctx.fill();
+}
+function caja(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function texto(t, x, y, tam, color, alinear) {
+  ctx.font = 'bold ' + (tam || 16) + 'px monospace';
+  ctx.textAlign = alinear || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillText(t, x + 2, y + 2);
+  ctx.fillStyle = color || PALETA.hud;
+  ctx.fillText(t, x, y);
+}
+function parrafo(t, x, y, ancho, tam, color) {        // texto en varias líneas; devuelve dónde termina
+  ctx.font = 'bold ' + tam + 'px monospace';
+  const lineas = [];
+  let linea = '';
+  for (const palabra of String(t).split(' ')) {
+    const prueba = linea ? linea + ' ' + palabra : palabra;
+    if (linea && ctx.measureText(prueba).width > ancho) { lineas.push(linea); linea = palabra; } else linea = prueba;
+  }
+  if (linea) lineas.push(linea);
+  lineas.forEach((l, i) => texto(l, x, y + i * tam * 1.4, tam, color));
+  return y + lineas.length * tam * 1.4;
+}
+function dibujarEscena() {
+  ctx.fillStyle = PALETA.escenario;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (const p of S.terreno) ctx.lineTo(p.x, p.y);
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+  for (const p of S.plataformas) { caja(p.x, p.y - 3, p.ancho, 4, PALETA.premio); texto(String(p.puntos), p.x + p.ancho / 2, p.y - 14, 12, PALETA.premio); }
+  const s = S.sonda;
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.angulo * Math.PI / 180);
+  if (S.motor) figura('triangulo', 0, 20, 6, PALETA.acento);
+  caja(-10, -12, 20, 22, PALETA.jugador);
+  caja(-PATAS - 2, 10, 4, 4, PALETA.jugador);
+  caja(PATAS - 2, 10, 4, 4, PALETA.jugador);
+  ctx.restore();
+}
+function dibujarHUD() {
+  caja(0, 0, W, 28, 'rgba(0,0,0,0.5)');
+  const items = hud();
+  items.forEach((item, i) => texto(item, (i + 0.5) * W / items.length, 14, 14, PALETA.hud));
+}
+function dibujarInicio() {
+  texto(TEMA.titulo, W / 2, H * 0.22, 28, PALETA.jugador);
+  const y = parrafo(TEXTOS.controles, W / 2, H * 0.38, W - 60, 14, PALETA.hud);
+  if (HISTORIA.length) parrafo(HISTORIA.join(' '), W / 2, y + 24, W - 80, 13, PALETA.premio);
+  if (Math.floor(performance.now() / 500) % 2 === 0) texto(TEXTOS.empezar, W / 2, H * 0.86, 16, PALETA.premio);
+}
+function dibujarFin() {
+  caja(0, 0, W, H, 'rgba(0,0,0,0.55)');
+  texto(TEXTOS.fin, W / 2, H * 0.4, 26, PALETA.enemigo);
+  texto(TEXTOS.puntos + ': ' + S.puntos, W / 2, H * 0.5, 18, PALETA.hud);
+  texto(TEXTOS.reintentar, W / 2, H * 0.62, 15, PALETA.premio);
+}
+function dibujar() {
+  ctx.fillStyle = PALETA.fondo;
+  ctx.fillRect(0, 0, W, H);
+  if (S.escena === 'inicio') { dibujarInicio(); return; }
+  dibujarEscena();
+  dibujarHUD();
+  if (S.pausa) texto(TEXTOS.pausa, W / 2, H / 2, 18, PALETA.hud);
+  if (S.escena === 'fin') dibujarFin();
+}
+
+// ═══ ENTRADA: teclado y táctil (el mouse cuenta como un dedo) ═══
+const teclas = new Set();
+const puntero = { x: W / 2, y: H / 2, activo: false, movido: false, tipo: '' };
+const tecla = (...codigos) => codigos.some((c) => teclas.has(c));
+const izquierda = () => tecla('ArrowLeft', 'KeyA');
+const derecha = () => tecla('ArrowRight', 'KeyD');
+const arriba = () => tecla('ArrowUp', 'KeyW');
+const abajo = () => tecla('ArrowDown', 'KeyS');
+addEventListener('keydown', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  const nueva = !teclas.has(e.code) && !e.repeat;
+  teclas.add(e.code);
+  if (!nueva) return;
+  if (S.escena !== 'juego') { if (e.code === 'Enter' || e.code === 'Space') empezar(); return; }
+  if (e.code === 'KeyP') { S.pausa = !S.pausa; return; }
+  if (!S.pausa) alPulsar(e.code);
+});
+addEventListener('keyup', (e) => teclas.delete(e.code));
+addEventListener('blur', () => teclas.clear());
+function enLienzo(e) {
+  const b = lienzo.getBoundingClientRect();
+  return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height };
+}
+lienzo.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  Object.assign(puntero, enLienzo(e), { activo: true, movido: true, tipo: e.pointerType });
+  if (S.escena !== 'juego') { empezar(); return; }
+  if (!S.pausa) alTocar(puntero);
+});
+lienzo.addEventListener('pointermove', (e) => Object.assign(puntero, enLienzo(e), { movido: true, tipo: e.pointerType }));
+addEventListener('pointerup', () => { puntero.activo = false; });
+
+// ═══ BUCLE DE PASO FIJO (NO CAMBIES: advanceTime usa los mismos pasos) ═══
+let acumulado = 0;
+let ultimo = performance.now();
+function bucle(ahora) {
+  acumulado += Math.min(0.25, Math.max(0, (ahora - ultimo) / 1000));
+  ultimo = ahora;
+  while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }
+  dibujar();
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
+
+// ═══ GANCHOS DE PRUEBA (NO CAMBIES los nombres: los leen los criterios; agrega campos si el spec los pide) ═══
+window.advanceTime = (ms) => {
+  const pasos = Math.max(1, Math.round(ms / 1000 / PASO));
+  for (let i = 0; i < pasos; i++) actualizar(PASO);
+  dibujar();
+};
+window.render_game_to_text = () => JSON.stringify(estadoParaPruebas());
+window.__pruebas = {
+  inmortal() { PRUEBAS.inmortal = true; },
+  posar_suave() {                                        // derecha, quieta y justo encima de la plataforma más ancha
+    const p = S.plataformas.reduce((a, b) => (b.ancho > a.ancho ? b : a));
+    Object.assign(S.sonda, { x: p.x + p.ancho / 2, y: p.y - 16, vx: 0, vy: 0, angulo: 0 });
+  },
+  posar_brusco() {                                       // derecha, encima de una plataforma, cayendo a 80 px/s
+    const p = S.plataformas.reduce((a, b) => (b.ancho > a.ancho ? b : a));
+    Object.assign(S.sonda, { x: p.x + p.ancho / 2, y: p.y - 20, vx: 0, vy: 80, angulo: 0 });
+  },
+};
+</script>
+</body>
+</html>

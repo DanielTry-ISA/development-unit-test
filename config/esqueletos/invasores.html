@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juego</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b10; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="juego" width="640" height="480"></canvas>
+<script>
+"use strict";
+// ESQUELETO · Invasores en formación (config/esqueletos/invasores.html)
+// Juego mínimo que ya funciona: bucle de paso fijo, teclado y táctil, pantallas de inicio, juego y fin, HUD,
+// ganchos de prueba (advanceTime, render_game_to_text y window.__pruebas) y la mecánica central en su forma
+// mínima. Adáptalo en las zonas «ADAPTA» y completa la mecánica con las reglas del spec. Lo marcado
+// «NO CAMBIES» lo usan las pruebas automáticas: los nombres de los campos del estado y de las funciones de prueba.
+
+// ═══ ADAPTA · TEMA Y NOMBRES (el título sale del spec o de la biblia del lore) ═══
+const TEMA = {
+  titulo: '{titulo}',
+  el_jugador: '{el_jugador}',
+  enemigos: '{enemigos}',
+  enemigo: '{enemigo}',
+  proyectiles: '{proyectiles}',
+  protecciones: '{protecciones}',
+  disparos: '{disparos}',
+};
+
+// ═══ ADAPTA · TEXTOS QUE VE EL JUGADOR ═══
+const TEXTOS = {
+  controles: '{controles}',
+  empezar: 'Enter, Espacio o clic para empezar',
+  reintentar: 'Enter o clic para reintentar',
+  fin: 'Fin de la partida',
+  pausa: 'Pausa: P para seguir',
+  puntos: 'Puntos',
+  vidas: 'Vidas',
+  oleada: 'Oleada',
+};
+
+// ═══ ADAPTA · HISTORIA DEL LORE ═══
+// Con lore, 2 o 3 frases de la historia con los nombres de la biblia: salen en la pantalla de inicio.
+const HISTORIA = [];
+
+// ═══ ADAPTA · COLORES (los del editor de diseño, en «Estilo» del spec: un color por papel) ═══
+const PALETA = {
+  fondo: '{color_fondo}', escenario: '{color_escenario}', jugador: '{color_jugador}', enemigo: '{color_enemigo}',
+  premio: '{color_premio}', acento: '{color_acento}', hud: '{color_hud}',
+};
+const COLOR_FILA = [PALETA.premio, PALETA.enemigo, PALETA.acento, PALETA.acento];   // un color por fila
+
+// ═══ PARÁMETROS (de las opciones elegidas: dificultad y ritmo; si el spec dice otro número, cámbialo aquí) ═══
+const P = {
+  vidas: {vidas},             // vidas al empezar
+  bajada_px: {bajada_px},     // px que baja la formación al tocar un borde
+  picada_s: {picada_s},       // cada cuántos s un enemigo baja en picada
+  aceleracion: {aceleracion}, // % más rápida cada oleada nueva
+};
+
+// ═══ UTILIDADES ═══
+const lienzo = document.getElementById('juego');
+const ctx = lienzo.getContext('2d');
+const W = lienzo.width, H = lienzo.height;
+const PASO = 1 / 60;                                   // paso fijo de la lógica, en segundos
+const azar = (a, b) => a + Math.random() * (b - a);
+const azarEntero = (a, b) => Math.floor(azar(a, b + 1));
+const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = (n) => Math.round(n * 10) / 10;
+const r2 = (n) => Math.round(n * 100) / 100;
+const PRUEBAS = { inmortal: false };                  // lo cambia window.__pruebas.inmortal()
+
+// ═══ ESTADO Y MECÁNICA (forma mínima de la plantilla: complétala con las reglas del spec) ═══
+const S = { escena: 'inicio', t: 0, pausa: false, puntos: 0 };
+const FILAS = 4, COLUMNAS = 9, SEP_X = 44, SEP_Y = 34, RADIO = 13, JUGADOR_Y = H - 40, MAX_RAYOS = 2;
+const VALOR_FILA = [40, 25, 15, 15];                   // arriba la más valiosa; una en picada vale 120
+Object.assign(S, { vidas: 0, oleada: 1, jugador: { x: W / 2 }, form: { x: 0, y: 0, dir: 1, vel: 0 }, enemigos: [], picando: [],
+  rayos: [], gotas: [], rocas: [], picadas: 0, relojPicada: 0, relojGota: 0, invulnerable: 0 });
+
+function nuevaOleada() {
+  S.enemigos = [];
+  for (let f = 0; f < FILAS; f++) for (let c = 0; c < COLUMNAS; c++) S.enemigos.push({ fila: f, col: c, x: 0, y: 0 });
+  Object.assign(S.form, { x: 60, y: 60 + Math.min(60, (S.oleada - 1) * 10), dir: 1, vel: 40 * Math.pow(1 + P.aceleracion / 100, S.oleada - 1) });
+  S.picando = []; S.gotas = []; S.relojPicada = 0;
+  for (const r of S.rocas) r.vida = Math.min(6, r.vida + 2);   // las protecciones se regeneran un poco
+  ubicarFormacion();
+}
+function nuevaPartida() {
+  Object.assign(S, { vidas: P.vidas, oleada: 1, picadas: 0, rayos: [], invulnerable: 0 });
+  S.jugador.x = W / 2;
+  S.rocas = [{ x: W / 3, y: H - 100, vida: 6 }, { x: 2 * W / 3, y: H - 100, vida: 6 }];
+  nuevaOleada();
+}
+function ubicarFormacion() {
+  for (const e of S.enemigos) { e.x = S.form.x + e.col * SEP_X; e.y = S.form.y + e.fila * SEP_Y; }
+}
+function formacionY() { return S.enemigos.reduce((m, e) => Math.max(m, e.y), 0); }
+function perderVida() {
+  if (PRUEBAS.inmortal || S.invulnerable > 0) return;
+  S.vidas -= 1;
+  S.invulnerable = 1.5;
+  if (S.vidas <= 0) { S.vidas = 0; terminar(); }
+}
+function disparar() {
+  if (S.rayos.length < MAX_RAYOS) S.rayos.push({ x: S.jugador.x, y: JUGADOR_Y - 14 });
+}
+function lanzarPicada() {                              // un enemigo deja la formación y baja en curva hacia el jugador
+  if (!S.enemigos.length) return;
+  const e = S.enemigos.splice(azarEntero(0, S.enemigos.length - 1), 1)[0];
+  S.picando.push({ x0: e.x, y0: e.y, cx: e.x + (e.x < W / 2 ? 220 : -220), cy: e.y + 120, x1: S.jugador.x, y1: H + 30, u: 0, x: e.x, y: e.y });
+  S.picadas += 1;
+}
+function chocan(a, b, r) { return Math.abs(a.x - b.x) < r && Math.abs(a.y - b.y) < r; }
+function actualizarJuego(dt) {
+  S.invulnerable = Math.max(0, S.invulnerable - dt);
+  if (izquierda()) S.jugador.x -= 260 * dt;
+  if (derecha()) S.jugador.x += 260 * dt;
+  if (puntero.activo) S.jugador.x += limitar(puntero.x - S.jugador.x, -260 * dt, 260 * dt);
+  S.jugador.x = limitar(S.jugador.x, 20, W - 20);
+  const yo = { x: S.jugador.x, y: JUGADOR_Y };
+  // La formación va de lado a lado, baja al tocar un borde y se acelera a medida que quedan menos.
+  const vel = S.form.vel * (1 + 2 * (1 - S.enemigos.length / (FILAS * COLUMNAS)));
+  S.form.x += S.form.dir * vel * dt;
+  ubicarFormacion();
+  const xs = S.enemigos.map((e) => e.x);
+  if (xs.length && (Math.min(...xs) < RADIO + 4 || Math.max(...xs) > W - RADIO - 4)) {
+    S.form.dir = -S.form.dir;
+    S.form.x += S.form.dir * 4;
+    S.form.y += P.bajada_px;
+    ubicarFormacion();
+  }
+  if (S.enemigos.length && formacionY() + RADIO >= JUGADOR_Y - RADIO) { terminar(); return; }
+  S.relojPicada += dt;
+  if (S.relojPicada >= P.picada_s) { S.relojPicada = 0; lanzarPicada(); }
+  S.relojGota += dt;
+  if (S.relojGota >= 1.2 && S.enemigos.length) {     // la fila más baja suelta proyectiles de vez en cuando
+    S.relojGota = 0;
+    const abajo = S.enemigos.filter((e) => !S.enemigos.some((o) => o.col === e.col && o.fila > e.fila));
+    const e = abajo[azarEntero(0, abajo.length - 1)];
+    S.gotas.push({ x: e.x, y: e.y + RADIO });
+  }
+  for (const r of S.rayos) r.y -= 420 * dt;
+  for (const g of S.gotas) g.y += 180 * dt;
+  for (const d of S.picando) {                          // curva de Bézier cuadrática
+    d.u += dt / 2.5;
+    const u = d.u, v = 1 - u;
+    d.x = v * v * d.x0 + 2 * v * u * d.cx + u * u * d.x1;
+    d.y = v * v * d.y0 + 2 * v * u * d.cy + u * u * d.y1;
+    if (chocan(d, yo, 2 * RADIO)) { d.u = 2; perderVida(); }
+  }
+  for (const r of S.rayos) {
+    const e = S.enemigos.find((x) => chocan(x, r, RADIO + 3));
+    if (e) { r.y = -99; S.enemigos.splice(S.enemigos.indexOf(e), 1); S.puntos += VALOR_FILA[e.fila]; continue; }
+    const d = S.picando.find((x) => chocan(x, r, RADIO + 3));
+    if (d) { r.y = -99; d.u = 2; S.puntos += 120; continue; }
+    const roca = S.rocas.find((x) => x.vida > 0 && chocan(x, r, 24));
+    if (roca) { r.y = -99; roca.vida -= 1; }
+  }
+  for (const g of S.gotas) {
+    const roca = S.rocas.find((x) => x.vida > 0 && chocan(x, g, 24));
+    if (roca) { g.y = H + 99; roca.vida -= 1; continue; }
+    if (chocan(g, yo, 16)) { g.y = H + 99; perderVida(); }
+  }
+  S.rayos = S.rayos.filter((r) => r.y > 30);
+  S.gotas = S.gotas.filter((g) => g.y < H);
+  S.picando = S.picando.filter((d) => d.u <= 1);
+  S.rocas = S.rocas.filter((r) => r.vida > 0);
+  if (S.escena === 'juego' && !S.enemigos.length && !S.picando.length) { S.oleada += 1; nuevaOleada(); }
+}
+function alPulsar(codigo) { if (codigo === 'Space') disparar(); }
+function alTocar() { disparar(); }
+function hud() { return [TEXTOS.puntos + ' ' + S.puntos, TEXTOS.vidas + ' ' + S.vidas, TEXTOS.oleada + ' ' + S.oleada]; }
+function estadoParaPruebas() {
+  const xy = (o) => ({ x: Math.round(o.x), y: Math.round(o.y) });
+  return {
+    escena: S.escena, puntos: S.puntos, vidas: S.vidas, oleada: S.oleada,
+    enemigos: S.enemigos.map(xy), disparos_jugador: S.rayos.map(xy), protecciones: S.rocas.map(xy),
+    jugador: { x: Math.round(S.jugador.x), y: JUGADOR_Y }, formacion_y: Math.round(formacionY()), picadas: S.picadas,
+  };
+}
+function empezar() {
+  PRUEBAS.inmortal = false;
+  S.escena = 'juego';
+  S.t = 0;
+  S.pausa = false;
+  S.puntos = 0;
+  nuevaPartida();
+}
+function terminar() { S.escena = 'fin'; }
+function actualizar(dt) {
+  if (S.escena !== 'juego' || S.pausa) return;
+  S.t += dt;
+  actualizarJuego(dt);
+}
+nuevaPartida();
+
+// ═══ ADAPTA · ARTE (figuras genéricas: cámbialas por las del tema) ═══
+function figura(forma, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (forma === 'circulo') ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (forma === 'rombo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); }
+  else if (forma === 'triangulo') { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); }
+  else if (forma === 'hexagono') for (let i = 0; i < 6; i++) ctx.lineTo(x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3));
+  else ctx.rect(x - r, y - r, 2 * r, 2 * r);
+  ctx.closePath();
+  ctx.fill();
+}
+function caja(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function texto(t, x, y, tam, color, alinear) {
+  ctx.font = 'bold ' + (tam || 16) + 'px monospace';
+  ctx.textAlign = alinear || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillText(t, x + 2, y + 2);
+  ctx.fillStyle = color || PALETA.hud;
+  ctx.fillText(t, x, y);
+}
+function parrafo(t, x, y, ancho, tam, color) {        // texto en varias líneas; devuelve dónde termina
+  ctx.font = 'bold ' + tam + 'px monospace';
+  const lineas = [];
+  let linea = '';
+  for (const palabra of String(t).split(' ')) {
+    const prueba = linea ? linea + ' ' + palabra : palabra;
+    if (linea && ctx.measureText(prueba).width > ancho) { lineas.push(linea); linea = palabra; } else linea = prueba;
+  }
+  if (linea) lineas.push(linea);
+  lineas.forEach((l, i) => texto(l, x, y + i * tam * 1.4, tam, color));
+  return y + lineas.length * tam * 1.4;
+}
+function dibujarEscena() {
+  for (const r of S.rocas) caja(r.x - 24, r.y - 10, 48 * r.vida / 6, 20, PALETA.escenario);
+  for (const e of S.enemigos) figura('hexagono', e.x, e.y, RADIO, COLOR_FILA[e.fila]);
+  for (const d of S.picando) figura('rombo', d.x, d.y, RADIO, PALETA.premio);
+  for (const r of S.rayos) caja(r.x - 2, r.y - 8, 4, 14, PALETA.acento);
+  for (const g of S.gotas) figura('circulo', g.x, g.y, 4, PALETA.enemigo);
+  if (S.invulnerable <= 0 || Math.floor(S.t * 10) % 2) figura('triangulo', S.jugador.x, JUGADOR_Y, 14, PALETA.jugador);
+}
+function dibujarHUD() {
+  caja(0, 0, W, 28, 'rgba(0,0,0,0.5)');
+  const items = hud();
+  items.forEach((item, i) => texto(item, (i + 0.5) * W / items.length, 14, 14, PALETA.hud));
+}
+function dibujarInicio() {
+  texto(TEMA.titulo, W / 2, H * 0.22, 28, PALETA.jugador);
+  const y = parrafo(TEXTOS.controles, W / 2, H * 0.38, W - 60, 14, PALETA.hud);
+  if (HISTORIA.length) parrafo(HISTORIA.join(' '), W / 2, y + 24, W - 80, 13, PALETA.premio);
+  if (Math.floor(performance.now() / 500) % 2 === 0) texto(TEXTOS.empezar, W / 2, H * 0.86, 16, PALETA.premio);
+}
+function dibujarFin() {
+  caja(0, 0, W, H, 'rgba(0,0,0,0.55)');
+  texto(TEXTOS.fin, W / 2, H * 0.4, 26, PALETA.enemigo);
+  texto(TEXTOS.puntos + ': ' + S.puntos, W / 2, H * 0.5, 18, PALETA.hud);
+  texto(TEXTOS.reintentar, W / 2, H * 0.62, 15, PALETA.premio);
+}
+function dibujar() {
+  ctx.fillStyle = PALETA.fondo;
+  ctx.fillRect(0, 0, W, H);
+  if (S.escena === 'inicio') { dibujarInicio(); return; }
+  dibujarEscena();
+  dibujarHUD();
+  if (S.pausa) texto(TEXTOS.pausa, W / 2, H / 2, 18, PALETA.hud);
+  if (S.escena === 'fin') dibujarFin();
+}
+
+// ═══ ENTRADA: teclado y táctil (el mouse cuenta como un dedo) ═══
+const teclas = new Set();
+const puntero = { x: W / 2, y: H / 2, activo: false, movido: false, tipo: '' };
+const tecla = (...codigos) => codigos.some((c) => teclas.has(c));
+const izquierda = () => tecla('ArrowLeft', 'KeyA');
+const derecha = () => tecla('ArrowRight', 'KeyD');
+const arriba = () => tecla('ArrowUp', 'KeyW');
+const abajo = () => tecla('ArrowDown', 'KeyS');
+addEventListener('keydown', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  const nueva = !teclas.has(e.code) && !e.repeat;
+  teclas.add(e.code);
+  if (!nueva) return;
+  if (S.escena !== 'juego') { if (e.code === 'Enter' || e.code === 'Space') empezar(); return; }
+  if (e.code === 'KeyP') { S.pausa = !S.pausa; return; }
+  if (!S.pausa) alPulsar(e.code);
+});
+addEventListener('keyup', (e) => teclas.delete(e.code));
+addEventListener('blur', () => teclas.clear());
+function enLienzo(e) {
+  const b = lienzo.getBoundingClientRect();
+  return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height };
+}
+lienzo.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  Object.assign(puntero, enLienzo(e), { activo: true, movido: true, tipo: e.pointerType });
+  if (S.escena !== 'juego') { empezar(); return; }
+  if (!S.pausa) alTocar(puntero);
+});
+lienzo.addEventListener('pointermove', (e) => Object.assign(puntero, enLienzo(e), { movido: true, tipo: e.pointerType }));
+addEventListener('pointerup', () => { puntero.activo = false; });
+
+// ═══ BUCLE DE PASO FIJO (NO CAMBIES: advanceTime usa los mismos pasos) ═══
+let acumulado = 0;
+let ultimo = performance.now();
+function bucle(ahora) {
+  acumulado += Math.min(0.25, Math.max(0, (ahora - ultimo) / 1000));
+  ultimo = ahora;
+  while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }
+  dibujar();
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
+
+// ═══ GANCHOS DE PRUEBA (NO CAMBIES los nombres: los leen los criterios; agrega campos si el spec los pide) ═══
+window.advanceTime = (ms) => {
+  const pasos = Math.max(1, Math.round(ms / 1000 / PASO));
+  for (let i = 0; i < pasos; i++) actualizar(PASO);
+  dibujar();
+};
+window.render_game_to_text = () => JSON.stringify(estadoParaPruebas());
+window.__pruebas = {
+  inmortal() { PRUEBAS.inmortal = true; },
+  formacion_abajo() {                                  // la formación a la altura del jugador
+    S.form.y = JUGADOR_Y - (FILAS - 1) * SEP_Y - RADIO;
+    ubicarFormacion();
+  },
+};
+</script>
+</body>
+</html>
