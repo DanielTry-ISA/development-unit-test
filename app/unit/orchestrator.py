@@ -39,8 +39,8 @@ from . import agents as extra_agents
 from . import arreglos, checks, criterios, evidencia, parches, retro, skills
 from .run import Run
 from .textutil import (
-    clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, parse_json_obj,
-    short_model, spec_criteria, spec_title, strip_leading_fence, strip_think, to_bool, to_int,
+    clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, join_continuation, last_line,
+    parse_json_obj, short_model, spec_criteria, spec_title, strip_think, to_bool, to_int,
 )
 
 O = "orchestrator"
@@ -51,6 +51,18 @@ CONTINUE_MSG = (
     "Tu respuesta se cortó por el límite de longitud. Continúa EXACTAMENTE donde te quedaste, "
     "sin repetir nada y sin explicaciones. Si estabas escribiendo un archivo, termínalo y cierra el bloque de código."
 )
+CONTINUE_AGAIN_MSG = (
+    "Tu continuación volvió a empezar el archivo desde <!DOCTYPE html>, y así el juego queda roto. No lo repitas: "
+    "continúa EXACTAMENTE donde se cortó la respuesta, sin repetir nada. La última línea que escribiste fue:\n"
+    "{last}\nEscribe solo lo que sigue después de esa línea y cierra el bloque de código al terminar."
+)
+# Cómo se reparó una continuación que volvió a empezar el archivo (textutil.join_continuation).
+CONTINUATION_FIX = {
+    "recortada": "el archivo ya estaba completo: descarto lo repetido",
+    "reinicio_completo": "me quedo con el archivo nuevo, que está completo",
+    "reinicio_cortado": "sigo desde el archivo nuevo, que también se cortó",
+    "reinicio_descartado": "tras pedirla otra vez volvió a empezar: descarto lo repetido y queda lo anterior",
+}
 NO_HTML_FEEDBACK = (
     "Tu respuesta anterior no contenía el archivo HTML. Devuelve el juego completo dentro de un "
     "único bloque ```html … ```, sin texto adicional."
@@ -477,6 +489,7 @@ class Unit:
         messages = [{"role": "user", "content": content}] + list(followup or [])
         taken: list[str] = []
         tool_rounds, text_round, part, text = 0, False, 0, ""
+        asked_again = False  # una continuación que volvió a empezar el archivo se pide otra vez, una sola vez
         while True:
             closed = bool(tools) and (part > 0 or len(taken) >= max_reads or tool_rounds >= max_reads)
             res = await self._call_once(role, client, model, system, messages,
@@ -511,7 +524,31 @@ class Unit:
                        "escribir LEER_SKILL."},
                 ]
                 continue
-            text += res.text if part == 0 else strip_leading_fence(res.text)
+            if part == 0:
+                text += res.text
+            else:
+                # Una continuación que vuelve a empezar el archivo (<!DOCTYPE html> a mitad del script) rompía la
+                # versión y se perdía una vuelta: se queda la versión coherente o se pide la continuación otra vez.
+                joined = join_continuation(text, res.text, res.finish_reason == "length")
+                how = joined["como"]
+                if how == "pedir_otra_vez" and not asked_again:
+                    asked_again = True
+                    self.issue(role, "continuacion_reinicia", "volvió a empezar el archivo sin terminarlo · pido la "
+                                                              "continuación otra vez")
+                    step = self.run.step(O, "Check", f"continuación del {role}")
+                    self.run.out(step, "volvió a empezar el archivo (<!DOCTYPE a mitad del código) · pido la "
+                                       "continuación otra vez, una vez", ok=False)
+                    messages = messages[:-1] + [{"role": "user", "content": CONTINUE_AGAIN_MSG.format(
+                        last=last_line(text))}]
+                    continue
+                if how == "pedir_otra_vez":  # ya se pidió otra vez: se descarta lo que vuelve a empezar
+                    joined, how = {**joined, "texto": joined["sin_reinicio"]}, "reinicio_descartado"
+                if how != "normal":
+                    self.issue(role, "continuacion_reinicia", CONTINUATION_FIX[how])
+                    step = self.run.step(O, "Check", f"continuación del {role}")
+                    self.run.out(step, f"volvió a empezar el archivo · {CONTINUATION_FIX[how]}",
+                                 ok=how in ("recortada", "reinicio_completo", "reinicio_cortado"))
+                text = joined["texto"]
             if res.finish_reason != "length":
                 break
             self.issue(role, "respuesta_cortada", f"se cortó en {fmt_tokens(res.usage.output_tokens)} tokens")

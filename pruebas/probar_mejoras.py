@@ -9,6 +9,8 @@ antes de ellas. Cada mejora se enciende con un interruptor del método (config/m
 
 1. El principio: con «Completo» no se enciende ninguna mejora, y una corrida demo de Completo pide lo de siempre.
    Guardar arreglos en la biblioteca no cambia el juego; el interruptor global «guardar_arreglos» lo apaga.
+3. Un error, no una mejora (vale para todos los métodos): la continuación de una respuesta cortada que vuelve a
+   empezar el archivo. Las piezas de textutil.join_continuation y 3 corridas demo que fuerzan el caso.
 Las corridas quedan en runs/ y no cuentan en las métricas (son demo). La biblioteca de arreglos se usa en un archivo
 temporal.
 """
@@ -190,6 +192,57 @@ async def principle_runs() -> None:
             demo.DemoClient.romper_esqueleto = False
 
 
+# ── 3. la continuación que vuelve a empezar el archivo (un error, para todos los métodos) ──
+def continuation_pieces() -> None:
+    from app.unit.textutil import extract_html, join_continuation, strip_leading_fence
+    print("3. continuación que vuelve a empezar el archivo", flush=True)
+    plan = "# Plan\n- reglas\n\n"
+    game = "<!DOCTYPE html>\n<html><body><canvas></canvas>\n<script>\nlet a = 1;\nlet b = 2;\n</script>\n</body></html>"
+    cut = len(game) // 2
+    prev = plan + "```html\n" + game[:cut]
+    naive = prev + strip_leading_fence("```html\n" + game + "\n```")
+    check(naive.count("<!DOCTYPE") == 2, "sin el arreglo, la unión deja dos <!DOCTYPE (el error de las semillas)")
+    j = join_continuation(prev, game[cut:] + "\n```", False)
+    check(j["como"] == "normal" and extract_html(j["texto"]) == game, "una continuación normal se une como siempre")
+    j = join_continuation(prev, "```html\n" + game + "\n```", False)
+    check(j["como"] == "reinicio_completo" and extract_html(j["texto"]) == game and j["texto"].startswith(plan),
+          "si vuelve a empezar y trae el archivo entero, se queda ese, con el plan de antes")
+    j = join_continuation(prev, game[cut:] + "\n```\n" + game[:40], False)
+    check(j["como"] == "recortada" and extract_html(j["texto"]) == game,
+          "si el archivo ya estaba cerrado y después vuelve a empezar, se descarta lo repetido")
+    j = join_continuation(prev, "```html\n" + game[:cut + 10], True)
+    check(j["como"] == "reinicio_cortado" and j["texto"].count("<!DOCTYPE") == 1 and j["texto"].startswith(plan),
+          "si vuelve a empezar y también se corta, se sigue desde el archivo nuevo")
+    j = join_continuation(prev, "```html\n" + game[:30], False)
+    check(j["como"] == "pedir_otra_vez" and j["texto"] == prev and j["sin_reinicio"] == prev,
+          "si vuelve a empezar sin terminar ni cortarse, hay que pedir la continuación otra vez")
+    j = join_continuation("<<<<<<< BUSCAR\nx\n=======\n", "<!DOCTYPE html>", False)
+    check(j["como"] == "normal", "si lo anterior no era un archivo HTML (parches), no se toca")
+
+
+async def continuation_runs() -> None:
+    from app.unit import checks
+    print("3. continuación · corridas demo (un solo developer, libre: plan + código)", flush=True)
+    for mode, calls_v1 in (("completo", 2), ("cortado", 3), ("pedir", 3)):
+        demo.DemoClient.reinicio_al_continuar = mode
+        try:
+            with Spy() as spy:
+                run, m = await run_demo(free_request({"id": "un_developer"}))
+        finally:
+            demo.DemoClient.reinicio_al_continuar = ""
+        v1 = (run.folder / "game_v1.html").read_text(encoding="utf-8")
+        static = checks.static_checks(v1, run.folder, 1)
+        dev_v1 = sum(1 for s in spy.first("developer") if s.startswith("IDEA DEL USUARIO"))
+        fixes = [i for i in m["issues"] if i["kind"] == "continuacion_reinicia"]
+        check(v1.count("<!DOCTYPE") == 1 and not static["syntax"]["errors"],
+              f"«{mode}»: game_v1.html tiene un solo <!DOCTYPE y pasa node --check")
+        check(m["approved"] and m["rounds"] == 2, f"«{mode}»: aprobado en 2 vueltas, como sin el corte (no se pierde una vuelta)")
+        check(bool(fixes) and dev_v1 == calls_v1, f"«{mode}»: queda la traba continuacion_reinicia y la vuelta 1 usó "
+                                                  f"{dev_v1} llamada(s) del developer")
+        check((run.folder / "spec.md").read_text(encoding="utf-8").startswith("# Lluvia de meteoritos"),
+              f"«{mode}»: el plan del developer sigue en spec.md")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -198,8 +251,8 @@ def main() -> None:
     args = parser.parse_args()
     parts = {p.strip() for p in args.solo.split(",") if p.strip()}
     want = (lambda p: not parts or p in parts)  # noqa: E731
-    pieces = [("1", principle_pieces)]
-    runs = [("1", principle_runs)]
+    pieces = [("1", principle_pieces), ("3", continuation_pieces)]
+    runs = [("1", principle_runs), ("3", continuation_runs)]
     for part, fn in pieces:
         if want(part):
             fn()

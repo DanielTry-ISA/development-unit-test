@@ -19,6 +19,10 @@ Esqueletos (base «esqueleto»): en la vuelta que parte del esqueleto de la plan
 parche que le pone «Demo · » al título; con `DemoClient.romper_esqueleto = True` también sube las vidas iniciales en 1
 (el criterio vidas-iniciales falla) y, cuando la retroalimentación se lo señala, las devuelve al número del criterio.
 Sirve para probar la biblioteca de arreglos (pruebas/probar_arreglos.py).
+
+Con `DemoClient.reinicio_al_continuar` («completo», «cortado» o «pedir»), las respuestas del developer que traen un
+archivo entero se cortan a mitad del script y la continuación vuelve a empezar el archivo, como hacen a veces los
+modelos reales (pruebas/probar_mejoras.py).
 """
 from __future__ import annotations
 
@@ -82,6 +86,36 @@ def _patch(pairs: list[tuple[str, str]]) -> str:
 class DemoClient:
     bad_patch = False  # para probar un parche que no aplica (pruebas/probar_metodos.py)
     romper_esqueleto = False  # la adaptación del esqueleto sube las vidas iniciales (pruebas/probar_arreglos.py)
+    # Respuestas cortadas cuya continuación vuelve a empezar el archivo: "" (no), "completo", "cortado" o "pedir"
+    # (pruebas/probar_mejoras.py).
+    reinicio_al_continuar = ""
+
+    @classmethod
+    def _restart_on_continue(cls, system: str, messages: list[dict], last: str) -> tuple[str, str] | None:
+        """Respuesta cortada que, al continuar, vuelve a empezar el archivo (reinicio_al_continuar). La respuesta
+        completa sale del primer pedido; se corta al 45 % (a mitad del script) y la continuación, según el modo:
+        «completo» manda el archivo entero otra vez; «cortado», el archivo de nuevo hasta el 60 % (y se corta otra
+        vez); «pedir», el principio del archivo sin cortarse y, cuando se le pide otra vez, lo que faltaba. Solo
+        en respuestas que traen un archivo HTML entero."""
+        first = content_text(messages[0].get("content", ""))
+        full = cls._answer("developer", first, system, first)
+        if "<!DOCTYPE" not in full:
+            return None
+        start = full.index("<!DOCTYPE")
+        cut = len(full) * 45 // 100
+        mode = cls.reinicio_al_continuar
+        if "Tu continuación volvió a empezar el archivo" in last:
+            return full[cut:], "stop"  # pedida otra vez: ahora sí sigue donde se cortó
+        if "Tu respuesta se cortó por el límite de longitud" in last:
+            continued = sum(1 for m in messages if m.get("role") == "assistant")
+            if mode == "cortado" and continued >= 2:  # la segunda continuación sigue el archivo nuevo
+                return full[len(full) * 60 // 100:], "stop"
+            if mode == "completo":
+                return "```html\n" + full[start:], "stop"
+            if mode == "cortado":
+                return "```html\n" + full[start:len(full) * 60 // 100], "length"
+            return "```html\n" + full[start:start + (len(full) - start) * 30 // 100], "stop"
+        return full[:cut], "length"
 
     @classmethod
     def _adapt_skeleton(cls, prompt: str) -> str:
@@ -134,6 +168,13 @@ class DemoClient:
         prompt = "".join(content_text(m.get("content", "")) for m in messages)
         last = content_text(messages[-1].get("content", "")) if messages else ""
         images = sum(content_images(m.get("content")) for m in messages)
+        if role == "developer" and self.reinicio_al_continuar:
+            forced = self._restart_on_continue(system, messages, last)
+            if forced:
+                text, finish = forced
+                usage = Usage(estimate_tokens(system + prompt), estimate_tokens(text), estimated=True)
+                await asyncio.sleep(0.3)
+                return ChatResult(text=text, usage=usage, finish_reason=finish, model=model)
         wanted = self._skill_wanted(role, system, messages, tools, tool_choice)
         if wanted and tools:
             await asyncio.sleep(0.3)

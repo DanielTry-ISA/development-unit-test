@@ -19,6 +19,45 @@ def strip_leading_fence(text: str) -> str:
     return re.sub(r"^\s*```[a-zA-Z]*[ \t]*\r?\n", "", text, count=1)
 
 
+HTML_START_RE = re.compile(r"<!doctype\s+html|<html[\s>]", re.I)
+HTML_END_RE = re.compile(r"</html\s*>", re.I)
+
+
+def join_continuation(prev: str, cont: str, cut: bool) -> dict:
+    """Une la continuación de una respuesta cortada con lo anterior. A veces el modelo, en vez de seguir donde se
+    cortó, vuelve a empezar el archivo (`<!DOCTYPE html>` o `<html>` a mitad del script) y la versión llega rota.
+
+    Devuelve {"texto", "como", "sin_reinicio"}. `como`:
+    - «normal»: la continuación no vuelve a empezar nada (o lo anterior no traía un archivo HTML);
+    - «recortada»: el archivo ya se había cerrado (`</html>`) antes de volver a empezar: se descarta lo repetido;
+    - «reinicio_completo»: la continuación trae el archivo entero de nuevo, hasta `</html>`: se queda ese, con lo que
+      iba antes del código (el plan o la apertura del bloque);
+    - «reinicio_cortado»: trae el archivo de nuevo y también se cortó: se sigue desde ese, que es coherente;
+    - «pedir_otra_vez»: volvió a empezar, no lo terminó y no se cortó: hay que pedir la continuación otra vez.
+    `sin_reinicio`: lo anterior más lo que la continuación escribió antes de volver a empezar."""
+    part = strip_leading_fence(cont)
+    start = HTML_START_RE.search(prev)
+    again = HTML_START_RE.search(part) if start else None
+    if not again:
+        return {"texto": prev + part, "como": "normal", "sin_reinicio": prev + part}
+    head, tail = part[:again.start()], part[again.start():]
+    kept = prev + head
+    if HTML_END_RE.search(prev[start.start():] + head):
+        return {"texto": kept, "como": "recortada", "sin_reinicio": kept}
+    before = prev[:start.start()]
+    if HTML_END_RE.search(tail):
+        return {"texto": before + tail, "como": "reinicio_completo", "sin_reinicio": kept}
+    if cut:
+        return {"texto": before + tail, "como": "reinicio_cortado", "sin_reinicio": kept}
+    return {"texto": prev, "como": "pedir_otra_vez", "sin_reinicio": kept}
+
+
+def last_line(text: str, n: int = 200) -> str:
+    """La última línea con algo escrito (para pedir que siga desde ahí)."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-1][:n] if lines else ""
+
+
 def extract_html(text: str) -> str:
     text = strip_think(text)
     blocks = re.findall(r"```[ \t]*(?:html|HTML|htm)?[ \t]*\r?\n(.*?)```", text, re.S)
