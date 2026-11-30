@@ -24,6 +24,15 @@ devuelve window.render_game_to_text() (o window.__juego.render_game_to_text()):
 - ms «texto»: miran el texto que ve el jugador (app/marcas.py → visible_text), no el estado. Los usan los
   criterios del lore (app/lore.py → criteria): «contiene A|B» (aparecen todos, como palabras completas) y
   «cuenta N de a|b|c» (aparecen al menos N).
+- ms «navegador»: miran el reporte de la prueba en el navegador, no el estado: campo «errores_consola» (los errores de
+  consola de toda la prueba) o «segundos_simulados» (los segundos de juego que avanzó advanceTime).
+- espera «cambia» (solo con accion): el campo es distinto de «antes» (se compara el valor entero, también si es un
+  objeto como {x, y}).
+
+Criterios generales (`general_criteria`): con el interruptor «criterios_generales» del método, en «Libertad creativa»
+(donde no hay plantilla) se agregan 7 criterios automáticos que sirven para cualquier arcade, con su contrato de estado
+(GENERAL_STATE) y sus funciones de prueba (GENERAL_TESTS). Van al spec con su id, los mide el código y cuentan en el %
+y en la falla bloqueante, como los de las plantillas.
 
 Lo automático lo decide el código (pasa, falla o sin dato). Lo demás, el tester y el playtester.
 El orquestador mete los criterios en el spec y repara el spec si el planner quitó o cambió alguno.
@@ -54,6 +63,64 @@ def actions_of(check: dict) -> list[str]:
 
 def is_auto(check: dict) -> bool:
     return check.get("ms") != "codigo" and check.get("espera") is not None
+
+
+BROWSER_FIELDS = ("errores_consola", "segundos_simulados")
+
+
+def browser_value(report: dict | None, field: str):
+    """Un dato del reporte del navegador para los chequeos con ms «navegador» (None: no se pudo probar)."""
+    if not report or not report.get("available") or report.get("timeout"):
+        return None
+    if field == "errores_consola":
+        return sum(int(e.get("count") or 1) for e in report.get("errors") or [])
+    if field == "segundos_simulados":
+        sim = report.get("sim") or {}
+        return 0.0 if sim.get("error") else float(sim.get("seconds") or 0)
+    return None
+
+
+# ── criterios generales (Libertad creativa, interruptor «criterios_generales») ──
+GENERAL_STATE = {
+    "escena": "«inicio», «juego», «pausa» o «fin» (exactamente esas palabras)",
+    "puntos": "número: el puntaje actual",
+    "jugador": "lo que controla el jugador, con su posición en px del canvas: {x, y} (la nave, la paleta, la pieza…)",
+}
+GENERAL_TESTS = {
+    "anotar": "hace al instante, una vez, lo que da puntos (atrapar, destruir, comer…), como si el jugador lo lograra",
+    "perder": "termina la partida al instante: la escena pasa a «fin», como si el jugador perdiera",
+}
+
+
+def general_criteria(simulate_s: float = 60) -> list[dict]:
+    """7 criterios automáticos que sirven para cualquier arcade (Libertad creativa, sin plantilla)."""
+    secs = int(simulate_s)
+    return [
+        {"id": "gen-estado", "texto": "window.render_game_to_text() devuelve un JSON con la escena (inicio, juego, pausa "
+                                      "o fin) y los puntos.",
+         "como_verificar": [{"campo": "escena", "ms": 0, "espera": "existe"}, {"campo": "puntos", "ms": 0, "espera": "existe"},
+                            {"campo": "escena", "ms": "siempre", "espera": "en inicio|juego|pausa|fin"}]},
+        {"id": "gen-empieza", "texto": "La partida empieza al pulsar Enter o Espacio, o al tocar la pantalla: la escena "
+                                       "pasa a «juego».",
+         "como_verificar": [{"campo": "escena", "ms": 0, "espera": "en juego"}]},
+        {"id": "gen-control", "texto": "Al mantener las flechas ← y ↑, cambia lo que controla el jugador (el campo jugador "
+                                       "del estado).",
+         "como_verificar": [{"campo": "jugador", "accion": ["mantener:ArrowLeft", "mantener:ArrowUp"], "ms": 500,
+                             "espera": "cambia"}]},
+        {"id": "gen-puntos", "texto": "El puntaje sube al forzar una acción que da puntos con window.__pruebas.anotar().",
+         "como_verificar": [{"campo": "puntos", "accion": "anotar", "ms": 100, "espera": "> antes"}]},
+        {"id": "gen-puntos-validos", "texto": "El puntaje nunca es negativo.",
+         "como_verificar": [{"campo": "puntos", "ms": "siempre", "espera": ">= 0"}]},
+        {"id": "gen-fin", "texto": "window.__pruebas.perder() lleva al fin de la partida y, desde ahí, Enter la reinicia "
+                                   "(vuelve a «juego» o a «inicio»).",
+         "como_verificar": [{"campo": "escena", "accion": "perder", "ms": 300, "espera": "en fin"},
+                            {"campo": "escena", "accion": ["perder", "mantener:Enter"], "ms": 600,
+                             "espera": "en juego|inicio"}]},
+        {"id": "gen-sin-errores", "texto": f"No hay errores de consola en la prueba en el navegador, con {secs} s de "
+                                           "advanceTime y teclas al azar.",
+         "como_verificar": [{"campo": "errores_consola", "ms": "navegador", "espera": "= 0"},
+                            {"campo": "segundos_simulados", "ms": "navegador", "espera": f">= {secs}"}]},
+    ]
 
 
 TEXT_ALL_RE = re.compile(r"^contiene\s+(.+)$")
@@ -102,6 +169,10 @@ def check_problem(check) -> str | None:
         return f"campo «{field}» inválido"
     if ms == "codigo":
         return None
+    if ms == "navegador":
+        if field not in BROWSER_FIELDS:
+            return f"con ms «navegador», campo es {' o '.join(BROWSER_FIELDS)} (en {field})"
+        return None if expect is None or parse_expect(str(expect)) else f"espera «{expect}» no se entiende (en {field})"
     actions = actions_of(check)
     if "accion" in check and (not actions or not all(ACTION_RE.match(a) for a in actions)):
         return f"accion inválida en {field}: nombres de window.__pruebas, «mantener:Tecla» o «pulsar:Tecla»"
@@ -116,6 +187,8 @@ def check_problem(check) -> str | None:
         return f"espera «{expect}» no se entiende (en {field})"
     if parsed[0] in OPS and parsed[1] == "antes" and not actions:
         return f"«antes» solo vale con accion (en {field})"
+    if parsed[0] == "cambia" and not actions:
+        return f"«cambia» solo vale con accion (en {field})"
     return None
 
 
@@ -126,6 +199,8 @@ def parse_expect(text: str) -> tuple | None:
     text = text.strip()
     if text == "existe":
         return ("existe",)
+    if text == "cambia":
+        return ("cambia",)
     if text == "forma L":
         return ("forma_l",)
     m = BETWEEN_RE.match(text)
@@ -238,6 +313,11 @@ def _compare(value, expect: tuple, refs: dict) -> bool | None:
         return value is not _MISSING and value is not None
     if value is _MISSING or value is None:
         return None
+    if kind == "cambia":
+        ref = refs.get("antes", _MISSING)
+        if ref is _MISSING or ref is None:
+            return None
+        return json.dumps(value, sort_keys=True) != json.dumps(ref, sort_keys=True)
     if kind == "forma_l":
         return _is_l(value) if isinstance(value, list) else None
     if kind == "en":
@@ -275,7 +355,7 @@ def _actions_text(actions: list[str]) -> str:
 
 
 def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict] | None = None,
-             visible: str | None = None) -> dict[str, dict]:
+             visible: str | None = None, browser: dict | None = None) -> dict[str, dict]:
     """Resultado automático de cada criterio: {id: {"auto": "pasa"|"falla"|None, "detalle": str}}.
     snapshots: [{"ms", "text"}] de la simulación; action_runs: [{"acciones", "antes", "fotos": [{"ms", "text"}],
     "error"}] de las partidas de prueba (app/unit/browser_check.py); visible: el texto que ve el jugador,
@@ -299,6 +379,13 @@ def evaluate(criteria: list[dict], snapshots: list[dict], action_runs: list[dict
                 notes.append(note)
                 continue
             expect = parse_expect(str(check["espera"]))
+            if ms == "navegador":
+                value = browser_value(browser, field)
+                ok = None if value is None else _compare(value, expect, {})
+                verdicts.append(ok)
+                notes.append(f"{field}: sin la prueba en el navegador" if value is None else
+                             f"{field} = {_fmt(value)} en la prueba del navegador (se esperaba {check['espera']})")
+                continue
             actions = actions_of(check)
             if actions:
                 ok, note = _eval_action(check, field, expect, actions, runs.get(tuple(actions)))
@@ -384,6 +471,8 @@ def how_text(c: dict) -> str:
             parts.append(f"en el código ({check['campo']})")
         elif check.get("ms") == "texto":
             parts.append(f"en el texto que ve el jugador ({check['campo']}), lo mide el código")
+        elif check.get("ms") == "navegador":
+            parts.append(f"en la prueba del navegador: {check['campo']} {check.get('espera', '')}".strip())
         elif actions:
             parts.append(f"tras {_actions_text(actions)} y {check['ms']} ms: {check['campo']} {check.get('espera', '')}".strip())
         elif check.get("ms") == "siempre":
@@ -405,13 +494,14 @@ def state_contract(estado: dict, pruebas: dict | None = None) -> str:
     return text
 
 
-def planner_block(criteria: list[dict], estado: dict, pruebas: dict | None = None) -> str:
-    """Lo que el orquestador le agrega al pedido del planner en «Crea un clásico»."""
+def planner_block(criteria: list[dict], estado: dict, pruebas: dict | None = None,
+                  titulo: str = "CRITERIOS DE LA PLANTILLA") -> str:
+    """Lo que el orquestador le agrega al pedido del planner en «Crea un clásico» (o con los criterios generales)."""
     if not criteria:
         return ""
     lines = "\n".join(spec_line(c) for c in criteria)
     block = (
-        "\n\nCRITERIOS DE LA PLANTILLA (obligatorios). Cópialos TAL CUAL, con su id entre corchetes, al principio de "
+        f"\n\n{titulo} (obligatorios). Cópialos TAL CUAL, con su id entre corchetes, al principio de "
         "«## Criterios de aceptación». Puedes agregar otros debajo, pero no quites ni cambies ninguno, aunque pases "
         f"de 8:\n{lines}"
     )

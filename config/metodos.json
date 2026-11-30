@@ -1,7 +1,7 @@
 {
-  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentacion, ediciones, base, biblioteca) y 4 mejoras opcionales de la investigación (cascada, versiones_paralelas, notas_en_paralelo, veredicto_jueces), apagadas salvo en «Investigación completa»; con «Completo», el flujo de siempre. El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
+  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentacion, ediciones, base, biblioteca) y 5 mejoras opcionales de la investigación (cascada, versiones_paralelas, notas_en_paralelo, veredicto_jueces, criterios_generales), apagadas salvo en «Investigación completa»; con «Completo», el flujo de siempre. El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
   "por_defecto": "completo",
-  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo). base: desde_cero (como hasta hoy: el developer escribe el juego entero) | esqueleto (en Crea un clásico, el developer recibe el esqueleto de la plantilla, config/esqueletos/<tipo>.html, con los números de las opciones ya puestos, y lo adapta con parches desde la primera vuelta; en Libertad creativa no hay plantilla y vale desde_cero). biblioteca: no | si (cuando un criterio automático o un error de consola falla, la retroalimentación al developer incluye hasta 3 arreglos que funcionaron antes, de config/arreglos.jsonl). Los arreglos se guardan siempre, con cualquier método, en Crea un clásico (salvo con guardar_arreglos apagado en config/unit.json). Mejoras opcionales: cascada (no | si: el developer empieza con cascada.modelo_barato y escala al modelo elegido si tras cascada.vueltas vueltas fallan criterios automáticos), versiones_paralelas (1 | 2 | 3: en la vuelta 1, N versiones con temperaturas distintas; se queda la que cumple más criterios automáticos), notas_en_paralelo (no | si: los agentes de notas tras el planner corren a la vez que el developer) y veredicto_jueces (unico | una_vuelta_mas, solo con jueces al final: si el juez no aprueba, una vuelta más del developer, aceptada si pasa el código, sin volver a juzgar).",
+  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo). base: desde_cero (como hasta hoy: el developer escribe el juego entero) | esqueleto (en Crea un clásico, el developer recibe el esqueleto de la plantilla, config/esqueletos/<tipo>.html, con los números de las opciones ya puestos, y lo adapta con parches desde la primera vuelta; en Libertad creativa no hay plantilla y vale desde_cero). biblioteca: no | si (cuando un criterio automático o un error de consola falla, la retroalimentación al developer incluye hasta 3 arreglos que funcionaron antes, de config/arreglos.jsonl). Los arreglos se guardan siempre, con cualquier método, en Crea un clásico (salvo con guardar_arreglos apagado en config/unit.json). Mejoras opcionales: cascada (no | si: el developer empieza con cascada.modelo_barato y escala al modelo elegido si tras cascada.vueltas vueltas fallan criterios automáticos), versiones_paralelas (1 | 2 | 3: en la vuelta 1, N versiones con temperaturas distintas; se queda la que cumple más criterios automáticos), notas_en_paralelo (no | si: los agentes de notas tras el planner corren a la vez que el developer) y veredicto_jueces (unico | una_vuelta_mas, solo con jueces al final: si el juez no aprueba, una vuelta más del developer, aceptada si pasa el código, sin volver a juzgar) y criterios_generales (no | si, solo en Libertad creativa: 7 criterios automáticos para cualquier arcade).",
   "interruptores": {
     "planner": {
       "etiqueta": "planner",
@@ -84,6 +84,14 @@
         "unico": "único",
         "una_vuelta_mas": "una vuelta más"
       }
+    },
+    "criterios_generales": {
+      "etiqueta": "criterios generales",
+      "ayuda": "Solo en Libertad creativa, donde no hay plantilla. Sí: se agregan 7 criterios automáticos que sirven para cualquier arcade (estado en JSON, la partida empieza con Enter o un toque, las flechas mueven al jugador, __pruebas.anotar() suma puntos, el puntaje no es negativo, __pruebas.perder() lleva al fin y Enter reinicia, sin errores de consola en 60 s); van al spec, los mide el código y cuentan en el % y en la falla bloqueante. No: como hasta hoy.",
+      "valores": {
+        "no": "no",
+        "si": "sí"
+      }
     }
   },
   "_cascada_info": "Con el interruptor cascada: el modelo barato con el que empieza el developer (proveedor:modelo; el pedido puede traer otro en metodo.modelo_barato) y cuántas vueltas trabaja antes de escalar si fallan criterios automáticos.",
@@ -150,7 +158,7 @@
     {
       "id": "investigacion",
       "nombre": "Investigación completa",
-      "descripcion": "Todas las mejoras de la investigación: como Eficiente, más una vuelta tras el juez, modelos en cascada, 2 versiones en paralelo y notas en paralelo.",
+      "descripcion": "Todas las mejoras de la investigación: como Eficiente, más una vuelta tras el juez, modelos en cascada, 2 versiones en paralelo, notas en paralelo y, en Libertad creativa, criterios generales.",
       "planner": {
         "libre": "si",
         "clasico": "no"
@@ -163,7 +171,8 @@
       "cascada": "si",
       "versiones_paralelas": "2",
       "notas_en_paralelo": "si",
-      "veredicto_jueces": "una_vuelta_mas"
+      "veredicto_jueces": "una_vuelta_mas",
+      "criterios_generales": "si"
     },
     {
       "id": "personalizado",
@@ -179,7 +188,8 @@
       "cascada": "no",
       "versiones_paralelas": "1",
       "notas_en_paralelo": "no",
-      "veredicto_jueces": "unico"
+      "veredicto_jueces": "unico",
+      "criterios_generales": "no"
     }
   ],
   "_imagenes_info": "Con jueces al final, el reviewer recibe 2 capturas del juego (durante la partida y tras la simulación) si su modelo acepta imágenes: patrones proveedor:modelo, con * como comodín. Si no, recibe solo el estado en texto, como siempre. Si el modelo rechaza la imagen (400), la corrida sigue con el estado en texto y queda la traba juez_sin_imagenes.",

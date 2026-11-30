@@ -16,6 +16,8 @@ antes de ellas. Cada mejora se enciende con un interruptor del método (config/m
 3. Un error, no una mejora (vale para todos los métodos): la continuación de una respuesta cortada que vuelve a
    empezar el archivo. Las piezas de textutil.join_continuation y 3 corridas demo que fuerzan el caso.
 4. La medición: el perfil groq-pago, el plan con tokens y US$ antes de arrancar, --confirmar y --sin-reintentos-503.
+5. Libertad creativa: los criterios generales (interruptor del método, apagado) y los parecidos de todas las
+   plantillas (parecidos_en_libre, encendido: es protección de propiedad intelectual).
 Las corridas quedan en runs/ y no cuentan en las métricas (son demo). La biblioteca de arreglos se usa en un archivo
 temporal.
 """
@@ -512,6 +514,94 @@ async def continuation_runs() -> None:
               f"«{mode}»: el plan del developer sigue en spec.md")
 
 
+# ── 5. Libertad creativa: criterios generales y parecidos ───────────
+def free_pieces() -> None:
+    import json as _json
+    from app import diseno
+    from app.unit import criterios
+    print("5a. criterios generales (Libertad creativa)", flush=True)
+    gen = criterios.general_criteria(60)
+    check(6 <= len(gen) <= 8 and not [x for c in gen for k in c["como_verificar"] if (x := criterios.check_problem(k))],
+          f"{len(gen)} criterios generales, todos con chequeos válidos: {', '.join(c['id'] for c in gen)}")
+    for mid in [m["id"] for m in metodos.load()[0]["metodos"]]:
+        r = metodos.resolve(mid, "libre")
+        if mid != "investigacion" and r["criterios_generales"] != "no":
+            check(False, f"«{mid}» enciende los criterios generales")
+    check(metodos.resolve("investigacion", "libre")["criterios_generales"] == "si"
+          and metodos.resolve("investigacion", "clasico")["criterios_generales"] == "no"
+          and metodos.resolve("completo", "libre")["criterios_generales"] == "no",
+          "apagados por defecto; «Investigación completa» los enciende, solo en Libertad creativa")
+    good = lambda escena="juego", **kw: _json.dumps({"escena": escena, "puntos": kw.get("puntos", 5),  # noqa: E731
+                                                     "jugador": kw.get("jugador", {"x": 100, "y": 300})})
+    snaps = [{"ms": 0, "text": good()}, {"ms": 5000, "text": good(puntos=50)}]
+    runs = [{"acciones": ["mantener:ArrowLeft", "mantener:ArrowUp"], "antes": good(), "fotos": [{"ms": 500, "text": good(jugador={"x": 40, "y": 300})}]},
+            {"acciones": ["anotar"], "antes": good(), "fotos": [{"ms": 100, "text": good(puntos=15)}]},
+            {"acciones": ["perder"], "antes": good(), "fotos": [{"ms": 300, "text": good("fin")}]},
+            {"acciones": ["perder", "mantener:Enter"], "antes": good(), "fotos": [{"ms": 600, "text": good("juego", puntos=0)}]}]
+    browser = {"available": True, "errors": [], "sim": {"seconds": 60.0}}
+    res = criterios.evaluate(gen, snaps, runs, browser=browser)
+    check(all(r["auto"] == "pasa" for r in res.values()), "un juego que cumple el contrato pasa los 7")
+    bad_runs = [dict(runs[0], fotos=[{"ms": 500, "text": good()}])] + runs[1:]
+    res = criterios.evaluate(gen, [{"ms": 0, "text": good("jugando")}], bad_runs,
+                             browser={"available": True, "errors": [{"msg": "ReferenceError: x", "count": 2}], "sim": {"seconds": 60.0}})
+    check(res["gen-estado"]["auto"] == "falla" and res["gen-empieza"]["auto"] == "falla" and res["gen-control"]["auto"] == "falla"
+          and res["gen-sin-errores"]["auto"] == "falla" and "errores_consola = 2" in res["gen-sin-errores"]["detalle"],
+          "y uno que no: escena «jugando», el jugador no se mueve y 2 errores de consola fallan")
+    check(criterios.evaluate(gen, snaps, runs, browser=None)["gen-sin-errores"]["auto"] is None,
+          "sin la prueba del navegador, «sin dato»")
+
+    print("5b. parecidos en Libertad creativa", flush=True)
+    check(config.load_json("unit.json").get("parecidos_en_libre") is True, "parecidos_en_libre viene encendido")
+    hits = diseno.parecidos_libre("Un laberinto con fantasmas que persiguen al jugador.")
+    check(len(hits) == 1 and hits[0]["plantilla"] == "laberinto" and hits[0]["bloquea"], "«fantasmas» en el prompt: el del laberinto, que bloquea")
+    check(not diseno.parecidos_libre("Un laberinto sin fantasmas ni ranas, con robots."), "negados («sin fantasmas», «ni ranas») no cuentan")
+    check(not diseno.parecidos_libre("Una casa fantasmagórica con murciélagos."), "palabras completas: «fantasmagórica» no es «fantasma»")
+    frog = diseno.parecidos_libre("Una rana cruza la carretera.")
+    check(len(frog) == 1 and not frog[0]["bloquea"], "«rana» en el prompt: el de cruza el camino, solo un aviso")
+    added = diseno.parecidos_agregados_libre("Una nave esquiva meteoritos.", "function dibujarFantasma() {}", codigo=True)
+    check(len(added) == 1 and added[0]["bloquea"] and added[0]["palabras"] == ["fantasma"],
+          "en el código del juego (también en camelCase), uno que el usuario no escribió bloquea")
+    check(not diseno.parecidos_agregados_libre("Un laberinto con fantasmas.", "const fantasma = 1;", codigo=True),
+          "si ya estaba en el prompt, no se repite")
+
+
+async def free_runs() -> None:
+    print("5a. criterios generales · corridas demo", flush=True)
+    with Spy() as spy:
+        run, m = await run_demo(free_request({**LEAN_FREE, "criterios_generales": "si"}))
+    dev = spy.first("developer")
+    spec = (run.folder / "spec.md").read_text(encoding="utf-8")
+    crit = m["criterios"] or {}
+    check(dev and "CRITERIOS GENERALES DE LA UNIDAD" in dev[0] and "[gen-estado]" in dev[0] and "window.__pruebas expone" in dev[0],
+          "el developer (sin planner) recibe los 7 criterios con su id, el contrato del estado y las funciones de prueba")
+    check(all(f"[{c}]" in spec for c in ("gen-estado", "gen-fin", "gen-sin-errores")), "van al spec.md con su id")
+    v1 = (m["criterios_por_version"] or {}).get("1")
+    test1 = json.loads((run.folder / "test_v1.json").read_text(encoding="utf-8"))
+    check(any("[gen-sin-errores]" in p for p in test1["problems"]),
+          f"en la v1 (con el error de consola) falla gen-sin-errores y bloquea, como un criterio de plantilla ({v1} %)")
+    check(m["approved"] and m["rounds"] == 2 and crit.get("total") == 7 and crit.get("pct_auto") == 100.0
+          and m["criterios_generales"] and len(m["criterios_generales"]) == 7,
+          f"la v2 pasa los 7, medidos por el código; cuentan en el % ({crit.get('pct')} %)")
+    run, m = await run_demo(free_request({"id": "completo"}))
+    check(m["criterios"] is None and m["criterios_generales"] is None, "con «Completo», Libertad creativa sigue sin criterios")
+
+    print("5b. parecidos en Libertad creativa · corridas demo", flush=True)
+    ghost = IDEA.replace("Una nave esquiva meteoritos", "Un fantasma esquiva meteoritos")
+    run, m = await run_demo(free_request({"id": "un_developer"}, prompt=ghost))
+    ip = m["propiedad_intelectual"]
+    check(ip["parecidos"] and not ip["publicable"] and "parecido activo con un clásico" in ip["motivos_no_publicable"],
+          "un prompt con «fantasma» queda no publicable, con el motivo")
+    warned = [e for e in run.events if e.get("type") == "text" and e.get("tone") == "warn" and "parecido activo" in e.get("text", "")]
+    check(bool(warned), "y el orquestador lo avisa en su panel")
+    run, m = await run_demo(free_request({"id": "un_developer"}, prompt=IDEA.replace("Una nave", "Una rana")))
+    ip = m["propiedad_intelectual"]
+    check(ip["parecidos"] and ip["publicable"], "con «rana», solo un aviso: sigue publicable")
+    with unit_cfg(parecidos_en_libre=False):
+        run, m = await run_demo(free_request({"id": "un_developer"}, prompt=ghost))
+    check(not m["propiedad_intelectual"]["parecidos"] and m["propiedad_intelectual"]["publicable"],
+          "con parecidos_en_libre apagado, como antes: sin parecidos en Libertad creativa")
+
+
 # ── 4. preparar la medición de tokens (perfil groq-pago) ────────────
 def measure_pieces() -> None:
     import contextlib
@@ -592,9 +682,9 @@ def main() -> None:
     parts = {p.strip() for p in args.solo.split(",") if p.strip()}
     want = (lambda p: not parts or p in parts)  # noqa: E731
     pieces = [("1", principle_pieces), ("2", switches_pieces), ("2e", growth_pieces), ("2f", clean_pieces),
-              ("3", continuation_pieces), ("4", measure_pieces)]
+              ("3", continuation_pieces), ("4", measure_pieces), ("5", free_pieces)]
     runs = [("1", principle_runs), ("2", switches_runs), ("2e", growth_runs), ("2f", clean_runs),
-            ("3", continuation_runs), ("4", measure_runs)]
+            ("3", continuation_runs), ("4", measure_runs), ("5", free_runs)]
     for part, fn in pieces:
         if want(part):
             fn()

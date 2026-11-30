@@ -196,6 +196,15 @@ class Unit:
         # servidor al crear la corrida; sin método (corridas viejas o la API sin `metodo`), el por defecto.
         self.method: dict = metodos.resolve(request.get("metodo"), self.mode)
         self.judging: str = self.method["jueces"]
+        # Criterios generales (solo «Libertad creativa», interruptor del método): 7 criterios automáticos para cualquier
+        # arcade, con su contrato de estado y sus funciones de prueba (app/unit/criterios.py → general_criteria).
+        self.general_criteria: list[dict] = []
+        if self.mode == "libre" and self.method.get("criterios_generales") == "si":
+            self.general_criteria = criterios.general_criteria(self.simulate_s)
+            self.state_fields = self.state_fields or dict(criterios.GENERAL_STATE)
+            self.test_functions = self.test_functions or dict(criterios.GENERAL_TESTS)
+            if not self.test_hooks:
+                self.test_hooks, self.hooks_reason = True, "criterios generales"
         self.spec_source = "planner"  # planner | plantilla | plan del developer | idea
         self.dev_plan = ""
         # Parches (ediciones: parches) y retroalimentación precisa: qué pasó en cada vuelta, para las métricas.
@@ -305,18 +314,33 @@ class Unit:
 
     @property
     def all_criteria(self) -> list[dict]:
-        """Los de la plantilla y los del lore: van al spec, se miden y cuentan en el % igual."""
-        return self.criteria + self.lore_criteria
+        """Los de la plantilla (o los generales) y los del lore: van al spec, se miden y cuentan en el % igual."""
+        return self.criteria + self.general_criteria + self.lore_criteria
 
     def criteria_label(self) -> str:
-        if self.criteria and self.lore_criteria:
-            return "criterios de la plantilla y del lore"
-        return "criterios del lore" if self.lore_criteria else "criterios de la plantilla"
+        own = "criterios generales" if self.general_criteria else "criterios de la plantilla"
+        if (self.criteria or self.general_criteria) and self.lore_criteria:
+            return f"{own} y del lore"
+        return "criterios del lore" if self.lore_criteria else own
+
+    def criteria_title(self) -> str:
+        """Cómo se llaman en el pedido del planner (o del developer, sin planner) los criterios obligatorios."""
+        return "CRITERIOS GENERALES DE LA UNIDAD" if self.general_criteria and not self.criteria else "CRITERIOS DE LA PLANTILLA"
+
+    @property
+    def lookalikes_on(self) -> bool:
+        """¿Se buscan parecidos con un clásico? En «Crea un clásico», siempre; en «Libertad creativa», con
+        parecidos_en_libre (config/unit.json, encendido): los de todas las plantillas."""
+        if self.mode == "clasico":
+            return bool(self.clasico)
+        return self.cfg.get("parecidos_en_libre", True) is not False
 
     def lookalike_check(self, text: str, *, codigo: bool = False) -> list[dict]:
-        """Parecidos con un clásico que trae un texto que no escribió el usuario (solo en «Crea un clásico»)."""
-        if self.mode != "clasico" or not self.clasico:
+        """Parecidos con un clásico que trae un texto que no escribió el usuario (la biblia o el juego)."""
+        if not self.lookalikes_on:
             return []
+        if self.mode != "clasico":
+            return diseno.parecidos_agregados_libre(self.prompt, text, codigo=codigo)
         return diseno.parecidos_agregados(self.clasico, self.design, self.prompt, text, codigo=codigo)
 
     def role_cfg(self, role: str) -> dict:
@@ -357,7 +381,8 @@ class Unit:
             return ""
         lines = "\n".join(f"- {p.get('nota', '')}" + (" (bloquea la publicación)" if p.get("bloquea") else " (aviso)")
                           for p in self.lookalikes)
-        return (f"PARECIDOS CON UN CLÁSICO (el editor avisó y el usuario los dejó así):\n{lines}\n"
+        where = "el editor avisó y el usuario los dejó así" if self.mode == "clasico" else "los trae la idea del usuario"
+        return (f"PARECIDOS CON UN CLÁSICO ({where}):\n{lines}\n"
                 "Con un parecido que bloquea, el juego queda para jugar en privado y no se publica en la galería. "
                 "No repruebes solo por eso; sí si además copia figuras, sprites, colores o la disposición del original.\n\n")
 
@@ -751,6 +776,7 @@ class Unit:
                 omitted = self.run.request.get("criterios_omitidos") or []
                 run.out(step, (f"escrito a mano: {', '.join(manual)}" if manual else "todas las secciones de las opciones")
                         + (f" · {len(omitted)} criterio(s) omitido(s)" if omitted else ""))
+        if self.mode == "clasico" or self.lookalikes:
             for item in self.lookalikes[:3]:
                 run.text(O, clip(("parecido activo · solo para jugar en privado: " if item.get("bloquea") else "aviso: ")
                                  + str(item.get("nota") or ""), 160), tone="warn")
@@ -1229,7 +1255,8 @@ class Unit:
         # allow_continue: con modelos que razonan (Gemini 3.x), el razonamiento puede gastar casi todo max_tokens
         # y el spec se corta a mitad; sin continuar, el developer recibía un spec sin reglas ni puntaje.
         text = await self.call(role, f"Idea del usuario:\n{self.prompt}" + (HOOKS_NOTE if self.test_hooks else "")
-                               + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions)
+                               + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions,
+                                                         self.criteria_title())
                                + lore.planner_block(self.bible), allow_continue=True)
         spec = clean_markdown(text)
         if self.all_criteria:
@@ -1416,7 +1443,8 @@ class Unit:
             step = run.step(role, "Read", "idea")
             run.out(step, "sin planner: escribe un plan corto y el código en la misma llamada")
             user = (f"IDEA DEL USUARIO:\n{self.prompt}" + (DEV_HOOKS_NOTE if self.test_hooks else "")
-                    + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions)
+                    + criterios.planner_block(self.all_criteria, self.state_fields, self.test_functions,
+                                              self.criteria_title())
                     + lore.planner_block(self.bible) + self.notes_block(current=False) + PLAN_FIRST)
             if feedback:
                 user += f"\n\n{feedback}"
@@ -1568,7 +1596,7 @@ class Unit:
     @property
     def measured_criteria(self) -> list[dict]:
         """Los criterios que se miden con el estado del juego en el navegador (los del lore miran el texto)."""
-        return self.criteria
+        return self.criteria + self.general_criteria
 
     def browser_plan(self) -> tuple[list[int] | None, list[dict] | None]:
         """Cuándo leer el estado y qué partidas de prueba hacer en el navegador, según los criterios que se miden así."""
@@ -1591,7 +1619,7 @@ class Unit:
         require_hooks = re.search(r"advance_?time", spec, re.I) is not None
         problems = static["problems"] + checks.browser_problems(browser, require_hooks)
         auto = (criterios.evaluate(self.all_criteria, (browser.get("state_text") or {}).get("snapshots") or [],
-                                   browser.get("acciones"), visible=marcas.visible_text(code))
+                                   browser.get("acciones"), visible=marcas.visible_text(code), browser=browser)
                 if self.all_criteria else {})
         values = [r["auto"] for r in auto.values()]
         fails = values.count("falla")
@@ -1620,7 +1648,7 @@ class Unit:
         # Parecidos con un clásico en todo el juego: textos, nombres de variables y comentarios.
         lookalikes = self.lookalike_check(code, codigo=True)
         self.game_lookalikes[rnd] = lookalikes
-        if self.mode == "clasico" and self.clasico:
+        if self.lookalikes_on:
             step = run.step(role, "Grep", "parecidos con un clásico")
             if lookalikes:
                 run.out(step, f"el código trae {diseno.palabras(lookalikes)} · el juego no se puede publicar", ok=False)
@@ -1696,7 +1724,8 @@ class Unit:
                        "subió el usuario: " + "; ".join(f"«{f}»" for f in self.game_copies[rnd])
                        + ". Hay que reescribirlos con otras palabras.")
         auto = (criterios.evaluate(self.all_criteria, (browser.get("state_text") or {}).get("snapshots") or [],
-                                   browser.get("acciones"), visible=marcas.visible_text(code)) if self.all_criteria else {})
+                                   browser.get("acciones"), visible=marcas.visible_text(code), browser=browser)
+                if self.all_criteria else {})
         self.crit[rnd] = {"auto": auto, "tester": {}, "agents": {}}
         if self.all_criteria:
             values = [r["auto"] for r in auto.values()]
@@ -1709,7 +1738,7 @@ class Unit:
 
         # Criterios automáticos que fallan: con falla_automatica_bloquea, son problemas del tester. El modelo
         # igual se llama (si el código no encontró otras fallas) para que juzgue los criterios «codigo».
-        crit_problems = [f"criterio {'del lore' if cid.startswith('lore-') else 'de la plantilla'} [{cid}] falla en "
+        crit_problems = [f"criterio {'del lore' if cid.startswith('lore-') else 'general' if cid.startswith('gen-') else 'de la plantilla'} [{cid}] falla en "
                          f"la prueba automática: {r['detalle']}"
                          for cid, r in auto.items() if r["auto"] == "falla"] if self.auto_blocks else []
 
@@ -2138,6 +2167,8 @@ class Unit:
                       "criterios_lore": [c["id"] for c in self.lore_criteria],
                       "copia_literal": self.game_copies.get(self.final_version, [])} if self.lore else None),
             "criterios_omitidos": self.run.request.get("criterios_omitidos") or [],
+            # Criterios generales (Libertad creativa, interruptor del método): sus ids; None si están apagados.
+            "criterios_generales": [c["id"] for c in self.general_criteria] or None,
             # % de criterios de la plantilla cumplidos en la versión final (y en cada versión probada).
             "criterios": self.criteria_summary(self.final_version) if self.all_criteria else None,
             "criterios_por_version": ({str(v): self.criteria_summary(v)["pct"] for v in sorted(self.crit)}

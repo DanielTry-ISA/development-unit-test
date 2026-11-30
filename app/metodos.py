@@ -1,6 +1,6 @@
 """Métodos de desarrollo (config/metodos.json): cómo trabaja la unidad en una corrida.
 
-Cada método es una combinación de 6 interruptores de base y 4 de mejoras opcionales:
+Cada método es una combinación de 6 interruptores de base y 5 de mejoras opcionales:
 - planner: «si» | «no». Con «no», en «Crea un clásico» el spec lo arma el orquestador con la plantilla y sus
   opciones, sin modelo; en «Libertad creativa» el developer escribe primero un plan corto y luego el código, en
   la misma llamada. Un método puede dar un valor por modo: {"libre": "si", "clasico": "no"}.
@@ -28,6 +28,9 @@ Mejoras opcionales de la investigación (README → «Mejoras opcionales»), apa
   dependen del código: corren a la vez que el developer de la vuelta 1, no antes.
 - veredicto_jueces: «unico» | «una_vuelta_mas». Solo con jueces al final: si el juez no aprueba, el developer recibe
   una vuelta más con lo que dijo, y esa versión se acepta si pasa los criterios del código, sin volver a juzgar.
+- criterios_generales: «no» | «si». Solo en «Libertad creativa», donde no hay plantilla: 7 criterios automáticos que
+  sirven para cualquier arcade (app/unit/criterios.py → general_criteria), medidos por el código como los de las
+  plantillas.
 
 `resolve` devuelve el método de una corrida con los interruptores ya decididos para su modo; eso es lo que
 guardan request.json y metrics.json. Las corridas anteriores a los métodos cuentan como «Completo».
@@ -50,15 +53,16 @@ SWITCHES: dict[str, tuple[str, ...]] = {
     "versiones_paralelas": ("1", "2", "3"),
     "notas_en_paralelo": ("no", "si"),
     "veredicto_jueces": ("unico", "una_vuelta_mas"),
+    "criterios_generales": ("no", "si"),
 }
-OPTIONAL = ("cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces")
+OPTIONAL = ("cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces", "criterios_generales")
 DEFAULT_ID = "completo"
 CUSTOM_ID = "personalizado"
 # El flujo de siempre: lo que vale si falta config/metodos.json o un interruptor.
 COMPLETO = {"id": DEFAULT_ID, "nombre": "Completo", "planner": "si", "jueces": "cada_vuelta",
             "retroalimentacion": "completa", "ediciones": "archivo_completo", "base": "desde_cero", "biblioteca": "no",
             "cascada": "no", "versiones_paralelas": "1", "notas_en_paralelo": "no", "veredicto_jueces": "unico",
-            "solo_reviewer": False}
+            "criterios_generales": "no", "solo_reviewer": False}
 # Valores de las mejoras que no son interruptores (config/metodos.json → cascada, versiones_paralelas).
 CASCADA = {"modelo_barato": "groq:openai/gpt-oss-20b", "vueltas": 1}
 TEMPERATURAS_EXTRA = [0.8, 1.1]
@@ -73,6 +77,7 @@ SHORT = {
     "versiones_paralelas": {"1": "1 versión", "2": "2 versiones en paralelo", "3": "3 versiones en paralelo"},
     "notas_en_paralelo": {"no": "notas antes", "si": "notas en paralelo"},
     "veredicto_jueces": {"unico": "veredicto único", "una_vuelta_mas": "una vuelta más tras el juez"},
+    "criterios_generales": {"no": "sin criterios generales", "si": "criterios generales"},
 }
 
 
@@ -171,6 +176,8 @@ def resolve(raw, mode: str = "libre") -> dict:
         out[key] = value if value in values else _pick(base[key], mode)
     if mode != "clasico":
         out["base"] = "desde_cero"  # sin plantilla no hay esqueleto
+    else:
+        out["criterios_generales"] = "no"  # en «Crea un clásico» ya están los criterios de la plantilla
     solo = raw.get("solo_reviewer") if base["personalizado"] and "solo_reviewer" in raw else base["solo_reviewer"]
     out["solo_reviewer"] = bool(solo) and out["jueces"] == "al_final"
     if out["jueces"] != "al_final":

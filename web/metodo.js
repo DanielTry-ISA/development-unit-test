@@ -10,12 +10,12 @@
 window.Metodo = (() => {
   const KEY = "unidades.metodo";
   const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones", "base", "biblioteca",
-    "cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces"];
+    "cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces", "criterios_generales"];
   // Las mejoras opcionales: en la firma solo se nombran cuando están encendidas.
-  const OPTIONAL = ["cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces"];
+  const OPTIONAL = ["cascada", "versiones_paralelas", "notas_en_paralelo", "veredicto_jueces", "criterios_generales"];
   const COMPLETO = { planner: "si", jueces: "cada_vuelta", retroalimentacion: "completa", ediciones: "archivo_completo",
     base: "desde_cero", biblioteca: "no", cascada: "no", versiones_paralelas: "1", notas_en_paralelo: "no",
-    veredicto_jueces: "unico", solo_reviewer: false };
+    veredicto_jueces: "unico", criterios_generales: "no", solo_reviewer: false };
   let cfg = { por_defecto: "completo", metodos: [], interruptores: {} };
   let hooks = { mode: () => "libre", onChange: () => {} };
   let choice = { id: "completo" };  // {id} o, en el personalizado, {id, planner, jueces, …, solo_reviewer}
@@ -37,6 +37,7 @@ window.Metodo = (() => {
       out[key] = allowed.includes(value) ? value : (own != null ? String(own) : COMPLETO[key]);
     }
     if (mode !== "clasico") out.base = "desde_cero";  // sin plantilla no hay esqueleto
+    else out.criterios_generales = "no";  // en Crea un clásico ya están los criterios de la plantilla
     const solo = base.personalizado && "solo_reviewer" in raw ? raw.solo_reviewer : base.solo_reviewer;
     out.solo_reviewer = !!solo && out.jueces === "al_final";
     if (out.jueces !== "al_final") out.veredicto_jueces = "unico";  // solo vale con jueces al final
@@ -77,6 +78,7 @@ window.Metodo = (() => {
     versiones_paralelas: { 1: "1 versión", 2: "2 versiones en paralelo", 3: "3 versiones en paralelo" },
     notas_en_paralelo: { no: "notas antes", si: "notas en paralelo" },
     veredicto_jueces: { unico: "veredicto único", una_vuelta_mas: "una vuelta más tras el juez" },
+    criterios_generales: { no: "sin criterios generales", si: "criterios generales" },
   };
   function signature(method) {
     return SWITCHES.filter((k) => !OPTIONAL.includes(k) || String(method[k] ?? COMPLETO[k]) !== COMPLETO[k])
@@ -96,10 +98,12 @@ window.Metodo = (() => {
     const m = current();
     // base va como se eligió (en Libertad creativa el servidor la deja en desde cero).
     const raw = choice.base && Object.keys(cfg.interruptores?.base?.valores || {}).includes(choice.base) ? choice.base : m.base;
+    // Criterios generales solo valen en Libertad creativa: se mandan como se eligieron (el servidor decide por modo).
+    const generales = choice.criterios_generales === "si" ? "si" : m.criterios_generales;
     return { id: m.id, planner: m.planner, jueces: m.jueces, retroalimentacion: m.retroalimentacion,
       ediciones: m.ediciones, base: raw, biblioteca: m.biblioteca, cascada: m.cascada,
       versiones_paralelas: m.versiones_paralelas, notas_en_paralelo: m.notas_en_paralelo,
-      veredicto_jueces: m.veredicto_jueces, solo_reviewer: m.solo_reviewer };
+      veredicto_jueces: m.veredicto_jueces, criterios_generales: generales, solo_reviewer: m.solo_reviewer };
   }
 
   function save() { writeJSON(KEY, choice); }
@@ -141,6 +145,10 @@ window.Metodo = (() => {
         sel.disabled = true;
         sel.title = "Solo en Crea un clásico: en Libertad creativa el developer siempre escribe desde cero.";
       }
+      if (key === "criterios_generales" && hooks.mode() === "clasico") {
+        sel.disabled = true;
+        sel.title = "Solo en Libertad creativa: en Crea un clásico ya están los criterios de la plantilla.";
+      }
       if (key === "veredicto_jueces" && now.jueces !== "al_final") {
         sel.disabled = true;
         sel.title = "Solo con jueces al final.";
@@ -172,8 +180,10 @@ window.Metodo = (() => {
     const values = {};
     // La base no se mueve en Libertad creativa: se conserva la que tenía el método para Crea un clásico.
     const prevBase = choice.base ?? pick(def(choice.id)?.base, "clasico") ?? "desde_cero";
+    const prevGen = choice.criterios_generales ?? pick(def(choice.id)?.criterios_generales, "libre") ?? "no";
     for (const sel of document.querySelectorAll("#metodo-switches select")) {
-      values[sel.dataset.switch] = sel.disabled && sel.dataset.switch === "base" ? prevBase : sel.value;
+      const k = sel.dataset.switch;
+      values[k] = sel.disabled && k === "base" ? prevBase : sel.disabled && k === "criterios_generales" ? prevGen : sel.value;
     }
     if (values.jueces !== "al_final" && values.jueces !== "al_final+solo") values.veredicto_jueces = "unico";
     const solo = values.jueces === "al_final+solo";

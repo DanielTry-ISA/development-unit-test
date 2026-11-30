@@ -452,6 +452,49 @@ def parecidos_agregados(tipo_id: str | None, design: dict | None, prompt: str, t
     return out
 
 
+# ── Libertad creativa (config/unit.json → parecidos_en_libre, encendido) ──
+def _text_rules_all() -> list[tuple[str, dict]]:
+    """Las reglas de parecido de TODAS las plantillas que miran solo el texto (las de época o colores necesitan el
+    diseño, que en Libertad creativa no hay)."""
+    data, _ = load()
+    return [(tid, rule) for tid, tipo in (data.get("tipos") or {}).items() for rule in tipo["parecidos"]
+            if "texto" in rule and "epoca" not in rule and "colores" not in rule]
+
+
+def parecidos_libre(prompt: str) -> list[dict]:
+    """Libertad creativa: los parecidos por texto de todas las plantillas en lo que escribió el usuario. Cuentan como en
+    «Crea un clásico»: avisan y, si la regla bloquea, el juego no se publica. Palabras completas y sin las negadas
+    («sin fantasmas», «ni ranas»), con las mismas negaciones que en el juego y la biblia."""
+    haystack = f" {marcas.normalize(prompt or '')} "
+    out, seen = [], set()
+    for tid, rule in _text_rules_all():
+        hits = _text_hits(rule, haystack, negations=True)
+        if hits is not None and rule["nota"] not in seen:
+            seen.add(rule["nota"])
+            out.append({"nota": rule["nota"], "bloquea": rule["bloquea"], "origen": "texto", "plantilla": tid,
+                        "palabras": hits})
+    return out
+
+
+def parecidos_agregados_libre(prompt: str, text: str, *, codigo: bool = False) -> list[dict]:
+    """Libertad creativa: los parecidos por texto de todas las plantillas que trae la biblia o el juego y que no estaban
+    en lo que escribió el usuario. Como en «Crea un clásico», todos bloquean (el usuario no los vio)."""
+    if not (text or "").strip():
+        return []
+    seen = {p["nota"] for p in parecidos_libre(prompt)}
+    haystack = f" {marcas.normalize(code_words(text) if codigo else text)} "
+    out = []
+    for tid, rule in _text_rules_all():
+        if rule["nota"] in seen:
+            continue
+        hits = _text_hits(rule, haystack, negations=True)
+        if hits is not None:
+            seen.add(rule["nota"])
+            out.append({"nota": rule["nota"], "bloquea": True, "aviso": not rule["bloquea"], "palabras": hits,
+                        "origen": "texto", "plantilla": tid})
+    return out
+
+
 def palabras(found: list[dict]) -> str:
     """Las palabras de unos parecidos, para el motivo: «rana, sapo»."""
     return ", ".join(dict.fromkeys(w for p in found for w in p.get("palabras") or []))

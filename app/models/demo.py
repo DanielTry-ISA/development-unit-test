@@ -26,6 +26,8 @@ modelos reales (pruebas/probar_mejoras.py).
 
 Mejoras opcionales: con temperatura 0,8 o más (la segunda versión en paralelo), la primera versión del developer sale
 sin el error; con `DemoClient.reviewer_rechaza = True`, el reviewer no aprueba (para «una vuelta más» tras el juez).
+Con los criterios generales en el pedido ([gen-estado]…), el juego expone la escena con esos nombres, el jugador y
+window.__pruebas con anotar() y perder().
 """
 from __future__ import annotations
 
@@ -187,6 +189,8 @@ class DemoClient:
             return ChatResult(text="", usage=Usage(estimate_tokens(system + prompt), 12, estimated=True),
                               finish_reason="tool_calls", model=model, tool_calls=[call])
         text = f"LEER_SKILL: {wanted}" if wanted else self._answer(role, prompt, system, last)
+        if role == "developer" and "[gen-estado]" in prompt and "window.render_game_to_text" in text:
+            text = self._general_contract(text)  # criterios generales: el estado y las funciones de prueba que piden
         if role == "developer" and (temperature or 0) >= 0.8 and BUG_TO in text:
             text = text.replace(BUG_TO, BUG_FROM, 1)  # versiones paralelas: con más temperatura sale sin el error
         if role == "reviewer" and self.reviewer_rechaza:
@@ -300,6 +304,17 @@ class DemoClient:
             "- Un sonido corto al perder una vida ayuda a notarlo sin mirar el HUD.\n"
             "- Los meteoritos grandes podrían caer más lento que los chicos."
         )
+
+    @staticmethod
+    def _general_contract(game: str) -> str:
+        """Con los criterios generales (Libertad creativa): la escena con sus nombres (inicio, juego, fin), el jugador
+        en el estado y window.__pruebas con anotar() y perder()."""
+        if "anotar()" in game:
+            return game
+        game = game.replace("  escena: estado,\n", "  escena: estado === 'jugando' ? 'juego' : estado,\n"
+                                                    "  jugador: { x: Math.round(jugador.x), y: Math.round(jugador.y) },\n", 1)
+        return game.replace("window.__juego = {", "window.__pruebas = {\n  anotar() { puntos += 10; },\n"
+                                                  "  perder() { vidas = 0; estado = 'fin'; },\n};\nwindow.__juego = {", 1)
 
     @staticmethod
     def _with_story(game: str, prompt: str) -> str:

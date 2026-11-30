@@ -76,6 +76,8 @@ def clase_criterio(criterio: dict) -> str:
         return "siempre"
     if "texto" in kinds:
         return "texto"
+    if "navegador" in kinds:
+        return "navegador"
     if any(isinstance(k, int) and k > 0 for k in kinds):
         return "tiempo"
     return "inicio"

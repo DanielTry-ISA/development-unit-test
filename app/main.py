@@ -204,6 +204,10 @@ async def lore_bible(req: LoreRequest):
 
         def check(bible: str) -> list[dict]:
             return diseno.parecidos_agregados(tipo["id"], design, req.prompt, bible)
+    elif req.mode == "libre" and config.load_json("unit.json").get("parecidos_en_libre", True) is not False:
+
+        def check(bible: str) -> list[dict]:
+            return diseno.parecidos_agregados_libre(req.prompt, bible)
     result = await lore.make_bible(ask, texts, check=check)
     return {**result, "tokens": used, "modelo": model_id, "caracteres": sum(len(t["texto"]) for t in texts)}
 
@@ -297,6 +301,11 @@ async def create_run(req: RunRequest):
         if design:
             design["parecido_activo"] = any(p["bloquea"] and p["origen"] == "diseño" for p in found)
             request["diseno"] = design
+        if found:
+            request["parecidos"] = found
+    elif config.load_json("unit.json").get("parecidos_en_libre", True) is not False:
+        # Libertad creativa: los parecidos por texto de todas las plantillas en lo que escribió el usuario.
+        found = diseno.parecidos_libre(prompt)
         if found:
             request["parecidos"] = found
     if lore_texts:
