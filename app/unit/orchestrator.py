@@ -965,8 +965,10 @@ class Unit:
             return
         saved: list[str] = []
         demo = str(self.models.get("developer", "")).startswith("demo:") and not arreglos.ACEPTAR_DEMO
-        if self.mode != "clasico" or demo:
-            why = "solo se guardan los de Crea un clásico" if self.mode != "clasico" else "corrida del demo"
+        keep = self.cfg.get("guardar_arreglos", True) is not False  # interruptor global (config/unit.json)
+        if self.mode != "clasico" or demo or not keep:
+            why = ("guardar_arreglos está apagado (config/unit.json)" if not keep else
+                   "solo se guardan los de Crea un clásico" if self.mode != "clasico" else "corrida del demo")
             self.fix_discarded += [{"para": k, "motivo": why} for k in fixed]
         else:
             prev_file = run.folder / f"game_v{prev}.html"
