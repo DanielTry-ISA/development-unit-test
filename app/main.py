@@ -43,8 +43,8 @@ class RunRequest(BaseModel):
     # Lore (en los dos modos): textos que subió el usuario, la biblia que escribió el lorista y revisó el
     # usuario, si confirmó los derechos y los tokens que gastó el lorista antes de crear el juego.
     lore: dict | None = None
-    # Método de desarrollo (config/metodos.json): {"id": …} y, en el personalizado, los 4 interruptores
-    # (planner, jueces, retroalimentacion, ediciones) y solo_reviewer. None = el por defecto.
+    # Método de desarrollo (config/metodos.json): {"id": …} y, en el personalizado, los 6 interruptores
+    # (planner, jueces, retroalimentacion, ediciones, base, biblioteca) y solo_reviewer. None = el por defecto.
     metodo: dict | str | None = None
 
 

@@ -1,7 +1,7 @@
 {
-  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 4 interruptores (planner, jueces, retroalimentacion, ediciones). El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
+  "_info": "Métodos de desarrollo: cómo trabaja la unidad en cada juego. Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentacion, ediciones, base, biblioteca). El usuario elige el método antes de crear el juego; por_defecto es el que viene elegido. request.json y metrics.json guardan el método y sus interruptores, y las métricas comparan los métodos en tokens por juego aprobado. Lo lee app/metodos.py.",
   "por_defecto": "completo",
-  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo).",
+  "_interruptores_info": "planner: si | no (con «no», en Crea un clásico el spec lo arma el orquestador con la plantilla y sus opciones, sin modelo; en Libertad creativa el developer escribe primero un plan corto y luego el código, en la misma llamada). En un método, planner puede ser {\"libre\": …, \"clasico\": …}. jueces: cada_vuelta (como hasta hoy: el modelo del tester, el reviewer y los filtros como el playtester, en cada vuelta) | al_final (el reviewer y los filtros juzgan una sola vez, cuando el código ya pasó sus criterios automáticos; su veredicto es el final; el tester queda solo como verificador de código) | ninguno (aprueba el verificador de código). solo_reviewer: con jueces al_final, el único juez es el reviewer. retroalimentacion: completa (como hasta hoy) | precisa (al fallar una vuelta, el developer recibe solo lo que falló y la parte del código implicada). ediciones: archivo_completo (como hasta hoy) | parches (desde la vuelta 2, cambios de buscar y reemplazar; si un parche no aplica, se pide una vez el archivo completo). base: desde_cero (como hasta hoy: el developer escribe el juego entero) | esqueleto (en Crea un clásico, el developer recibe el esqueleto de la plantilla, config/esqueletos/<tipo>.html, con los números de las opciones ya puestos, y lo adapta con parches desde la primera vuelta; en Libertad creativa no hay plantilla y vale desde_cero). biblioteca: no | si (cuando un criterio automático o un error de consola falla, la retroalimentación al developer incluye hasta 3 arreglos que funcionaron antes, de config/arreglos.jsonl). Los arreglos se guardan siempre, con cualquier método, en Crea un clásico.",
   "interruptores": {
     "planner": {
       "etiqueta": "planner",
@@ -35,6 +35,22 @@
         "archivo_completo": "archivo completo",
         "parches": "parches"
       }
+    },
+    "base": {
+      "etiqueta": "base",
+      "ayuda": "Desde cero: el developer escribe el juego entero, como hasta hoy. Esqueleto: en Crea un clásico parte de un juego mínimo de la plantilla que ya funciona (bucle, entrada, pantallas, HUD, ganchos de prueba y la mecánica en forma mínima) y lo adapta con parches desde la primera vuelta. En Libertad creativa siempre es desde cero.",
+      "valores": {
+        "desde_cero": "desde cero",
+        "esqueleto": "esqueleto de la plantilla"
+      }
+    },
+    "biblioteca": {
+      "etiqueta": "biblioteca de arreglos",
+      "ayuda": "Sí: cuando falla un criterio automático o hay un error de consola, el developer recibe hasta 3 arreglos que ya funcionaron en otras corridas (config/arreglos.jsonl), primero los de la misma plantilla y el mismo criterio. No: como hasta hoy. Los arreglos se guardan siempre.",
+      "valores": {
+        "no": "no",
+        "si": "sí"
+      }
     }
   },
   "metodos": [
@@ -45,48 +61,58 @@
       "planner": "si",
       "jueces": "cada_vuelta",
       "retroalimentacion": "completa",
-      "ediciones": "archivo_completo"
+      "ediciones": "archivo_completo",
+      "base": "desde_cero",
+      "biblioteca": "no"
     },
     {
       "id": "un_developer",
       "nombre": "Un solo developer",
-      "descripcion": "Solo el developer y el verificador de código: sin planner ni jueces; corrige lo que falló con parches.",
+      "descripcion": "Solo el developer y el verificador de código: sin planner ni jueces; parte del esqueleto de la plantilla y corrige con parches.",
       "planner": "no",
       "jueces": "ninguno",
       "retroalimentacion": "precisa",
-      "ediciones": "parches"
+      "ediciones": "parches",
+      "base": "esqueleto",
+      "biblioteca": "no"
     },
     {
       "id": "juez_final",
       "nombre": "Developer + juez final",
-      "descripcion": "El developer y el verificador de código; al final, un solo juez, el reviewer, mira capturas del juego.",
+      "descripcion": "El developer, desde el esqueleto de la plantilla, y el verificador de código; al final, un solo juez, el reviewer, mira capturas del juego.",
       "planner": "no",
       "jueces": "al_final",
       "solo_reviewer": true,
       "retroalimentacion": "precisa",
-      "ediciones": "parches"
+      "ediciones": "parches",
+      "base": "esqueleto",
+      "biblioteca": "no"
     },
     {
       "id": "eficiente",
       "nombre": "Eficiente",
-      "descripcion": "Planner solo en Libertad creativa, jueces una sola vez al final, corrección precisa y por parches.",
+      "descripcion": "Planner solo en Libertad creativa, esqueleto de la plantilla, jueces una sola vez al final, corrección precisa por parches y biblioteca de arreglos.",
       "planner": {
         "libre": "si",
         "clasico": "no"
       },
       "jueces": "al_final",
       "retroalimentacion": "precisa",
-      "ediciones": "parches"
+      "ediciones": "parches",
+      "base": "esqueleto",
+      "biblioteca": "si"
     },
     {
       "id": "personalizado",
       "nombre": "Personalizado",
-      "descripcion": "Tú mueves los 4 interruptores en «avanzado».",
+      "descripcion": "Tú mueves los 6 interruptores en «avanzado».",
       "personalizado": true,
       "planner": "si",
       "jueces": "cada_vuelta",
       "retroalimentacion": "completa",
-      "ediciones": "archivo_completo"
+      "ediciones": "archivo_completo",
+      "base": "desde_cero",
+      "biblioteca": "no"
     }
   ],
   "_imagenes_info": "Con jueces al final, el reviewer recibe 2 capturas del juego (durante la partida y tras la simulación) si su modelo acepta imágenes: patrones proveedor:modelo, con * como comodín. Si no, recibe solo el estado en texto, como siempre. Si el modelo rechaza la imagen (400), la corrida sigue con el estado en texto y queda la traba juez_sin_imagenes.",

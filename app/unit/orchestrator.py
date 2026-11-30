@@ -12,10 +12,15 @@ Reglas de paso:
 Además registra las "trabas" de coordinación (JSON inválido, respuestas cortadas,
 límites de la API…) para medir en qué punto se atasca el flujo.
 
-El método de desarrollo de la corrida (app/metodos.py, config/metodos.json) cambia el grafo con 4 interruptores:
+El método de desarrollo de la corrida (app/metodos.py, config/metodos.json) cambia el grafo con 6 interruptores:
 sin planner (el spec sale de la plantilla o del plan corto del developer), jueces en cada vuelta, al final (una
-sola vez, veredicto final, con capturas para el reviewer) o ninguno, retroalimentación precisa (app/unit/retro.py)
-y ediciones por parches (app/unit/parches.py). Con «Completo», el flujo de siempre.
+sola vez, veredicto final, con capturas para el reviewer) o ninguno, retroalimentación precisa (app/unit/retro.py),
+ediciones por parches (app/unit/parches.py), base desde el esqueleto de la plantilla (app/esqueletos.py: la vuelta 1
+adapta un juego que ya funciona) y biblioteca de arreglos (app/unit/arreglos.py: arreglos verificados de otras
+corridas en la retroalimentación). Con «Completo», el flujo de siempre.
+
+Con cualquier método, en «Crea un clásico», lo que falla en una versión y pasa en la siguiente se guarda en la
+biblioteca de arreglos (config/arreglos.jsonl).
 """
 from __future__ import annotations
 
@@ -27,11 +32,11 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import clasicos, config, diseno, lore, marcas, metodos
+from .. import clasicos, config, diseno, esqueletos, lore, marcas, metodos
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
-from . import checks, criterios, evidencia, parches, retro, skills
+from . import arreglos, checks, criterios, evidencia, parches, retro, skills
 from .run import Run
 from .textutil import (
     clean_markdown, clip, diff_rows, extract_html, fmt_duration, fmt_tokens, parse_json_obj,
@@ -79,6 +84,26 @@ TEMPLATE_TECH = (
     "Un único archivo HTML con <canvas> 2D y JavaScript puro, sin recursos externos ni almacenamiento. El juego expone "
     "window.advanceTime(ms), que avanza la lógica en pasos fijos sin esperar en tiempo real y dibuja al final, y "
     "window.render_game_to_text(), que devuelve el estado que se describe abajo sin cambiarlo."
+)
+# Base «esqueleto» (app/esqueletos.py): la vuelta 1 adapta el juego mínimo de la plantilla con parches.
+SKELETON_SYSTEM_NOTE = (
+    "\n\n---\n\nEn esta corrida partes de un esqueleto de la plantilla que ya funciona: el pedido te lo da y te pide "
+    "cambios de buscar y reemplazar desde la primera vuelta. Responde solo con esos bloques, en el formato que te indica."
+)
+SKELETON_INTRO = (
+    "ESQUELETO (game_v0.html): un juego mínimo de esta plantilla que ya funciona: bucle de paso fijo, teclado y táctil, "
+    "pantallas de inicio, juego y fin, HUD, ganchos de prueba y la mecánica central en su forma mínima, con los números "
+    "de las opciones ya puestos."
+)
+SKELETON_TASK = (
+    "ADAPTA EL ESQUELETO AL SPEC con cambios de buscar y reemplazar. Ya cumple casi todos los criterios automáticos: no "
+    "lo reescribas.\n"
+    "- En las zonas «ADAPTA»: el título y las palabras del tema, los textos que ve el jugador, el arte (cambia las figuras "
+    "genéricas por las del tema), los colores de «Estilo» y, si el spec trae «Lore», la historia (HISTORIA).\n"
+    "- Completa la mecánica con las reglas del spec que el esqueleto trae en forma mínima o no trae (busca «PENDIENTE DEL "
+    "SPEC»). Si el spec dice otro número, cámbialo en P.\n"
+    "- No cambies el bucle de paso fijo ni los nombres de los campos de render_game_to_text ni de window.__pruebas: los "
+    "leen las pruebas automáticas.\n\n"
 )
 IMAGES_NOTE = (
     "\n\nCAPTURAS DEL JUEGO: van {n} imagen(es) tomadas por la prueba automática: {which}. Úsalas para juzgar si se ve "
@@ -163,6 +188,21 @@ class Unit:
         self.patch_log: list[dict] = []
         self.retro_log: list[dict] = []
         self.final_verdict: dict | None = None  # con jueces al final: quién juzgó, si aprobó y con cuántas capturas
+        # Base (app/esqueletos.py): «esqueleto» solo en «Crea un clásico»; skeleton: el que se usó y cómo se adaptó.
+        self.base: str = self.method.get("base", "desde_cero") if self.mode == "clasico" else "desde_cero"
+        self.skeleton: dict | None = None
+        self.skeleton_code = ""
+        # Biblioteca de arreglos (app/unit/arreglos.py): lo que falla en cada versión probada, lo que se ofreció, qué se
+        # arregló en la versión siguiente y qué se guardó. version_edits: cómo salió cada versión (parches o archivo).
+        self.library: bool = self.method.get("biblioteca") == "si"
+        self.failing: dict[int, dict] = {}
+        self.syntax_errors: dict[int, list[str]] = {}
+        self.version_edits: dict[int, dict] = {}
+        self.fix_offers: list[dict] = []
+        self.fix_follow: list[dict] = []
+        self.fix_saved: list[str] = []
+        self.fix_discarded: list[dict] = []
+        self.fix_tokens = 0
         self.no_images: set[str] = set()  # modelos que rechazaron las capturas en esta corrida
         self.plan_notes: list[tuple[str, str]] = []   # notas de los agentes que corren tras el planner
         self.round_notes: list[tuple[str, str]] = []  # notas de la vuelta en curso
@@ -715,6 +755,8 @@ class Unit:
         # Con jueces al final o sin jueces, los filtros no juzgan en cada vuelta (los de notas sí corren).
         kinds = ("notes", "gate") if each_round else ("notes",)
         code, version, feedback, failure = "", 0, None, None
+        if self.base == "esqueleto":
+            code = self.load_skeleton()  # la versión 0: la vuelta 1 la adapta con parches
         for rnd in range(1, self.max_rounds + 1):
             self.current_round = rnd
             run.set_status("running", round=rnd, max_rounds=self.max_rounds)
@@ -750,6 +792,7 @@ class Unit:
             run.out(step, f"game_v{rnd}.html")
             test = await self.phase_tester(rnd, spec, code)
             self.tests[rnd] = test["passed"]
+            self.track_fixes(rnd, code, test)
             entry["tester"] = "pasa" if test["passed"] else "falla"
             entry["problems"] = len(test["problems"])
             entry["console_errors"] = len(test["browser"].get("errors") or [])
@@ -758,9 +801,10 @@ class Unit:
             step = run.step(O, "Gate", "tester")
             if not test["passed"]:
                 run.out(step, f"falla ({len(test['problems'])} problema(s)) → developer", ok=False)
-                feedback = test["feedback"] + self.notes_block(plan=False)
+                fixes = self.library_block(rnd)
+                feedback = test["feedback"] + fixes + self.notes_block(plan=False)
                 failure = {"fuente": "tester", "problemas": test["problems"],
-                           "auto": (test.get("criterios") or {}).get("auto") or {}}
+                           "auto": (test.get("criterios") or {}).get("auto") or {}, "arreglos": fixes}
                 continue
             ctx["test"] = test
             if self.judging == "ninguno":
@@ -870,6 +914,102 @@ class Unit:
                 out.append({"src": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
                             "nombre": name, "archivo": path.name})
         return out
+
+    # ── esqueleto y biblioteca de arreglos ──────────────────────────
+    def load_skeleton(self) -> str:
+        """Base «esqueleto»: el juego mínimo de la plantilla con los números de las opciones y los colores del diseño
+        (app/esqueletos.py). Queda como game_v0.html. Si la plantilla no tiene esqueleto, la corrida sigue desde cero."""
+        run = self.run
+        tipo = clasicos.get(self.clasico)
+        code = esqueletos.render(tipo, self.run.request.get("opciones") or None, self.design) if tipo else None
+        step = run.step(O, "Read", "esqueleto")
+        if not code:
+            self.base = "desde_cero"
+            self.issue(O, "sin_esqueleto", f"la plantilla {self.clasico} no tiene esqueleto")
+            run.out(step, "esta plantilla no tiene esqueleto: el developer escribe desde cero", ok=False)
+            return ""
+        info = esqueletos.summary(code)
+        (run.folder / "game_v0.html").write_text(code, encoding="utf-8")
+        self.skeleton = {"plantilla": self.clasico, **info, "adaptado": None}
+        self.skeleton_code = code
+        run.out(step, f"config/esqueletos/{self.clasico}.html · {info['lineas']} líneas · ≈{fmt_tokens(info['tokens'])} "
+                      "tokens · con los números de las opciones → developer", ok=True)
+        return code
+
+    def sensitive_names(self) -> set[str]:
+        """Nombres del usuario o del lore que no pueden ir a la biblioteca: los de la biblia, el título del spec y lo
+        que el usuario escribió a mano (secciones personalizadas y el tema propio)."""
+        spec_file = self.run.folder / "spec.md"
+        spec = spec_file.read_text(encoding="utf-8") if spec_file.exists() else ""
+        return arreglos.sensibles_de_corrida(self.prompt, self.run.request.get("opciones"), self.bible, spec)
+
+    def track_fixes(self, rnd: int, code: str, test: dict) -> None:
+        """Biblioteca de arreglos: anota lo que falló en esta versión (criterios automáticos y errores de consola) y, de
+        lo que falló en la versión probada anterior, qué pasó ahora. Lo arreglado se guarda en config/arreglos.jsonl
+        (solo en «Crea un clásico» y sin el demo), con el cambio que lo arregló."""
+        run = self.run
+        browser = test.get("browser") or {}
+        auto = (self.crit.get(rnd) or {}).get("auto") or {}
+        now = arreglos.fallas(auto, browser.get("errors") or [], self.all_criteria)
+        self.failing[rnd] = now
+        earlier = [v for v in self.failing if v < rnd]
+        if not earlier or not self.failing[max(earlier)]:
+            return
+        prev = max(earlier)
+        offered = {o["para"]: o["arreglos"] for o in self.fix_offers if o["vuelta"] == prev}
+        fixed = [k for k in self.failing[prev] if arreglos.arreglado(k, auto, browser, now)]
+        for key in self.failing[prev]:
+            self.fix_follow.append({"vuelta": prev, "siguiente": rnd, "para": key, "ofrecidos": len(offered.get(key) or []),
+                                    "arreglos": offered.get(key) or [], "arreglado": key in fixed})
+        if not fixed:
+            return
+        saved: list[str] = []
+        demo = str(self.models.get("developer", "")).startswith("demo:") and not arreglos.ACEPTAR_DEMO
+        if self.mode != "clasico" or demo:
+            why = "solo se guardan los de Crea un clásico" if self.mode != "clasico" else "corrida del demo"
+            self.fix_discarded += [{"para": k, "motivo": why} for k in fixed]
+        else:
+            prev_file = run.folder / f"game_v{prev}.html"
+            prev_code = prev_file.read_text(encoding="utf-8") if prev_file.exists() else ""
+            names = self.sensitive_names()
+            for key in fixed:
+                record, why = arreglos.crear(
+                    self.failing[prev][key], plantilla=self.clasico, anterior=prev_code, nuevo=code,
+                    edicion=self.version_edits.get(rnd), criterios=self.all_criteria,
+                    modelo=self.models.get("developer", ""), corrida=run.id, versiones=[prev, rnd],
+                    sintaxis=self.syntax_errors.get(prev), nombres=names)
+                if record and arreglos.guardar(record):
+                    saved.append(record["id"])
+                    self.fix_saved.append(record["id"])
+                else:
+                    self.fix_discarded.append({"para": key, "motivo": why or "ya estaba en la biblioteca"})
+        step = run.step(O, "Fixes", "biblioteca de arreglos")
+        run.out(step, f"{len(fixed)} falla(s) de la versión {prev} se arreglaron en la {rnd} · {len(saved)} guardada(s) en "
+                      "config/arreglos.jsonl", ok=True)
+        for key in fixed[:3]:
+            run.text(O, clip(key.split(":", 1)[1], 110), tone="muted")
+
+    def library_block(self, rnd: int) -> str:
+        """Con `biblioteca: si`: hasta 3 arreglos verificados para lo que falló en esta versión, para el developer."""
+        if not self.library or not self.failing.get(rnd):
+            return ""
+        run = self.run
+        found = arreglos.sugerir(self.clasico, self.failing[rnd], excluir=run.id)
+        by_key: dict[str, list[str]] = {}
+        for s in found:
+            by_key.setdefault(s["para"], []).append(s["registro"]["id"])
+        tokens = sum(s["tokens"] for s in found)
+        for key in self.failing[rnd]:
+            self.fix_offers.append({"vuelta": rnd, "para": key, "arreglos": by_key.get(key, []),
+                                    "tokens": sum(s["tokens"] for s in found if s["para"] == key)})
+        self.fix_tokens += tokens
+        step = run.step(O, "Fixes", "biblioteca de arreglos")
+        if found:
+            run.out(step, f"{len(found)} arreglo(s) para {len(by_key)} de {len(self.failing[rnd])} falla(s) · "
+                          f"≈{fmt_tokens(tokens)} tokens → developer", ok=True)
+        else:
+            run.out(step, f"ningún arreglo para {len(self.failing[rnd])} falla(s) · {arreglos.tamano()} en la biblioteca")
+        return arreglos.bloque(found)
 
     async def final_judges(self, rnd: int, spec: str, code: str, test: dict, ctx: dict) -> bool:
         """Jueces al final: el código ya pasó sus criterios; el reviewer (y los filtros, salvo con solo_reviewer)
@@ -1021,6 +1161,8 @@ class Unit:
                                "nombres": hints[:12], "lineas_mostradas": shown if not full else None,
                                "lineas_codigo": prev_code.count("\n") + 1, "codigo_completo": full})
         user = retro.message(prev_version, failure, items, prev_code, fragment, full)
+        if failure.get("arreglos"):  # biblioteca de arreglos: hasta 3 que funcionaron en otras corridas
+            user += failure["arreglos"].strip("\n") + "\n\n"
         return user + (parches.FORMAT if patches else "Devuelve el archivo HTML completo, con los arreglos."), full
 
     async def apply_patches(self, rnd: int, text: str, user: str, prev_code: str, prev_version: int,
@@ -1032,6 +1174,10 @@ class Unit:
         log = {"vuelta": rnd, "bloques": len(blocks), "aplicado": False, "fallas": [],
                "archivo_completo_pedido": False, "archivo_en_vez_de_parches": False}
         self.patch_log.append(log)
+        if blocks:
+            (run.folder / f"parches_v{rnd}.txt").write_text(
+                "\n\n".join(f"<<<<<<< BUSCAR\n{b['buscar']}\n=======\n{b['reemplazar']}\n>>>>>>> REEMPLAZAR" for b in blocks),
+                encoding="utf-8")
         if not blocks:
             code = extract_html(text)
             if code:
@@ -1041,6 +1187,7 @@ class Unit:
         new_code, failures, how = parches.apply(prev_code, blocks)
         if not failures:
             log["aplicado"] = True
+            self.version_edits[rnd] = {"formato": "parches", "bloques": blocks}
             step = run.step(role, "Patch", f"game_v{prev_version}.html")
             loose = [h for h in how if h != "exacto"]
             run.out(step, f"{len(blocks)} cambio(s) de buscar y reemplazar aplicados"
@@ -1063,12 +1210,25 @@ class Unit:
         self.begin(role)
         # Método de desarrollo: parches desde la vuelta 2, retroalimentación precisa y, sin planner en «Libertad
         # creativa», un plan corto antes del código en la primera llamada.
-        patches = bool(prev_code) and self.method["ediciones"] == "parches"
-        precise = bool(prev_code) and self.method["retroalimentacion"] == "precisa" and failure is not None
+        # Con base «esqueleto», la vuelta que parte de la versión 0 adapta el esqueleto con parches, sea cual sea `ediciones`.
+        skeleton_round = bool(prev_code) and prev_version == 0
+        patches = bool(prev_code) and (self.method["ediciones"] == "parches" or skeleton_round)
+        precise = (bool(prev_code) and not skeleton_round and self.method["retroalimentacion"] == "precisa"
+                   and failure is not None)
         plan_first = not prev_code and not spec
-        system_extra = parches.SYSTEM_NOTE if patches else PLAN_SYSTEM_NOTE if plan_first else ""
+        system_extra = ((SKELETON_SYSTEM_NOTE if skeleton_round else parches.SYSTEM_NOTE) if patches else
+                        PLAN_SYSTEM_NOTE if plan_first else "")
         code_sent = True
-        if precise:
+        if skeleton_round:
+            step = run.step(role, "Read", "game_v0.html (esqueleto)")
+            run.out(step, f"{prev_code.count(chr(10)) + 1} líneas · lo adapta al spec con parches")
+            again = ""
+            if feedback:
+                again = ("Tu respuesta anterior no traía bloques de buscar y reemplazar que se pudieran usar.\n\n"
+                         if feedback.startswith(NO_HTML_FEEDBACK[:40]) else f"{feedback}\n\n")
+            user = (f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n{SKELETON_INTRO}\n"
+                    f"```html\n{prev_code}\n```\n\n{SKELETON_TASK}{again}{parches.FORMAT}")
+        elif precise:
             user, code_sent = self.precise_request(rnd, prev_code, prev_version, failure, patches)
         elif prev_code:
             step = run.step(role, "Read", "feedback")
@@ -1116,6 +1276,10 @@ class Unit:
             run.text(role, "la respuesta no trae un archivo HTML", tone="error")
             self.end(role)
             return ""
+        self.version_edits.setdefault(rnd, {"formato": "archivo"})
+        if skeleton_round and self.skeleton is not None:
+            self.skeleton["adaptado"] = {"vuelta": rnd, "como": "parches" if self.version_edits[rnd]["formato"] == "parches"
+                                         else "archivo completo"}
         name = f"game_v{rnd}.html"
         (run.folder / name).write_text(code, encoding="utf-8")
         if prev_code:
@@ -1139,6 +1303,7 @@ class Unit:
         # 1) Chequeos estáticos (código).
         step = run.step(role, "Bash", f"static-check {name}")
         static = await asyncio.to_thread(checks.static_checks, code, run.folder, rnd)
+        self.syntax_errors[rnd] = list(static["syntax"]["errors"])
         static_only = [p for p in static["problems"] if p not in static["syntax"]["errors"]]
         if static_only:
             run.out(step, f"{len(static_only)} problema(s)", ok=False)
@@ -1558,6 +1723,7 @@ class Unit:
         code = src.read_text(encoding="utf-8")
         dev = self.skills.get("developer") or {"loaded": [], "catalog": []}
         found = skills.footprints(code, skills.all_active())
+        in_skeleton = skills.footprints(self.skeleton_code, skills.all_active()) if self.skeleton_code else {}
         out = {}
         for name, present in sorted(found.items()):
             readers = sorted(r for r, reads in self.skill_reads.items() if any(x["nombre"] == name for x in reads))
@@ -1565,6 +1731,8 @@ class Unit:
                    "leida" if "developer" in readers else
                    "catalogo" if any(s.name == name for s in dev["catalog"]) else "no")
             out[name] = {"presente": present, "developer": how, "leida_por": readers}
+            if self.skeleton_code:  # con base «esqueleto», la huella puede venir del esqueleto y no de la skill
+                out[name]["en_esqueleto"] = bool(in_skeleton.get(name))
         return out
 
     def metrics(self, status: str, error: str | None, clean: bool) -> dict:
@@ -1648,15 +1816,21 @@ class Unit:
                 for a in self.extra
             ],
             "fallbacks": self.fallbacks,
-            # Método de desarrollo (app/metodos.py): los 4 interruptores y quién juzgó con un modelo.
+            # Método de desarrollo (app/metodos.py): los 6 interruptores y quién juzgó con un modelo.
             "metodo": {**self.method, "jueces_activos": metodos.judges(self.method, self.extra)},
             "spec_origen": self.spec_source,
             "jueces_al_final": self.final_verdict,
+            # Base (app/esqueletos.py): desde cero o el esqueleto de la plantilla, con su tamaño y cómo se adaptó.
+            "base": {"tipo": self.base, "esqueleto": self.skeleton},
+            # Biblioteca de arreglos (app/unit/arreglos.py): lo ofrecido, qué pasó en la versión siguiente y lo guardado.
+            "biblioteca": {"activa": self.library, "tamano": arreglos.tamano(), "ofrecidos": self.fix_offers,
+                           "tokens_ofrecidos": self.fix_tokens, "seguimiento": self.fix_follow,
+                           "guardados": self.fix_saved, "descartados": self.fix_discarded},
             "parches": ({"vueltas": len(self.patch_log),
                          "aplicados": sum(1 for p in self.patch_log if p["aplicado"]),
                          "no_aplicaron": sum(1 for p in self.patch_log if p["fallas"]),
                          "archivo_completo_en_vez": sum(1 for p in self.patch_log if p["archivo_en_vez_de_parches"]),
-                         "detalle": self.patch_log} if self.method["ediciones"] == "parches" else None),
+                         "detalle": self.patch_log} if self.method["ediciones"] == "parches" or self.skeleton else None),
             "retroalimentacion_precisa": ({"vueltas": len(self.retro_log),
                                            "con_fragmentos": sum(1 for r in self.retro_log if not r["codigo_completo"]),
                                            "detalle": self.retro_log}

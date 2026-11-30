@@ -1,6 +1,6 @@
 """Métodos de desarrollo (config/metodos.json): cómo trabaja la unidad en una corrida.
 
-Cada método es una combinación de 4 interruptores:
+Cada método es una combinación de 6 interruptores:
 - planner: «si» | «no». Con «no», en «Crea un clásico» el spec lo arma el orquestador con la plantilla y sus
   opciones, sin modelo; en «Libertad creativa» el developer escribe primero un plan corto y luego el código, en
   la misma llamada. Un método puede dar un valor por modo: {"libre": "si", "clasico": "no"}.
@@ -11,6 +11,11 @@ Cada método es una combinación de 4 interruptores:
 - retroalimentacion: «completa» (como hasta hoy) o «precisa» (el developer recibe solo lo que falló y la parte
   del código implicada).
 - ediciones: «archivo_completo» (como hasta hoy) o «parches» (buscar y reemplazar desde la vuelta 2).
+- base: «desde_cero» (como hasta hoy) o «esqueleto»: en «Crea un clásico», el developer parte del esqueleto de la
+  plantilla (config/esqueletos/<tipo>.html, app/esqueletos.py) y lo adapta con parches desde la primera vuelta. En
+  «Libertad creativa» no hay plantilla: siempre vale «desde_cero».
+- biblioteca: «no» o «si»: cuando falla un criterio automático o hay un error de consola, la retroalimentación al
+  developer incluye hasta 3 arreglos verificados de otras corridas (config/arreglos.jsonl, app/unit/arreglos.py).
 
 `resolve` devuelve el método de una corrida con los interruptores ya decididos para su modo; eso es lo que
 guardan request.json y metrics.json. Las corridas anteriores a los métodos cuentan como «Completo».
@@ -26,17 +31,22 @@ SWITCHES: dict[str, tuple[str, ...]] = {
     "jueces": ("cada_vuelta", "al_final", "ninguno"),
     "retroalimentacion": ("completa", "precisa"),
     "ediciones": ("archivo_completo", "parches"),
+    "base": ("desde_cero", "esqueleto"),
+    "biblioteca": ("no", "si"),
 }
 DEFAULT_ID = "completo"
 CUSTOM_ID = "personalizado"
 # El flujo de siempre: lo que vale si falta config/metodos.json o un interruptor.
 COMPLETO = {"id": DEFAULT_ID, "nombre": "Completo", "planner": "si", "jueces": "cada_vuelta",
-            "retroalimentacion": "completa", "ediciones": "archivo_completo", "solo_reviewer": False}
+            "retroalimentacion": "completa", "ediciones": "archivo_completo", "base": "desde_cero", "biblioteca": "no",
+            "solo_reviewer": False}
 SHORT = {
     "planner": {"si": "planner", "no": "sin planner"},
     "jueces": {"cada_vuelta": "jueces en cada vuelta", "al_final": "jueces al final", "ninguno": "sin jueces"},
     "retroalimentacion": {"completa": "retro completa", "precisa": "retro precisa"},
     "ediciones": {"archivo_completo": "archivo completo", "parches": "parches"},
+    "base": {"desde_cero": "desde cero", "esqueleto": "esqueleto"},
+    "biblioteca": {"no": "sin biblioteca", "si": "biblioteca de arreglos"},
 }
 
 
@@ -77,7 +87,7 @@ def load() -> tuple[dict, list[str]]:
         methods.insert(0, {**COMPLETO, "descripcion": "El flujo de hoy.", "personalizado": False})
     if not any(m["personalizado"] for m in methods):
         methods.append({**COMPLETO, "id": CUSTOM_ID, "nombre": "Personalizado",
-                        "descripcion": "Tú mueves los 4 interruptores.", "personalizado": True})
+                        "descripcion": "Tú mueves los 6 interruptores.", "personalizado": True})
     default = str(raw.get("por_defecto") or DEFAULT_ID)
     if default not in {m["id"] for m in methods}:
         warnings.append(f"por_defecto «{default}» no es un método; queda «{DEFAULT_ID}»")
@@ -102,7 +112,8 @@ def _pick(value, mode: str):
 
 def resolve(raw, mode: str = "libre") -> dict:
     """El método de una corrida con los interruptores ya decididos para su modo. `raw`: el id, o
-    {"id": …, y los 4 interruptores si es el personalizado}. Sin método (o uno que no existe): el por defecto."""
+    {"id": …, y los 6 interruptores si es el personalizado}. Sin método (o uno que no existe): el por defecto. En
+    «Libertad creativa», `base` siempre es «desde_cero»."""
     data, _ = load()
     raw = {"id": raw} if isinstance(raw, str) else (raw if isinstance(raw, dict) else {})
     base = next((m for m in data["metodos"] if m["id"] == raw.get("id")), None)
@@ -112,6 +123,8 @@ def resolve(raw, mode: str = "libre") -> dict:
     for key, values in SWITCHES.items():
         value = raw.get(key) if base["personalizado"] else None
         out[key] = value if value in values else _pick(base[key], mode)
+    if mode != "clasico":
+        out["base"] = "desde_cero"  # sin plantilla no hay esqueleto
     solo = raw.get("solo_reviewer") if base["personalizado"] and "solo_reviewer" in raw else base["solo_reviewer"]
     out["solo_reviewer"] = bool(solo) and out["jueces"] == "al_final"
     return out
@@ -124,7 +137,8 @@ def of_run(m: dict) -> dict:
 
 
 def signature(method: dict) -> str:
-    """Los interruptores en pocas palabras: «sin planner · jueces al final (solo reviewer) · retro precisa · parches»."""
+    """Los interruptores en pocas palabras: «sin planner · jueces al final (solo reviewer) · retro precisa · parches ·
+    esqueleto · biblioteca de arreglos». Las corridas anteriores a un interruptor tienen el valor de «Completo»."""
     parts = []
     for key in SWITCHES:
         text = SHORT[key].get(method.get(key) or COMPLETO[key], str(method.get(key)))

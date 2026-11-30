@@ -14,6 +14,11 @@ la herramienta leer_skill si se la ofrecen, o con una línea «LEER_SKILL: nombr
 Métodos de desarrollo (config/metodos.json): sin planner en «Libertad creativa», el developer escribe un plan corto
 antes del código; con parches, la vuelta 2 es un bloque de buscar y reemplazar que arregla el error (con
 `DemoClient.bad_patch = True`, uno que no aplica, para probar el pedido del archivo completo). Acepta imágenes.
+
+Esqueletos (base «esqueleto»): en la vuelta que parte del esqueleto de la plantilla, el developer responde con un
+parche que le pone «Demo · » al título; con `DemoClient.romper_esqueleto = True` también sube las vidas iniciales en 1
+(el criterio vidas-iniciales falla) y, cuando la retroalimentación se lo señala, las devuelve al número del criterio.
+Sirve para probar la biblioteca de arreglos (pruebas/probar_arreglos.py).
 """
 from __future__ import annotations
 
@@ -53,8 +58,51 @@ PLAN = """# Lluvia de meteoritos
 """
 
 
+SKELETON_MARK = "ESQUELETO (game_v0.html)"
+# Citas para los jueces cuando el juego salió de un esqueleto (app/unit/evidencia.py pide que estén en el código).
+SKELETON_QUOTES = ["while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }", "function dibujarHUD() {",
+                   "function empezar() {", "const P = {"]
+
+
+def _anchor(rubric: list[dict], prompt: str, fallbacks: list[str]) -> list[dict]:
+    """Las citas de la rúbrica que no están en lo que recibió el juez se cambian por otras que sí (sin espacios ni
+    mayúsculas, como las compara app/unit/evidencia.py)."""
+    flat = re.sub(r"\s+", "", prompt.lower())
+    alts = [f for f in fallbacks if re.sub(r"\s+", "", f.lower()) in flat]
+    for i, item in enumerate(rubric):
+        if re.sub(r"\s+", "", item["evidencia"].lower()) not in flat and alts:
+            item["evidencia"] = alts[i % len(alts)]
+    return rubric
+
+
+def _patch(pairs: list[tuple[str, str]]) -> str:
+    return "\n".join(f"<<<<<<< BUSCAR\n{a}\n=======\n{b}\n>>>>>>> REEMPLAZAR" for a, b in pairs) + "\n"
+
+
 class DemoClient:
     bad_patch = False  # para probar un parche que no aplica (pruebas/probar_metodos.py)
+    romper_esqueleto = False  # la adaptación del esqueleto sube las vidas iniciales (pruebas/probar_arreglos.py)
+
+    @classmethod
+    def _adapt_skeleton(cls, prompt: str) -> str:
+        """La vuelta 1 con base «esqueleto»: un parche al título (y, para probar, otro que rompe las vidas)."""
+        pairs = []
+        title = re.search(r"^(  titulo: '([^'\n]*)',)$", prompt, re.M)
+        if title:
+            pairs.append((title.group(1), f"  titulo: 'Demo · {title.group(2)}',"))
+        lives = re.search(r"^(  vidas: (\d+),[^\n]*)$", prompt, re.M)
+        if cls.romper_esqueleto and lives:
+            pairs.append((lives.group(1), lives.group(1).replace(f"vidas: {lives.group(2)},", f"vidas: {int(lives.group(2)) + 1},", 1)))
+        return _patch(pairs) if pairs else "Sin cambios."
+
+    @staticmethod
+    def _restore_lives(prompt: str) -> str:
+        """Si lo que falló es [vidas-iniciales], devuelve las vidas del esqueleto al número del criterio."""
+        want = re.search(r"\[vidas-iniciales\][^\n]*?hay (\d+) vidas", prompt)
+        line = re.search(r"^(?:\s*\d+: )?(  vidas: (\d+),[^\n]*)$", prompt, re.M)
+        if not want or not line or line.group(2) == want.group(1):
+            return ""
+        return _patch([(line.group(1), line.group(1).replace(f"vidas: {line.group(2)},", f"vidas: {want.group(1)},", 1))])
 
     def __init__(self, name: str, cfg: dict):
         self.name = name
@@ -137,6 +185,10 @@ class DemoClient:
             fix = any(k in prompt for k in ("CÓDIGO ACTUAL", "QUÉ FALLÓ"))
             if "Devuelve ahora el archivo HTML COMPLETO" in last:
                 return f"```html\n{DemoClient._with_story(game, prompt)}```"  # tras un parche que no aplicó
+            if SKELETON_MARK in prompt and "<<<<<<< BUSCAR" in prompt and not fix:
+                return cls._adapt_skeleton(prompt)  # base «esqueleto»: la vuelta 1 lo adapta con parches
+            if fix and "<<<<<<< BUSCAR" in prompt and cls._restore_lives(prompt):
+                return cls._restore_lives(prompt)
             if fix and "<<<<<<< BUSCAR" in prompt:
                 # Parche: cambia la llamada que no existe por la buena (o, para probar, busca un texto que no está).
                 search = "  dibujarNaveEspacial();" if cls.bad_patch else BUG_TO.strip("\n")
@@ -171,7 +223,7 @@ class DemoClient:
             return json.dumps({
                 "aprobado": True,
                 "puntaje": 8,
-                "rubrica": rubric,
+                "rubrica": _anchor(rubric, prompt, SKELETON_QUOTES),
                 "problemas": ["La dificultad sube lento en los primeros 20 segundos."],
                 "instrucciones": "Opcional: acelerar la aparición de meteoritos al inicio.",
             }, ensure_ascii=False)
@@ -181,13 +233,13 @@ class DemoClient:
                 "aprobado": True,
                 "puntaje": 8,
                 # La rúbrica del playtester, con citas del estado (render_game_to_text) del juego demo.
-                "rubrica": [
+                "rubrica": _anchor([
                     {"punto": "avance", "cumple": True, "evidencia": '"total_meteoros":', "juicio": "hay meteoritos en juego"},
                     {"punto": "dificultad", "cumple": True, "evidencia": '"invulnerable":', "juicio": "hay invulnerabilidad tras un choque"},
                     {"punto": "coherencia", "cumple": True, "evidencia": '"coordenadas":"px del canvas',
                      "juicio": "las posiciones están en px del canvas"},
                     {"punto": "ciclo", "cumple": True, "evidencia": '"escena":', "juicio": "el estado dice en qué escena está"},
-                ],
+                ], prompt, ['"escena":', '"puntos":']),
                 "problemas": ["Al perder la última vida no hay una pausa antes de la pantalla de fin."],
                 "instrucciones": "Opcional: esperar medio segundo antes de mostrar la pantalla de fin.",
             }, ensure_ascii=False)

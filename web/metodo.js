@@ -1,14 +1,16 @@
 "use strict";
 
 // Selector «Método de desarrollo» (config/metodos.json, app/metodos.py): cómo trabaja la unidad en cada juego.
-// Cada método es una combinación de 4 interruptores (planner, jueces, retroalimentación, ediciones). Se elige con
+// Cada método es una combinación de 6 interruptores (planner, jueces, retroalimentación, ediciones, base y
+// biblioteca de arreglos). «base: esqueleto» solo vale en Crea un clásico; en Libertad creativa siempre es desde cero. Se elige con
 // una tarjeta por método, con su línea de explicación; los interruptores están en «avanzado» y, si se mueve
 // alguno, el método pasa a «Personalizado». La elección se guarda en el navegador.
 // Usa h() y readJSON()/writeJSON() de app.js.
 window.Metodo = (() => {
   const KEY = "unidades.metodo";
-  const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones"];
-  const COMPLETO = { planner: "si", jueces: "cada_vuelta", retroalimentacion: "completa", ediciones: "archivo_completo", solo_reviewer: false };
+  const SWITCHES = ["planner", "jueces", "retroalimentacion", "ediciones", "base", "biblioteca"];
+  const COMPLETO = { planner: "si", jueces: "cada_vuelta", retroalimentacion: "completa", ediciones: "archivo_completo",
+    base: "desde_cero", biblioteca: "no", solo_reviewer: false };
   let cfg = { por_defecto: "completo", metodos: [], interruptores: {} };
   let hooks = { mode: () => "libre", onChange: () => {} };
   let choice = { id: "completo" };  // {id} o, en el personalizado, {id, planner, jueces, …, solo_reviewer}
@@ -28,6 +30,7 @@ window.Metodo = (() => {
       const value = base.personalizado ? raw[key] : undefined;
       out[key] = allowed.includes(value) ? value : pick(base[key], mode) ?? COMPLETO[key];
     }
+    if (mode !== "clasico") out.base = "desde_cero";  // sin plantilla no hay esqueleto
     const solo = base.personalizado && "solo_reviewer" in raw ? raw.solo_reviewer : base.solo_reviewer;
     out.solo_reviewer = !!solo && out.jueces === "al_final";
     return out;
@@ -61,9 +64,12 @@ window.Metodo = (() => {
     jueces: { cada_vuelta: "jueces en cada vuelta", al_final: "jueces al final", ninguno: "sin jueces" },
     retroalimentacion: { completa: "retro completa", precisa: "retro precisa" },
     ediciones: { archivo_completo: "archivo completo", parches: "parches" },
+    base: { desde_cero: "desde cero", esqueleto: "esqueleto" },
+    biblioteca: { no: "sin biblioteca", si: "biblioteca de arreglos" },
   };
   function signature(method) {
-    return SWITCHES.map((k) => (SHORT[k][method[k]] || method[k]) + (k === "jueces" && method.solo_reviewer ? " (solo reviewer)" : "")).join(" · ");
+    return SWITCHES.map((k) => (SHORT[k][method[k] ?? COMPLETO[k]] || method[k])
+      + (k === "jueces" && method.solo_reviewer ? " (solo reviewer)" : "")).join(" · ");
   }
   function label(method) {
     return method.id === custom()?.id ? `Personalizado (${signature(method)})` : method.nombre || method.id;
@@ -76,8 +82,10 @@ window.Metodo = (() => {
     const base = def(choice.id);
     if (!base?.personalizado) return { id: choice.id };
     const m = current();
+    // base va como se eligió (en Libertad creativa el servidor la deja en desde cero).
+    const raw = choice.base && Object.keys(cfg.interruptores?.base?.valores || {}).includes(choice.base) ? choice.base : m.base;
     return { id: m.id, planner: m.planner, jueces: m.jueces, retroalimentacion: m.retroalimentacion,
-      ediciones: m.ediciones, solo_reviewer: m.solo_reviewer };
+      ediciones: m.ediciones, base: raw, biblioteca: m.biblioteca, solo_reviewer: m.solo_reviewer };
   }
 
   function save() { writeJSON(KEY, choice); }
@@ -114,6 +122,11 @@ window.Metodo = (() => {
       }
       sel.value = key === "jueces" && now.solo_reviewer ? "al_final+solo" : now[key];
       sel.title = info.ayuda || "";
+      if (key === "base" && hooks.mode() !== "clasico") {
+        // En Libertad creativa no hay plantilla ni esqueleto: se ve, pero no se mueve.
+        sel.disabled = true;
+        sel.title = "Solo en Crea un clásico: en Libertad creativa el developer siempre escribe desde cero.";
+      }
       sel.addEventListener("change", onSwitch);
       field.title = info.ayuda || "";
       field.append(sel);
@@ -135,7 +148,11 @@ window.Metodo = (() => {
 
   function onSwitch() {
     const values = {};
-    for (const sel of document.querySelectorAll("#metodo-switches select")) values[sel.dataset.switch] = sel.value;
+    // La base no se mueve en Libertad creativa: se conserva la que tenía el método para Crea un clásico.
+    const prevBase = choice.base ?? pick(def(choice.id)?.base, "clasico") ?? "desde_cero";
+    for (const sel of document.querySelectorAll("#metodo-switches select")) {
+      values[sel.dataset.switch] = sel.disabled && sel.dataset.switch === "base" ? prevBase : sel.value;
+    }
     const solo = values.jueces === "al_final+solo";
     if (solo) values.jueces = "al_final";
     choice = { id: custom()?.id || "personalizado", ...values, solo_reviewer: solo };

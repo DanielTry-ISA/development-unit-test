@@ -1265,6 +1265,34 @@ function renderCompare(s) {
     mKeys.forEach((k, i) => { if (heads[i + 1]) heads[i + 1].title = byM[k].firma; });
     parts.push(table);
   }
+  // Base (interruptor del método): el developer escribe el juego desde cero o adapta el esqueleto de la plantilla.
+  const byB = s.by_base || {};
+  const bKeys = ["desde_cero", "esqueleto"].filter((k) => byB[k]);
+  if (bKeys.length) {
+    parts.push(groupTable("crea un clásico · base", bKeys.map((k) => [k === "esqueleto" ? "desde el esqueleto" : "desde cero", byB[k]]), [
+      ["corridas", (g) => String(g.runs)],
+      ["aprobadas", (g) => pctOf(g.approved_pct)],
+      ["vueltas", (g) => String(g.avg_rounds ?? "—")],
+      ["criterios cumplidos en la v1", (g) => pctOf(g.criterios_v1_pct)],
+      ["criterios automáticos al final", (g) => pctOf(g.criterios_auto_pct)],
+      ["tokens por juego aprobado", (g) => (g.tokens_por_aprobado == null ? "— (ninguna)" : fmtTok(g.tokens_por_aprobado)), "main"],
+      ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
+    ], "esqueleto: la vuelta 1 adapta un juego mínimo de la plantilla que ya funciona (config/esqueletos); solo las corridas que registran la base; sin demo"));
+  }
+  // Biblioteca de arreglos verificados (config/arreglos.jsonl): ¿lo que falla pasa en la versión siguiente?
+  const lib = s.by_biblioteca || {};
+  const lg = lib.grupos || {};
+  const lKeys = ["con", "sin_coincidencias", "sin"].filter((k) => lg[k]);
+  if (lKeys.length) {
+    const LIB_LABEL = { con: "con biblioteca, con arreglos", sin_coincidencias: "con biblioteca, sin coincidencias", sin: "sin biblioteca" };
+    parts.push(groupTable("biblioteca de arreglos", lKeys.map((k) => [LIB_LABEL[k], lg[k]]), [
+      ["corridas", (g) => String(g.runs)],
+      ["fallas seguidas", (g) => String(g.fallas)],
+      ["arregladas en la versión siguiente", (g) => String(g.arregladas)],
+      ["tasa de arreglo", (g) => pctOf(g.tasa), "main"],
+    ], `cada criterio automático o error de consola que falló en una versión, y si pasó en la siguiente; `
+      + `${lib.tamano ?? 0} arreglos en config/arreglos.jsonl; solo las corridas que registran la biblioteca; sin demo`));
+  }
   const skills = s.by_skills || {};
   const sk = ["con", "sin"].filter((k) => skills[k]);
   if (sk.length) {

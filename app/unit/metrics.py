@@ -89,6 +89,8 @@ def summarize(items: list[dict]) -> dict:
         "by_skills_modo": compare_skill_modes(finished),
         "skills_pedidas": skill_requests(finished),
         "by_metodo": compare_methods(finished),
+        "by_base": compare_base(finished),
+        "by_biblioteca": compare_library(finished),
     }
 
 
@@ -284,6 +286,59 @@ def compare_methods(finished: list[dict]) -> dict:
             "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
         }
     return out
+
+
+def compare_base(finished: list[dict]) -> dict:
+    """«Crea un clásico» desde cero contra el esqueleto de la plantilla (interruptor `base`). Solo las corridas que lo
+    registran; tokens por juego aprobado como en la tabla por método."""
+    out = {}
+    for key in ("desde_cero", "esqueleto"):
+        group = [m for m in finished if m.get("mode") == "clasico" and (m.get("base") or {}).get("tipo") == key]
+        if not group:
+            continue
+        n, approved = len(group), sum(1 for m in group if m.get("approved"))
+        total = sum(m.get("tokens_total", 0) or 0 for m in group)
+
+        def avg(values: list[float], digits: int = 1) -> float | None:
+            values = [v for v in values if v is not None]
+            return round(sum(values) / len(values), digits) if values else None
+
+        out[key] = {
+            "runs": n, "approved": approved, "approved_pct": round(100 * approved / n, 1),
+            "avg_rounds": avg([m.get("rounds", 0) for m in group]),
+            "criterios_auto_pct": avg([(m.get("criterios") or {}).get("pct_auto") for m in group]),
+            "criterios_v1_pct": avg([(m.get("criterios_por_version") or {}).get("1") for m in group]),
+            "avg_tokens": avg([m.get("tokens_total", 0) for m in group], 0),
+            "tokens_por_aprobado": round(total / approved) if approved else None,
+            "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
+        }
+    return out
+
+
+def compare_library(finished: list[dict]) -> dict:
+    """Biblioteca de arreglos: de cada criterio automático o error de consola que falló en una versión, ¿pasó en la
+    versión siguiente? Tres grupos: con arreglos ofrecidos, con la biblioteca encendida pero sin arreglos que ofrecer,
+    y sin biblioteca. Solo las corridas que registran `biblioteca`."""
+    groups: dict[str, dict] = {k: {"runs": set(), "fallas": 0, "arregladas": 0}
+                               for k in ("con", "sin_coincidencias", "sin")}
+    for m in finished:
+        lib = m.get("biblioteca")
+        if not isinstance(lib, dict):
+            continue
+        for f in lib.get("seguimiento") or []:
+            key = ("con" if f.get("ofrecidos") else "sin_coincidencias") if lib.get("activa") else "sin"
+            g = groups[key]
+            g["runs"].add(m.get("run_id"))
+            g["fallas"] += 1
+            g["arregladas"] += 1 if f.get("arreglado") else 0
+    out = {}
+    for key, g in groups.items():
+        if g["fallas"]:
+            out[key] = {"runs": len(g["runs"]), "fallas": g["fallas"], "arregladas": g["arregladas"],
+                        "tasa": round(100 * g["arregladas"] / g["fallas"], 1)}
+    from . import arreglos  # tamaño actual de config/arreglos.jsonl
+    return {"grupos": out, "tamano": arreglos.tamano(),
+            "guardados": sum(len((m.get("biblioteca") or {}).get("guardados") or []) for m in finished)}
 
 
 def skill_requests(finished: list[dict]) -> dict:

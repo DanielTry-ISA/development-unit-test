@@ -748,7 +748,7 @@ El usuario elige **cómo trabaja la unidad** para cada juego, y la unidad mide q
 secuencial, y la investigación dice que repartirla entre muchos agentes suele gastar más sin mejorar el resultado.
 Los métodos son la forma de medirlo con nuestros datos.
 
-Cada método es una combinación de 4 interruptores, en `config/metodos.json`:
+Cada método es una combinación de 6 interruptores, en `config/metodos.json`:
 
 | Interruptor | Valores | Qué cambia |
 |---|---|---|
@@ -756,16 +756,18 @@ Cada método es una combinación de 4 interruptores, en `config/metodos.json`:
 | `jueces` | `cada_vuelta` · `al_final` · `ninguno` | `cada_vuelta`: como hasta hoy, el modelo del tester, el reviewer y los filtros (el playtester) juzgan cada versión que pasa el código. `al_final`: el reviewer y los filtros juzgan **una sola vez**, cuando el código ya pasó sus criterios automáticos, y su veredicto es el final. `ninguno`: aprueba el verificador de código. Fuera de `cada_vuelta`, el tester es solo el verificador de código: no llama a su modelo. |
 | `retroalimentacion` | `completa` · `precisa` | `precisa`: al fallar una vuelta, el developer recibe solo lo que falló (los criterios con lo que midió el navegador, los errores de consola, los bugs o lo que dijo el juez) y la parte del código implicada, sin el spec. Con `archivo_completo` recibe también el código entero, porque tiene que devolverlo. |
 | `ediciones` | `archivo_completo` · `parches` | `parches`: desde la vuelta 2, el developer manda bloques de buscar y reemplazar. Si un parche no aplica, se le pide **una vez** el archivo completo. |
+| `base` | `desde_cero` · `esqueleto` | `esqueleto`: en Crea un clásico, el developer recibe el esqueleto de la plantilla con los números de las opciones ya puestos y lo adapta con parches desde la vuelta 1. En Libertad creativa no hay plantilla: siempre `desde_cero`. Ver [Esqueletos y biblioteca de arreglos](#esqueletos-y-biblioteca-de-arreglos). |
+| `biblioteca` | `no` · `si` | `si`: cuando falla un criterio automático o hay un error de consola, la retroalimentación trae hasta 3 arreglos que ya funcionaron en otras corridas (`config/arreglos.jsonl`). Los arreglos se guardan siempre, con cualquier método. |
 
 Los métodos que vienen:
 
-| Método | planner | jueces | retroalimentación | ediciones | Quién trabaja |
-|---|---|---|---|---|---|
-| **Completo** (por defecto) | sí | en cada vuelta | completa | archivo completo | todos, como hasta hoy |
-| **Un solo developer** | no | ninguno | precisa | parches | el developer y el verificador de código |
-| **Developer + juez final** | no | al final, solo el reviewer | precisa | parches | el developer, el verificador y el reviewer, que mira capturas del juego |
-| **Eficiente** | no en Crea un clásico, sí en Libertad creativa | al final | precisa | parches | el reviewer y el playtester juzgan una vez, al final |
-| **Personalizado** | a mano | a mano | a mano | a mano | lo que digan los interruptores |
+| Método | planner | jueces | retroalimentación | ediciones | base | biblioteca | Quién trabaja |
+|---|---|---|---|---|---|---|---|
+| **Completo** (por defecto) | sí | en cada vuelta | completa | archivo completo | desde cero | no | todos, como hasta hoy |
+| **Un solo developer** | no | ninguno | precisa | parches | esqueleto | no | el developer y el verificador de código |
+| **Developer + juez final** | no | al final, solo el reviewer | precisa | parches | esqueleto | no | el developer, el verificador y el reviewer, que mira capturas del juego |
+| **Eficiente** | no en Crea un clásico, sí en Libertad creativa | al final | precisa | parches | esqueleto | sí | el reviewer y el playtester juzgan una vez, al final |
+| **Personalizado** | a mano | a mano | a mano | a mano | a mano | a mano | lo que digan los interruptores |
 
 **El método por defecto sigue siendo «Completo»**, el comportamiento de siempre: con él, los pedidos de cada rol
 son los mismos de antes. Se cambia con `por_defecto` en `config/metodos.json`.
@@ -796,8 +798,9 @@ son los mismos de antes. Se cambia con `por_defecto` en `config/metodos.json`.
 ### En la interfaz
 
 - **Selector «Método de desarrollo»**, debajo del equipo y antes de **▶ crear juego**, en los dos modos: una
-  tarjeta por método con su línea de explicación. En **avanzado** están los 4 interruptores, con su ayuda al pasar
-  el mouse; si mueves uno, el método pasa a Personalizado. La elección se guarda en el navegador.
+  tarjeta por método con su línea de explicación. En **avanzado** están los 6 interruptores, con su ayuda al pasar
+  el mouse; si mueves uno, el método pasa a Personalizado. La elección se guarda en el navegador. En Libertad
+  creativa, «base» se ve desactivado: no hay plantilla de la que partir.
 - **Panel de agentes:** los roles que no trabajan con el método se ven atenuados, con «no participa con este
   método»; el tester sin su modelo dice «solo verificador de código». También los chips del equipo en Libertad
   creativa. Al abrir una corrida vieja, los paneles toman el método de esa corrida.
@@ -807,8 +810,9 @@ son los mismos de antes. Se cambia con `por_defecto` en `config/metodos.json`.
 
 ### Registro y métricas
 
-- `request.json` y `metrics.json` guardan `metodo`: id, nombre, los 4 interruptores y `solo_reviewer`; en
-  `metrics.json`, también `jueces_activos` (los roles que juzgaron con un modelo).
+- `request.json` y `metrics.json` guardan `metodo`: id, nombre, los 6 interruptores y `solo_reviewer`; en
+  `metrics.json`, también `jueces_activos` (los roles que juzgaron con un modelo). Las corridas anteriores a `base` y
+  `biblioteca` cuentan como desde cero y sin biblioteca.
 - `metrics.json` agrega `spec_origen` (planner, plantilla, plan del developer o idea), `jueces_al_final` (quién
   juzgó, si aprobó, quién no y cuántas capturas vio), `parches` (por vuelta: bloques, si aplicó, por qué no y si
   se pidió el archivo completo) y `retroalimentacion_precisa` (por vuelta: puntos, nombres buscados y líneas
@@ -839,10 +843,13 @@ python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final
 - Al final imprime la tabla por método de esa ejecución. `--demo` lo corre con el modelo demo.
 - **Prueba:** `python -m pruebas.probar_metodos` revisa los interruptores, los parches, la retroalimentación precisa
   y el costo estimado, y corre cada método con el demo en los dos modos (con `--rapido`, sin corridas). Hoy pasa
-  121 de 121 comprobaciones. En Libertad creativa el demo se aprueba en 2 vueltas con todos los métodos: Completo
+  109 de 109 comprobaciones (eran 121: desde que Un solo developer, Developer + juez final y Eficiente parten del
+  esqueleto, sus corridas demo de Crea un clásico se aprueban en la vuelta 1 y no llegan a las comprobaciones de la
+  vuelta 2, que siguen cubiertas en Libertad creativa). En Libertad creativa el demo se aprueba en 2 vueltas con todos los métodos: Completo
   gasta ≈15.900 tokens, Eficiente ≈10.500, Developer + juez final ≈6.900 y Un solo developer ≈3.000. Son tokens
   estimados de respuestas fijas: muestran que cada método llama a quien debe, no cuánto ahorra con un modelo real.
-  En Crea un clásico el demo nunca se aprueba, porque su juego no es el de la plantilla.
+  En Crea un clásico, desde cero el demo nunca se aprueba, porque su juego no es el de la plantilla; con los métodos
+  que parten del esqueleto, el demo solo le cambia el título y se aprueba en la vuelta 1.
 
 **Estado** (29 de noviembre de 2026, noche): las 4 corridas reales con Gemini (laberinto, una por método; planner y
 reviewer `gemini-3.8-flash`, developer `gemini-3.7-flash`, tester y playtester `gemini-3.5-flash-lite`) **no se
@@ -850,6 +857,147 @@ pudieron correr**. La primera, Completo (`20261129-205058-c955`), recibió un 50
 agotado en el planner, y el experimento se detuvo solo. Una prueba de un pedido a `gemini-3.7-flash`, el único
 modelo que necesita Un solo developer, también dio 503. Se gastaron 3 pedidos del cupo. Todavía no hay datos para
 elegir método: el por defecto sigue en Completo.
+
+## Esqueletos y biblioteca de arreglos
+
+Son las dos mejoras de fondo de `resources/mejoras-segun-la-academia.md` (4.3), los equivalentes de la skill de
+plantillas y la skill de depuración de OpenGame: que el developer no escriba cada juego desde cero, y que lo que ya se
+arregló una vez sirva la próxima.
+
+### Esqueletos de código por plantilla
+
+Cada una de las 14 plantillas tiene un **juego mínimo que ya funciona**, en un solo HTML: `config/esqueletos/<tipo>.html`.
+Trae:
+- bucle de paso fijo con acumulador (`while (acumulado >= PASO)`), y `advanceTime` con los mismos pasos;
+- teclado (flechas, WASD, Espacio, Enter, P para pausa) y táctil (el mouse cuenta como un dedo);
+- pantallas de inicio (título, controles e historia), juego (HUD) y fin (puntaje y reintento);
+- `render_game_to_text` con el estado que piden los criterios de la plantilla y `window.__pruebas` con sus funciones
+  de prueba (más `inmortal`);
+- la mecánica central en su forma mínima: el laberinto generado con sus 3 perseguidores (rastro, patrulla y faros), la
+  formación que baja y las picadas, las piezas de 3 en L con cadenas, la física del aterrizaje… Lo que el esqueleto no
+  trae va marcado con `PENDIENTE DEL SPEC` (por ejemplo, el imán de los asteroides);
+- zonas marcadas con `═══ ADAPTA · … ═══` para lo que adapta el developer: **tema y nombres**, **textos que ve el
+  jugador**, **historia del lore**, **colores** (los 7 papeles del editor de diseño) y **arte** (figuras genéricas:
+  círculo, cuadro, rombo, triángulo y hexágono, fáciles de cambiar por las del tema).
+
+**Los espacios `{…}`** se llenan al crear la corrida (`app/esqueletos.py`): los parámetros de las opciones como números
+de JavaScript (`vidas: 3`, `vel_perseguidores: 4.5`), las palabras del tema y el texto de los controles (escapados, dentro
+de cadenas), el título (el nombre del tema) y los colores del diseño elegido o, si no se abrió el editor, la paleta de
+fábrica de la plantilla.
+
+**Propiedad intelectual:** los esqueletos pasan los mismos filtros que los juegos: marcas en el texto visible y
+parecidos con un clásico en todo el código, comentarios y nombres incluidos. No hay bola que come ni fantasmas (el
+jugador del laberinto es un cuadro y los perseguidores, rombos), ni piezas de 4 bloques (son 3 en L y 5 colores), ni
+gemas en columnas, ni plataformas rojas con escaleras.
+
+**Cómo se usa:** con `base: esqueleto` (Un solo developer, Developer + juez final y Eficiente; Completo sigue desde
+cero) y solo en Crea un clásico, el orquestador guarda el esqueleto lleno como `game_v0.html` y la vuelta 1 del developer
+recibe el spec, el esqueleto y el pedido de adaptarlo **con parches**: tema, textos, arte, colores e historia en las
+zonas ADAPTA, y la mecánica que el spec pida y el esqueleto no traiga, sin tocar el bucle ni los nombres del estado. Si
+un parche no aplica, se pide una vez el archivo completo, como siempre. Si la plantilla no tiene esqueleto, la corrida
+sigue desde cero (traba `sin_esqueleto`).
+
+**Prueba:** `python -m pruebas.probar_esqueletos` llena cada esqueleto con Normal + Clásico, el tema por defecto y el
+diseño de fábrica, y revisa las zonas, los ganchos, los espacios, `node --check`, los chequeos estáticos del tester, las
+marcas y los parecidos; después lo corre en el navegador como el tester (4 s en tiempo real, 60 s simulados, fotos y
+partidas de prueba) y exige cero errores de consola y al menos el 80 % de los criterios automáticos. Con
+`--todas-las-opciones` revisa además, sin navegador, las 1.188 combinaciones de dificultad, ritmo, controles y tema.
+
+| Esqueleto | Líneas | ≈ tokens | Criterios automáticos |
+|---|---:|---:|---:|
+| rompe-ladrillos | 326 | 3.580 | 7 de 7 |
+| invasores | 331 | 3.760 | 8 de 8 |
+| asteroides | 322 | 3.550 | 7 de 7 |
+| nave-con-scroll | 321 | 3.710 | 7 de 7 |
+| defensa-antimisiles | 321 | 3.680 | 7 de 7 |
+| tiro-al-blanco | 297 | 3.230 | 7 de 7 |
+| corredor-que-salta | 312 | 3.450 | 7 de 7 |
+| laberinto | 393 | 4.590 | 9 de 9 |
+| cruza-el-camino | 332 | 3.750 | 8 de 8 |
+| serpiente | 286 | 3.240 | 7 de 7 |
+| plataformas | 329 | 3.880 | 7 de 7 |
+| bloques-que-caen | 311 | 3.410 | 7 de 7 |
+| carretera | 284 | 3.220 | 7 de 7 |
+| aterrizaje | 307 | 3.400 | 7 de 7 |
+
+El esqueleto va una sola vez, en el pedido de la vuelta 1 (≈3.200 a 4.600 tokens de entrada); a cambio, la respuesta son
+parches en vez de un archivo de 300 líneas.
+
+**Estado** (30 de noviembre de 2026): una corrida real con Un solo developer en serpiente y developer
+`groq:openai/gpt-oss-120b` (`20261130-114623-660f`) se aprobó en la vuelta 1: una llamada de 7.520 tokens de entrada y
+2.371 de salida, 19 s, 7 de 7 criterios automáticos y el parche aplicado a la primera. El modelo cambió poco (el dibujo
+del tren). La misma corrida con `gemini:gemini-3.7-flash` dio 503 y no se reintentó. Es una sola corrida: falta compararlo
+con «desde cero» en el experimento.
+
+Los 14 cumplen el **100 %** de sus criterios automáticos en las últimas corridas del banco (3 seguidas de los 14). Los
+juegos usan azar, así que un criterio puede fallar alguna vez: en las primeras corridas fallaron uno de plataformas (una
+bellota caía donde aparece el jugador) y uno de cruza el camino (los autos y los botes saltaban al dar la vuelta a la
+pantalla); los dos están corregidos.
+
+**Pendiente: que los esqueletos crezcan con la experiencia.** No está automatizado. La propuesta:
+1. Después de cada corrida **aprobada** con `base: esqueleto`, guardar el diff entre `game_v0.html` y la versión final,
+   separado por zonas: lo de las zonas ADAPTA es propio de ese juego; lo de fuera (mecánica, `PENDIENTE DEL SPEC`,
+   estado) es candidato a mejorar el esqueleto.
+2. Cuando el mismo cambio fuera de las zonas ADAPTA aparece en 3 o más corridas aprobadas de la misma plantilla, con
+   modelos distintos, proponerlo como parche del esqueleto, sin textos del usuario ni del lore y con los filtros de
+   marcas y parecidos.
+3. Aplicarlo solo si `python -m pruebas.probar_esqueletos --plantillas <tipo> --todas-las-opciones` sigue pasando, y
+   dejarlo para que una persona lo revise y lo suba (un commit por esqueleto), nunca en caliente durante una corrida.
+
+### Biblioteca de arreglos verificados
+
+**Qué se guarda:** cada vez que, en una corrida de Crea un clásico, un criterio automático o un error de consola falla en
+una versión y pasa en la siguiente versión probada, se agrega una línea a `config/arreglos.jsonl` (`app/unit/arreglos.py`):
+
+| Campo | Qué es |
+|---|---|
+| `plantilla` | el tipo de clásico |
+| `tipo`, `criterio`, `clase` | criterio (su id y su tipo: inicio, siempre, tiempo, accion o texto) o error (clase: ReferenceError, SyntaxError…) |
+| `firma` | en los errores, el mensaje sin nombres propios del código, números ni líneas: «ReferenceError: ‹x› is not defined» |
+| `parche` | el cambio que lo arregló: los bloques de buscar y reemplazar que tocan lo que falló o, si fue un archivo completo, los trozos del diff alrededor (el de un error de sintaxis, cerca de su línea), hasta 1.800 caracteres |
+| `modelo`, `fecha`, `corrida`, `versiones` | de dónde salió |
+| `verificado` | `true`: el criterio o el error pasó de verdad en la versión siguiente |
+
+Si nada del cambio toca lo que falló (otros nombres, otras líneas), no se guarda: pudo arreglarse de rebote.
+
+**Privacidad y propiedad intelectual:** solo corridas de Crea un clásico y nunca las del demo. Del parche se quitan los
+textos que ve el jugador (cadenas con palabras, el título y el texto del HTML → «texto») y los nombres del usuario o del
+lore (los de la biblia, el título del spec y lo escrito a mano, también dentro de nombres de variables → «nombre»); las
+cadenas de código (`'juego'`, `'#ff8800'`, `'ArrowLeft'`, `'bold 16px monospace'`) se quedan. Después, el registro pasa
+por el filtro de marcas y por los parecidos de su plantilla: si encuentra algo, no se guarda. Un arreglo igual a otro ya
+guardado no se repite.
+
+**Siembra:** `python -m pruebas.sembrar_arreglos --guardar` recorre runs/. Hoy hay 20 corridas de Crea un clásico con un
+modelo real y 12 pares de versiones probadas seguidas; en 2 algo pasó de fallar a pasar, y los 2 quedaron sembrados:
+`SyntaxError: Unexpected identifier ‹x›` en invasores y `SyntaxError: Unexpected token ‹x›` en cruza el camino. Los dos
+son el mismo problema: una respuesta cortada que, al continuar, volvió a empezar el archivo (`<!DOCTYPE html>` pegado a
+mitad del script), y el arreglo fue quitar lo pegado. Las demás fallas de esas corridas las encontró el modelo del tester,
+no un criterio automático ni la consola, y no cuentan.
+
+**Uso:** con `biblioteca: si` (Eficiente; también en Libertad creativa, donde busca por firma de error y por criterio),
+cuando el verificador de código falla, la retroalimentación al developer termina con «ARREGLOS QUE FUNCIONARON ANTES»:
+hasta 3, como diffs cortos (no como bloques de BUSCAR, para que no los copie como parches), en este orden:
+1. misma plantilla y mismo criterio (o misma firma de error);
+2. el mismo criterio en otra plantilla, o la misma firma;
+3. el mismo tipo de criterio, o la misma clase de error.
+
+Va uno por falla en cada nivel antes de repetir una falla. Cada arreglo se recorta a ≈180 tokens y el bloque no pasa
+de ≈600. No se ofrecen arreglos de la misma corrida. En el panel del orquestador aparece «Fixes · biblioteca de
+arreglos» con cuántos se ofrecieron, y otro cuando algo se arregla y se guarda.
+
+**Medición:** `metrics.json` guarda `biblioteca`: si estaba activa, el tamaño de la biblioteca, qué arreglos se
+ofrecieron para cada falla (`ofrecidos`), el **seguimiento** de cada falla (si pasó en la versión siguiente y cuántos
+arreglos tenía) y lo guardado o descartado. La pestaña de métricas muestra la tabla **biblioteca de arreglos**: la tasa
+de arreglo **con biblioteca** (fallas con arreglos ofrecidos), **con biblioteca, sin coincidencias** y **sin
+biblioteca**, y la tabla **crea un clásico · base** (desde cero contra esqueleto: aprobadas, vueltas, criterios en la v1
+y al final, tokens por juego aprobado). `metrics.json` también guarda `base` (el esqueleto usado, su tamaño y si se
+adaptó con parches) y, en `huellas`, si la huella de cada skill ya venía en el esqueleto.
+
+**Prueba:** `python -m pruebas.probar_arreglos` revisa los interruptores, las firmas, el parche que se guarda, el
+anonimizado, los filtros, la búsqueda por niveles con su tope, la siembra y las tablas, y corre 4 corridas demo en el
+laberinto con la biblioteca en un archivo temporal: Un solo developer desde el esqueleto, Completo desde cero, una corrida
+sin biblioteca donde la v1 rompe las vidas y la v2 las arregla (se guarda el arreglo) y la misma con biblioteca (la v2
+recibe ese arreglo y metrics.json lo registra).
 
 ## Agregar agentes
 
@@ -932,6 +1080,9 @@ La sección **corridas** de la interfaz resume:
   leen los agentes, por rol y por plantilla, y cuáles nunca;
 - **por método** (ver [Métodos de desarrollo](#métodos-de-desarrollo)): corridas, aprobadas, vueltas, criterios
   automáticos, tokens y **tokens por juego aprobado**, la métrica principal para elegir método;
+- **crea un clásico · base** y **biblioteca de arreglos** (ver [Esqueletos y biblioteca de
+  arreglos](#esqueletos-y-biblioteca-de-arreglos)): desde cero contra el esqueleto, y la tasa de arreglo con
+  biblioteca y sin ella;
 - **por modo:** Libertad creativa contra Crea un clásico, con las mismas medidas;
 - **por plantilla:** corridas, aprobadas, vueltas y tokens de cada tipo de clásico, y cuántas veces se
   editó la plantilla.
@@ -1150,7 +1301,8 @@ app/
   diseno.py               lee y valida el diseño visual de Crea un clásico (config/diseno.json)
   lore.py                 lore desde textos del usuario: partes, biblia, costo y chequeo de copia
   estimar.py              costo estimado de la próxima corrida con los datos reales de runs/
-  metodos.py              métodos de desarrollo: los 4 interruptores y quién participa (config/metodos.json)
+  metodos.py              métodos de desarrollo: los 6 interruptores y quién participa (config/metodos.json)
+  esqueletos.py           esqueletos de código por plantilla: los llena con las opciones y el diseño (config/esqueletos/)
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
     openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
@@ -1163,6 +1315,7 @@ app/
     skills.py             skills de cada rol: fijas, catálogo, leer_skill y huellas
     parches.py            ediciones por parches: bloques de buscar y reemplazar
     retro.py              retroalimentación precisa: lo que falló y la parte del código implicada
+    arreglos.py           biblioteca de arreglos verificados: guardar, anonimizar, filtrar y ofrecer
     checks.py             pruebas del tester (estáticas + navegador)
     browser_check.py      script de Playwright que corre en un proceso aparte
     criterios.py          criterios de aceptación de las plantillas: spec, evaluación automática y %
@@ -1173,6 +1326,8 @@ config/                   unit.json (unidad), metodos.json (métodos de desarrol
                           del prompt y su ayuda), clasicos.json (plantillas), diseno.json (épocas,
                           paletas y reglas del diseño visual) y marcas.json (lista simple de marcas
                           para avisar)
+  esqueletos/             un juego mínimo que ya funciona por plantilla (<tipo>.html), con espacios {…}
+  arreglos.jsonl          biblioteca de arreglos verificados: una línea por arreglo (se versiona)
 skills/                   skills por capa (usuario, plataforma, comunidad)
 web/                      interfaz (HTML, CSS y JS sin build); diseno.js y diseno.css son el diseño visual,
                           opciones.js y opciones.css la vista «Rápido», lore.js y lore.css el panel de lore,
@@ -1181,7 +1336,9 @@ pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus 
                           de referencia, reevaluar.py (vuelve a evaluar corridas guardadas, sin API),
                           revisar.py (llama solo al reviewer sobre una corrida guardada),
                           experimento_skills.py (corre plantillas en varios modos de skills),
-                          experimento_metodos.py (compara métodos de desarrollo) y probar_metodos.py
+                          experimento_metodos.py (compara métodos de desarrollo), probar_metodos.py,
+                          probar_esqueletos.py (los 14 esqueletos en el navegador), probar_arreglos.py
+                          (base y biblioteca, con corridas demo) y sembrar_arreglos.py (siembra desde runs/)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```
