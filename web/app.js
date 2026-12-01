@@ -1222,6 +1222,19 @@ function tile(k, v, s) {
   return el;
 }
 
+// Celda de costo de una corrida: el equivalente con Claude y, si la corrida usó proveedores de pago, el costo real.
+function costCell(m) {
+  const td = h("td", "num", m.claude_cost_usd_est != null ? `US$${m.claude_cost_usd_est.toFixed(3)}` : "—");
+  if (m.costo_real_usd != null) {
+    td.textContent += ` · real ${fmtCost(m.costo_real_usd)}`;
+    const d = m.tokens_detalle || {};
+    td.title = `costo real con los precios de config/providers.json · entrada sin caché ${fmtTok(d.entrada_sin_cache || 0)}`
+      + ` · escritura en caché ${fmtTok(d.escritura_cache || 0)} · lectura de caché ${fmtTok(d.lectura_cache || 0)}`
+      + ` · salida ${fmtTok(d.salida || 0)}`;
+  }
+  return td;
+}
+
 function renderSummary(s) {
   const pct = (x) => (x == null ? "—" : `${x}%`);
   const box = $("#summary");
@@ -1236,6 +1249,11 @@ function renderSummary(s) {
     tile("≈ costo con Claude", s.avg_claude_cost_usd == null ? "—" : `US$${s.avg_claude_cost_usd.toFixed(3)}`,
       "mismos tokens · Opus/Sonnet/Haiku 5.5"),
   );
+  // Costo real: solo las corridas con proveedores de pago (precios de config/providers.json), caché incluida.
+  if (s.real_cost_runs) {
+    box.append(tile("costo real por corrida", fmtCost(s.avg_real_cost_usd),
+      `${s.real_cost_runs} corrida(s) con proveedores de pago · caché incluida`));
+  }
   const roles = $("#roles");
   roles.textContent = "";
   if (!s.finished) {
@@ -1277,6 +1295,7 @@ function groupTable(title, columns, rows, note) {
 }
 
 const pctOf = (x) => (x == null ? "—" : `${x}%`);
+const fmtCost = (x) => (x == null ? "—" : `US$${x < 0.1 ? x.toFixed(4) : x.toFixed(2)}`);
 const GROUP_ROWS = [
   ["corridas", (g) => String(g.runs)],
   ["aprobadas", (g) => pctOf(g.approved_pct)],
@@ -1296,6 +1315,13 @@ function renderCompare(s) {
   const byM = s.by_metodo || {};
   const mKeys = Object.keys(byM);
   if (mKeys.length) {
+    // Costo real (proveedores de pago, precios de config/providers.json): solo si alguna corrida del método lo tiene.
+    const paid = mKeys.some((k) => byM[k].costo_corridas);
+    const costRows = paid ? [
+      ["costo real promedio", (g) => (g.costo_corridas ? `${fmtCost(g.costo_promedio)} (${g.costo_corridas})` : "—")],
+      ["costo por juego aprobado", (g) => (!g.costo_corridas ? "—" : g.costo_por_aprobado == null ? "— (ninguna)"
+        : fmtCost(g.costo_por_aprobado)), "main"],
+    ] : [];
     const table = groupTable("por método", mKeys.map((k) => [byM[k].nombre, byM[k]]), [
       ["corridas", (g) => String(g.runs)],
       ["aprobadas", (g) => pctOf(g.approved_pct)],
@@ -1303,9 +1329,12 @@ function renderCompare(s) {
       ["criterios automáticos cumplidos", (g) => pctOf(g.criterios_auto_pct)],
       ["tokens promedio", (g) => fmtTok(g.avg_tokens)],
       ["tokens por juego aprobado", (g) => (g.tokens_por_aprobado == null ? "— (ninguna)" : fmtTok(g.tokens_por_aprobado)), "main"],
+      ...costRows,
       ["tiempo", (g) => (g.avg_duration_s == null ? "—" : fmtDur(g.avg_duration_s))],
     ], "tokens por juego aprobado: todos los tokens de las corridas terminadas del método, aprobadas o no, divididos por "
-      + "las aprobadas; solo las corridas que registran el método; sin demo. Compara con el mismo modelo y las mismas plantillas.");
+      + "las aprobadas; solo las corridas que registran el método; sin demo. Compara con el mismo modelo y las mismas plantillas."
+      + (paid ? " Costo real: con los precios de config/providers.json, caché incluida; solo las corridas con proveedores "
+        + "de pago (entre paréntesis, cuántas); costo por juego aprobado = todo lo gastado ÷ las aprobadas." : ""));
     const heads = table.querySelectorAll("thead th");
     mKeys.forEach((k, i) => { if (heads[i + 1]) heads[i + 1].title = byM[k].firma; });
     parts.push(table);
@@ -1509,7 +1538,7 @@ function renderTable(runs) {
       h("td", clean[1], clean[0]),
       h("td", "num", m.tokens_total != null ? fmtTok(m.tokens_total) : "—"),
       skillsCell(m),
-      h("td", "num", m.claude_cost_usd_est != null ? `US$${m.claude_cost_usd_est.toFixed(3)}` : "—"),
+      costCell(m),
       h("td", "num", m.duration_s != null ? fmtDur(m.duration_s) : "—"),
       issuesTd,
       actions,

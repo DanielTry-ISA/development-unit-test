@@ -79,6 +79,9 @@ def summarize(items: list[dict]) -> dict:
         "avg_tokens": avg([m.get("tokens_total", 0) for m in finished]),
         "avg_duration_s": avg([m.get("duration_s", 0) for m in finished]),
         "avg_claude_cost_usd": avg([m.get("claude_cost_usd_est", 0) for m in finished], 4),
+        # Costo real (precios de config/providers.json): solo las corridas con proveedores de pago.
+        "avg_real_cost_usd": avg([m["costo_real_usd"] for m in finished if m.get("costo_real_usd") is not None], 4),
+        "real_cost_runs": sum(1 for m in finished if m.get("costo_real_usd") is not None),
         "tokens_by_role": roles,
         "top_issues": issues.most_common(6),
         "by_skills": compare_skills(finished),
@@ -256,7 +259,9 @@ def compare_methods(finished: list[dict]) -> dict:
     """Corridas por método de desarrollo (config/metodos.json), en el orden de la configuración; el personalizado,
     por sus interruptores. Solo las que registran el método: las anteriores corrieron el flujo completo, pero con
     otros criterios y otro reviewer, y no se mezclan. La métrica principal es **tokens por juego aprobado**: todos
-    los tokens de las corridas terminadas del método (aprobadas o no) divididos por las aprobadas."""
+    los tokens de las corridas terminadas del método (aprobadas o no) divididos por las aprobadas. Con proveedores de pago
+    (precios de config/providers.json), también el **costo real** promedio y el **costo por juego aprobado**, con la
+    misma cuenta pero solo con las corridas que tienen costo real."""
     groups: dict[str, list[dict]] = {}
     for m in finished:
         if isinstance(m.get("metodo"), dict) and m["metodo"].get("id"):
@@ -284,8 +289,22 @@ def compare_methods(finished: list[dict]) -> dict:
             "avg_tokens": avg([m.get("tokens_total", 0) for m in group], 0),
             "tokens_por_aprobado": round(total / approved) if approved else None,
             "avg_duration_s": avg([m.get("duration_s", 0) for m in group]),
+            **real_cost(group),
         }
     return out
+
+
+def real_cost(group: list[dict]) -> dict:
+    """Costo real de un grupo de corridas: promedio y por juego aprobado (todo lo gastado, aprobadas o no, dividido por
+    las aprobadas), solo con las corridas que tienen costo real (proveedores con precio en config/providers.json)."""
+    paid = [m for m in group if m.get("costo_real_usd") is not None]
+    if not paid:
+        return {"costo_corridas": 0, "costo_promedio": None, "costo_por_aprobado": None}
+    spent = sum(m["costo_real_usd"] for m in paid)
+    approved = sum(1 for m in paid if m.get("approved"))
+    return {"costo_corridas": len(paid), "costo_promedio": round(spent / len(paid), 4),
+            "costo_por_aprobado": round(spent / approved, 4) if approved else None,
+            "costo_incompleto": sum(1 for m in paid if not (m.get("costo_real") or {}).get("completo", True))}
 
 
 def compare_base(finished: list[dict]) -> dict:

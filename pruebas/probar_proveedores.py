@@ -18,6 +18,9 @@
    vacía), max_completion_tokens, la temperatura que se quita si el modelo la rechaza, los tokens de razonamiento y de
    su caché, herramientas, imágenes, 429 (límite o sin saldo) y 503, y una corrida con el orquestador. Con Groq el
    pedido sigue siendo el de siempre.
+5. Costo real (app/precios.py, precios de config/providers.json): cada pedido con su precio y su caché (y el tramo de
+   Haiku sobre 100.000 tokens), metrics.json (costo_real_usd, costo_real por rol, tokens_detalle) contra la cuenta a mano
+   pedido por pedido, el demo sin costo real y la tabla por método (costo promedio y por juego aprobado).
 
 La API simulada valida lo que la de verdad rechaza (temperature, más de 4 marcas de caché, bloques de texto vacíos, un
 pedido que termina en el asistente, herramientas sin su respuesta o sin el razonamiento que las precedió) y simula la
@@ -324,9 +327,15 @@ def request_pieces() -> None:
           "sistema en 2 bloques: lo estable del rol y sus skills con cache_control; lo de la vuelta, después y sin marca")
     content = p["messages"][0]["content"]
     check(len(content) == 2 and content[0]["text"] == head and content[0].get("cache_control")
-          and content[1].get("cache_control") and user_text(p) == user,
-          "primer mensaje: el spec en su bloque con cache_control y el resto con la marca del final; el texto es el mismo")
-    check(marks_of(p) == 3, f"3 marcas de caché (máximo 4): {marks_of(p)}")
+          and "cache_control" not in content[1] and user_text(p) == user,
+          "primer mensaje: el spec en su bloque con cache_control y el resto sin marca; el texto es el mismo")
+    check(marks_of(p) == 2, f"un pedido suelto: 2 marcas (sistema y spec), sin la del final, que solo pagaría la "
+                            f"escritura: {marks_of(p)}")
+    follow = [{"role": "user", "content": user}, {"role": "assistant", "content": "parte 1"},
+              {"role": "user", "content": "Continúa."}]
+    pf = c.request("claude-sonnet-5-5", system, follow, max_tokens=16000, cache={"sistema": len(fixed), "usuario": len(head)})
+    check(pf["messages"][-1]["content"][-1].get("cache_control") and marks_of(pf) == 3,
+          "una continuación o un reintento: también la marca del final, para que lo relea el pedido siguiente")
     check("temperature" not in p and "thinking" not in p and p.get("output_config") == {"effort": "medium"}
           and p["max_tokens"] == 16000, "sin temperature (los modelos 5.5 no la aceptan); el esfuerzo del rol va en "
           "output_config; el razonamiento, el adaptativo del modelo")
@@ -335,8 +344,8 @@ def request_pieces() -> None:
                   max_tokens=16000, cache={"sistema": len(fixed), "usuario": [len(head), len(skeleton)]})
     content = p["messages"][0]["content"]
     check([b["text"] for b in content] == [head, skeleton[len(head):], "ADAPTA EL ESQUELETO"]
-          and all(b.get("cache_control") for b in content) and marks_of(p) == 4,
-          "con el esqueleto: el spec y el esqueleto, cada uno con su marca (4 en total)")
+          and content[0].get("cache_control") and content[1].get("cache_control") and marks_of(p) == 3,
+          "con el esqueleto: el spec y el esqueleto, cada uno con su marca (3 en total)")
     p = c.request("claude-haiku-5-5", system, [{"role": "user", "content": user}], max_tokens=4096)
     check(len(p["system"]) == 1 and p["system"][0]["text"] == system and p["system"][0].get("cache_control")
           and len(p["messages"][0]["content"]) == 1, "sin partes estables: todo el sistema con la marca y el mensaje entero")
@@ -358,6 +367,9 @@ def request_pieces() -> None:
     check(p["tools"] == [{"name": "leer_skill", "description": "Devuelve una skill.",
                           "input_schema": tool["function"]["parameters"]}] and p["tool_choice"] == {"type": "none"},
           "leer_skill en el formato de Anthropic (name, description, input_schema) y tool_choice none")
+    first = c.request("claude-sonnet-5-5", system, [{"role": "user", "content": user}], max_tokens=4096, tools=[tool])
+    check(first["messages"][0]["content"][-1].get("cache_control"),
+          "con herramientas, el primer pedido ya marca su final: las rondas de leer_skill lo releen")
     asst, answers = p["messages"][1], p["messages"][2]
     check([b["type"] for b in asst["content"]] == ["tool_use", "tool_use"] and asst["content"][0]["input"] == {"nombre": "x"}
           and len(p["messages"]) == 3 and [b["tool_use_id"] for b in answers["content"]] == ["toolu_a", "toolu_b"],
@@ -621,7 +633,8 @@ async def orchestrator_runs() -> None:
               f"Developer + juez final · serpiente: el reviewer (Haiku) recibe {len(images)} captura(s) como imágenes")
         skel = fake.requests("developer")[:1]
         content = skel[0]["body"]["messages"][0]["content"] if skel else []
-        check(len(content) == 3 and content[1]["text"].startswith("ESQUELETO") and all(b.get("cache_control") for b in content),
+        check(len(content) == 3 and content[1]["text"].startswith("ESQUELETO") and content[0].get("cache_control")
+              and content[1].get("cache_control") and "cache_control" not in content[2],
               "la vuelta del esqueleto marca el spec y el esqueleto para la caché")
 
         fake.log.clear()
@@ -633,8 +646,9 @@ async def orchestrator_runs() -> None:
         dev = fake.requests("developer")
         cont = [e for e in dev if len(e["body"]["messages"]) > 1]
         check(m["approved"] and cont and any(i["kind"] == "respuesta_cortada" for i in m["issues"])
-              and all(e["usage"]["read"] > 0 for e in cont),
-              "una respuesta cortada (max_tokens) se continúa, y la continuación lee el pedido anterior de la caché")
+              and all(e["usage"]["read"] > 0 and e["body"]["messages"][-1]["content"][-1].get("cache_control") for e in cont),
+              "una respuesta cortada (max_tokens) se continúa: la continuación lee el sistema y el spec de la caché y marca "
+              "su final para la siguiente")
 
         fake.log.clear()
         delays = orchestrator.RETRY_DELAYS
@@ -838,6 +852,95 @@ async def openai_runs(with_runs: bool) -> None:
               "Completo · libre con OpenAI (skills bajo demanda): aprobado, con max_completion_tokens y la herramienta")
         reads = [r for role in ("planner", "developer") for r in m["skills"][role]["leidas"]]
         check(reads and all(r["via"] == "herramienta" for r in reads), f"leen skills con la herramienta ({len(reads)})")
+        real = m.get("costo_real") or {}
+        check((m.get("costo_real_usd") or 0) > 0 and real.get("completo") and len(real.get("precios_por_verificar")) == 2
+              and m["tokens_detalle"]["razonamiento"] > 0 and m["tokens"]["developer"].get("reasoning", 0) > 0,
+              f"metrics.json: costo real US${m.get('costo_real_usd')} con los precios POR VERIFICAR de GPT-6 Sol y Luna, "
+              "y los tokens de razonamiento aparte")
+
+
+# ── 5. costo real ─────────────────────────────────────────────────────
+async def cost_runs(with_runs: bool) -> None:
+    print("5. costo real", flush=True)
+    from app import precios
+    haiku = precios.find("anthropic:claude-haiku-5-5")
+    cost = precios.call_cost(haiku, input_tokens=10_000, output_tokens=1_000, cache_write=2_000, cache_read=5_000)
+    check(abs(cost - (3_000 * 0.10 + 2_000 * 0.125 + 5_000 * 0.01 + 1_000 * 0.50) / 1e6) < 1e-12,
+          "Haiku 5.5: entrada sin caché, escritura (1,25×), lectura (0,1×) y salida, cada una con su precio")
+    long = precios.call_cost(haiku, input_tokens=150_000, output_tokens=1_000)
+    check(abs(long - (150_000 * 0.50 + 1_000 * 2.50) / 1e6) < 1e-12,
+          "Haiku 5.5 con más de 100.000 tokens de entrada en el pedido: US$0,50 / 2,50")
+    opus, sonnet = precios.find("anthropic:claude-opus-5-5"), precios.find("anthropic:claude-sonnet-5-5")
+    check((opus["entrada"], opus["salida"], opus["lectura_cache"]) == (4.0, 20.0, 0.20)
+          and (sonnet["entrada"], sonnet["salida"], sonnet["lectura_cache"]) == (2.0, 10.0, 0.10)
+          and (haiku["entrada"], haiku["salida"]) == (0.10, 0.50), "precios de config/providers.json: Opus 4/20 (caché "
+                                                                    "0,20), Sonnet 2/10 (caché 0,10), Haiku 0,10/0,50")
+    sol, luna = precios.find("openai:gpt-6-sol-2026-09-15"), precios.find("openai:gpt-6-luna")
+    check(sol and sol["nombre"] == "GPT-6 Sol" and sol.get("por_verificar") and (sol["entrada"], sol["salida"]) == (2.0, 10.0)
+          and luna and (luna["entrada"], luna["salida"]) == (0.10, 0.50) and precios.find("openai:gpt-4o") is None,
+          "OpenAI por patrón de id: GPT-6 Sol 2/10 y Luna 0,10/0,50, por verificar; otro modelo, sin precio")
+    check(precios.find("groq:openai/gpt-oss-120b") is None and precios.find("groq:openai/gpt-oss-120b", reference=True)
+          and precios.find("gemini:gemini-3.8-flash") is None,
+          "Groq y Gemini (planes gratis) no tienen costo real; Groq pago queda solo como referencia de los planes")
+    if not with_runs:
+        return
+    from app import main as server
+    from app.main import RunRequest
+    from app.unit import metrics
+    os.environ.setdefault("ANTHROPIC_API_KEY", "clave-de-prueba-sin-red")
+    fake = FakeAnthropic()
+    simulated(server.registry.clients["anthropic"], fake)
+    with temp_runs():
+        run, m = await run_simulated(free_request(agents=["playtester"]))
+        priced = [(precios.find("anthropic:" + e["body"]["model"]), e["usage"]) for e in fake.requests()]
+        expected = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"],
+                                         cache_write=u["write"], cache_read=u["read"]) for p, u in priced)
+        flat = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"])
+                   for p, u in priced)
+        check(m["costo_real_usd"] is not None and abs(m["costo_real_usd"] - expected) < 1e-4 and m["costo_real"]["completo"]
+              and set(m["costo_real"]["por_rol"]) == {"planner", "developer", "tester", "reviewer", "playtester"},
+              f"metrics.json: costo real US${m['costo_real_usd']:.4f}, el mismo que da la cuenta a mano pedido por pedido, "
+              "y por rol")
+        d = m["tokens_detalle"]
+        sums = {k: sum(u[k] for _, u in priced) for k in ("input", "write", "read", "output")}
+        check(d == {"entrada_sin_cache": sums["input"], "escritura_cache": sums["write"], "lectura_cache": sums["read"],
+                    "salida": sums["output"], "razonamiento": 0},
+              f"metrics.json → tokens_detalle: entrada {d['entrada_sin_cache']}, escritura {d['escritura_cache']}, "
+              f"lectura {d['lectura_cache']}, salida {d['salida']}")
+        check(m["tokens"]["developer"].get("cache_read", 0) > 0 and m["tokens"]["developer"].get("cache_write", 0) > 0
+              and m["tokens_total"] == sums["input"] + sums["write"] + sums["read"] + sums["output"],
+              "por rol también van la escritura y la lectura de caché; tokens_total sigue siendo toda la entrada + la salida")
+        dev = [(p, u) for (p, u), e in zip(priced, fake.requests()) if e["role"] == "developer"]
+        dev_cache = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"],
+                                          cache_write=u["write"], cache_read=u["read"]) for p, u in dev)
+        dev_flat = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"])
+                       for p, u in dev)
+        check(dev_cache < dev_flat, f"developer: con la caché US${dev_cache:.5f}, sin caché US${dev_flat:.5f} (la vuelta 2 "
+                                    "relee el sistema y el spec)")
+        fake.log.clear()
+        run2, m2 = await run_simulated(free_request(agents=["playtester"]))
+        second = [(precios.find("anthropic:" + e["body"]["model"]), e["usage"]) for e in fake.requests()]
+        both = priced + second
+        cached = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"],
+                                       cache_write=u["write"], cache_read=u["read"]) for p, u in both)
+        plain = sum(precios.call_cost(p, input_tokens=u["input"] + u["write"] + u["read"], output_tokens=u["output"])
+                    for p, u in both)
+        check(cached < plain and all(u["read"] > 0 for _, u in second),
+              f"2 corridas seguidas (como en el experimento): con la caché US${cached:.4f}, sin caché US${plain:.4f}; en la "
+              f"segunda todos los roles releen su prompt de sistema")
+        demo = {r: "demo:simulado" for r in CLAUDE}
+        _, dm = await run_simulated(RunRequest(prompt=IDEA, models=demo, mode="libre", metodo={"id": "completo"}))
+        check(dm["costo_real_usd"] is None and dm["costo_real"]["usd"] is None and "cache_read" not in dm["tokens"]["developer"],
+              "una corrida demo no tiene costo real ni tokens de caché (sus métricas quedan como antes)")
+        summary = metrics.summarize(metrics.load_all({}))
+        group = summary["by_metodo"].get("completo") or {}
+        spent = m["costo_real_usd"] + m2["costo_real_usd"]
+        approved = int(m["approved"]) + int(m2["approved"])
+        check(summary["real_cost_runs"] == 2 and group.get("costo_corridas") == 2 and approved
+              and abs(group.get("costo_promedio", 0) - spent / 2) < 1e-4
+              and abs(group.get("costo_por_aprobado", 0) - spent / approved) < 1e-4,
+              f"pestaña de métricas → por método: costo real promedio (US${spent / 2:.4f}) y costo por juego aprobado "
+              "(todo lo gastado ÷ las aprobadas), sin el demo")
 
 
 def main() -> None:
@@ -856,6 +959,8 @@ def main() -> None:
         asyncio.run(orchestrator_runs())
     if want("4"):
         asyncio.run(openai_runs(not args.rapido))
+    if want("5"):
+        asyncio.run(cost_runs(not args.rapido))
     print(f"\n{CHECKS - len(FAILS)} de {CHECKS} comprobaciones" + (": todo bien" if not FAILS else ""), flush=True)
     for f in FAILS:
         print(f"  ✗ {f}")

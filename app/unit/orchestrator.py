@@ -32,7 +32,7 @@ import time
 import traceback
 from datetime import datetime
 
-from .. import clasicos, config, diseno, esqueletos, lore, marcas, metodos
+from .. import clasicos, config, diseno, esqueletos, lore, marcas, metodos, precios
 from ..models import ChatResult, ModelError, Registry
 from ..models.base import estimate_tokens
 from . import agents as extra_agents
@@ -235,7 +235,10 @@ class Unit:
         self.escalated_at: int | None = None
         self.dev_model_now: str = ""          # el modelo del developer en la vuelta en curso (vacío: el elegido)
         self.version_models: dict[int, str] = {}
-        self.model_tokens: dict[str, dict[str, dict]] = {}  # rol → «proveedor:modelo» → tokens y llamadas
+        self.model_tokens: dict[str, dict[str, dict]] = {}  # rol → «proveedor:modelo» → tokens, llamadas y US$
+        # Costo real (app/precios.py, precios de config/providers.json): los modelos con precio y los que no tienen.
+        self.priced: set[str] = set()
+        self.unpriced: set[str] = set()
         # Versiones paralelas en la vuelta 1, notas en paralelo con el developer y una vuelta más tras el juez.
         self.parallel_n: int = int(self.method.get("versiones_paralelas") or 1)
         self.parallel_log: dict | None = None
@@ -630,13 +633,52 @@ class Unit:
         return text
 
     def count_usage(self, role: str, client, model: str, usage, ledger: dict | None) -> None:
-        """Tokens por modelo de cada rol (la cascada los registra por separado) y, si hay, en el `ledger` de la llamada."""
+        """Tokens por modelo de cada rol (la cascada los registra por separado) y, si hay, en el `ledger` de la llamada.
+        Con los proveedores que los informan (Anthropic, OpenAI), también la escritura y la lectura de caché y el
+        razonamiento; con precio en config/providers.json, el costo real del pedido (app/precios.py)."""
         key = f"{getattr(client, 'name', '?')}:{model}"
         row = self.model_tokens.setdefault(role, {}).setdefault(key, {"input": 0, "output": 0, "calls": 0})
         for target in (row, ledger) if ledger is not None else (row,):
             target["input"] = target.get("input", 0) + usage.input_tokens
             target["output"] = target.get("output", 0) + usage.output_tokens
             target["calls"] = target.get("calls", 0) + 1
+        for field, value in (("cache_write", usage.cache_write_tokens), ("cache_read", usage.cache_read_tokens),
+                             ("reasoning", usage.reasoning_tokens)):
+            if value:
+                row[field] = row.get(field, 0) + value
+        price = precios.find(key)
+        if price is None:
+            self.unpriced.add(key)
+        elif not key.startswith("demo:"):
+            self.priced.add(key)
+            row["usd"] = row.get("usd", 0.0) + precios.call_cost(
+                price, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
+                cache_write=usage.cache_write_tokens, cache_read=usage.cache_read_tokens)
+
+    def cost_usd(self) -> float:
+        """Lo que va costando la corrida con los precios de config/providers.json (0 sin modelos con precio)."""
+        return sum(r.get("usd", 0.0) for models in self.model_tokens.values() for r in models.values())
+
+    def cost_report(self) -> dict:
+        """Costo real de la corrida (metrics.json → costo_real): total y por rol, con la caché incluida. `usd` es None si
+        ningún modelo tiene precio (proveedores gratis); `completo` es False si algún modelo no tiene precio."""
+        per_role = {role: round(sum(r.get("usd", 0.0) for r in models.values()), 6)
+                    for role, models in self.model_tokens.items() if any(k in self.priced for k in models)}
+        check = sorted(k for k in self.priced if (precios.find(k) or {}).get("por_verificar"))
+        return {"usd": round(self.cost_usd(), 6) if self.priced else None,
+                "completo": bool(self.priced) and not self.unpriced, "por_rol": per_role,
+                "sin_precio": sorted(self.unpriced - {k for k in self.unpriced if k.startswith("demo:")}),
+                "precios_por_verificar": check, "fuente": "config/providers.json → precios (app/precios.py)"}
+
+    def token_detail(self) -> dict:
+        """Los tokens de la corrida por separado: entrada sin caché, escritura y lectura de caché, salida y, dentro de la
+        salida, el razonamiento (si el proveedor lo informa)."""
+        rows = [r for models in self.model_tokens.values() for r in models.values()]
+        write = sum(r.get("cache_write", 0) for r in rows)
+        read = sum(r.get("cache_read", 0) for r in rows)
+        return {"entrada_sin_cache": sum(r["input"] for r in rows) - write - read, "escritura_cache": write,
+                "lectura_cache": read, "salida": sum(r["output"] for r in rows),
+                "razonamiento": sum(r.get("reasoning", 0) for r in rows)}
 
     async def _call_once(self, role, client, model, system, messages, max_tokens, temperature, effort, *,
                          tools: list[dict] | None = None, tool_choice: str | None = None,
@@ -2149,6 +2191,10 @@ class Unit:
             agent = self.run.agents[role]
             tokens[role] = {"input": agent.tokens_in, "output": agent.tokens_out, "calls": agent.calls,
                             "seconds": round(agent.elapsed, 1)}
+            for field in ("cache_write", "cache_read", "reasoning"):  # solo si el proveedor los informa
+                value = sum(r.get(field, 0) for r in (self.model_tokens.get(role) or {}).values())
+                if value:
+                    tokens[role][field] = value
             ref = prices.get(self.role_cfg(role).get("claude_reference", ""), {})
             claude_cost += agent.tokens_in / 1e6 * ref.get("input", 0) + agent.tokens_out / 1e6 * ref.get("output", 0)
         # Skills: qué recibió cada rol y cuántos tokens de entrada suman (≈ por llamada × llamadas). Con
@@ -2251,6 +2297,12 @@ class Unit:
             "tokens": tokens,
             "tokens_total": self.tokens_total(),
             "claude_cost_usd_est": round(claude_cost, 4),
+            # Costo real con los precios de config/providers.json (Anthropic, OpenAI), caché incluida; None con los
+            # proveedores sin precio. Y los tokens por separado (entrada, escritura y lectura de caché, salida).
+            "costo_real_usd": round(self.cost_usd(), 4) if self.priced else None,
+            "costo_real": self.cost_report(),
+            "tokens_detalle": self.token_detail(),
+            "tokens_por_modelo": self.model_tokens,
             "use_skills": self.use_skills,
             "skills_modo": self.skills_mode,
             "skills_protocolo": self.skills_protocol if any(i["catalog"] for i in self.skills.values()) else None,

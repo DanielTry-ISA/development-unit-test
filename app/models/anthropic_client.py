@@ -10,9 +10,10 @@ El orquestador habla en el formato de Chat Completions (como con los demás prov
 - **Streaming**, con la continuación del orquestador: `stop_reason: "max_tokens"` llega como `finish_reason: "length"`.
 - **Caché de prompts** (`cache_control`, 5 minutos): hasta 3 marcas por pedido. (1) Al final de la parte estable del
   prompt de sistema: las instrucciones del rol y sus skills (lo que agrega cada vuelta, como el formato de los parches,
-  va después). (2) Al final de la parte estable del primer mensaje: el spec (y lo que va con él) que se repite en cada
-  vuelta. (3) Al final del pedido, para la continuación, los reintentos y las rondas de herramientas dentro de la
-  misma llamada. Las partes estables las marca el orquestador (`cache={"sistema": n, "usuario": n}`, en caracteres).
+  va después). (2) Al final de la parte estable del primer mensaje: el spec que se repite en cada vuelta y, en la vuelta
+  del esqueleto, también el esqueleto. (3) Al final del pedido, solo si es probable que se relea: con herramientas
+  (rondas de leer_skill) o en un pedido que ya sigue a otro (continuación, reintento); en un pedido suelto solo
+  pagaría la escritura (1,25×). Las partes estables las marca el orquestador (`cache={"sistema": n, "usuario": n}`).
 - **Uso:** `Usage.input_tokens` es toda la entrada (sin caché + escrita + leída), como con los demás proveedores; la
   escritura y la lectura de caché van aparte en `cache_write_tokens` y `cache_read_tokens`.
 - **Sin temperatura:** los modelos 5.5 de Claude no aceptan `temperature` (400), así que no se manda. El
@@ -111,8 +112,11 @@ class AnthropicClient:
             stable = cache.get("usuario") or 0
             if first["role"] == "user" and stable:
                 first["content"] = split_first_text(first["content"], stable, mark)
+            # La marca del final solo cuando es probable que se relea: con herramientas (vienen rondas de leer_skill) o
+            # en un pedido que ya sigue a otro (continuación, reintento). En un pedido suelto solo pagaría la escritura.
             last = params["messages"][-1]["content"]
-            if last and isinstance(last[-1], dict) and last[-1].get("type") in ("text", "image", "tool_result", "tool_use"):
+            if (tools or len(params["messages"]) > 1) and last and isinstance(last[-1], dict) \
+                    and last[-1].get("type") in ("text", "image", "tool_result", "tool_use"):
                 last[-1] = {**last[-1], "cache_control": mark}
         if tools:
             params["tools"] = [convert_tool(t) for t in tools]

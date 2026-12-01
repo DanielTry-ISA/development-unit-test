@@ -75,7 +75,7 @@
         "claude-haiku-5-5"
       ],
       "min_interval_s": 0,
-      "_cache_info": "Caché de prompts (5 minutos): marca la parte estable del prompt de sistema (instrucciones del rol y skills), la del primer mensaje (el spec, que se repite en cada vuelta) y el final del pedido (continuación, reintentos y rondas de herramientas). false = sin caché.",
+      "_cache_info": "Caché de prompts (5 minutos): marca la parte estable del prompt de sistema (instrucciones del rol y skills) y la del primer mensaje (el spec, que se repite en cada vuelta, y en la vuelta del esqueleto también el esqueleto). El final del pedido solo se marca si es probable que se relea: con herramientas (rondas de leer_skill) o en una continuación o un reintento. false = sin caché.",
       "cache": true,
       "_respaldo_por_rechazo_info": "Si el modelo rechaza el pedido por seguridad (stop_reason refusal), la API lo repite ella misma con otro modelo (fallbacks: default, beta server-side-fallback-2026-07-01). Solo Opus y Sonnet 5.5 (Haiku 5.5 no tiene respaldo). Si la API no acepta el parámetro, se sigue sin él. activo: false = un rechazo corta la corrida.",
       "respaldo_por_rechazo": {
