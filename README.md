@@ -32,7 +32,7 @@ No busca validar costos ni la calidad final.
 
 La interfaz muestra un panel por agente con su log en vivo (pasos, resultados, diffs, tokens y tiempo).
 También muestra la vista previa del juego y las métricas de todas las corridas. Tiene modo día y modo
-noche (**☀ día** / **☾ noche**, arriba a la derecha): sigue al sistema hasta que eliges uno.
+noche (**☀ día** / **☾ noche**, arriba a la derecha): empieza en modo noche y recuerda el que elijas.
 
 ## Por qué juegos: el software más difícil de supervisar
 

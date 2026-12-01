@@ -103,6 +103,7 @@ function applyTheme(theme) {
   }
 }
 
+// Sin una elección guardada, la interfaz empieza en modo noche (no sigue al tema del sistema).
 function initTheme() {
   applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
   for (const b of document.querySelectorAll("[data-theme-set]")) {
@@ -111,13 +112,6 @@ function initTheme() {
       try { localStorage.setItem(THEME_KEY, b.dataset.themeSet); } catch { /* solo esta sesión */ }
     });
   }
-  // Mientras el usuario no elija, sigue el tema del sistema.
-  const media = window.matchMedia?.("(prefers-color-scheme: light)");
-  media?.addEventListener?.("change", (e) => {
-    let saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch { /* nada */ }
-    if (saved !== "light" && saved !== "dark") applyTheme(e.matches ? "light" : "dark");
-  });
 }
 
 // ── paneles ────────────────────────────────────────────────────────

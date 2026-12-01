@@ -1,10 +1,10 @@
 /* Lore desde cuentos o historias del usuario (web/lore.js). Usa las variables de styles.css. */
-.lore { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.lore { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; font-size: 12.5px; background: var(--surface-2); }
 .lore summary { cursor: pointer; font-weight: 700; }
 .lore-count { font-weight: 400; color: var(--muted); }
 .lore[open] { display: flex; flex-direction: column; gap: 6px; }
 .lore-lead { margin: 4px 0 0; color: var(--muted); }
-.lore-notice { background: var(--notice-bg); border-left: 3px solid var(--warn); border-radius: 4px; padding: 4px 10px; }
+.lore-notice { background: var(--notice-bg); border-left: 3px solid var(--warn); border-radius: var(--r-sm); padding: 5px 10px; }
 .lore-add { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
 .lore-hint { color: var(--dim); font-size: 11.5px; }
 .lore-paste { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
