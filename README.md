@@ -19,7 +19,9 @@ arriba, un solo developer, un developer con un juez final, uno eficiente o la in
 desarrollo](#métodos-de-desarrollo)). Las mejoras que propone la investigación son opcionales y vienen apagadas: el método
 por defecto, Completo, sigue igual (ver [Mejoras opcionales](#mejoras-opcionales)).
 
-Esta es la **Fase 0**: antes del MVP con la API de Anthropic, se prueba el flujo con APIs gratuitas.
+Esta es la **Fase 0**: antes del MVP con la API de Anthropic, se prueba el flujo con APIs gratuitas. Para medir con
+modelos de pago ya están Anthropic y OpenAI, opcionales y apagados por defecto, con el costo real de cada corrida y un
+tope de gasto en los experimentos (ver [Proveedores de pago](#proveedores-de-pago-anthropic-y-openai)).
 El objetivo es medir cómo se coordinan los agentes:
 - cuántos juegos corren sin errores;
 - cuántas vueltas hacen falta hasta que el reviewer aprueba;
@@ -117,7 +119,8 @@ python -m app
 
 Luego abre http://127.0.0.1:8000.
 
-1. Completa al menos una clave en `.env` y pulsa **↻** en la interfaz. No hace falta reiniciar.
+1. Completa al menos una clave en `.env` y pulsa **↻** en la interfaz. No hace falta reiniciar. Las de los proveedores
+   de pago (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) son opcionales: sin ellas nada cuesta dinero.
 2. Los modelos de cada rol vienen elegidos (`default_model` en `config/unit.json`). Se cambian en el pie
    de cada panel, o uno para todos arriba.
 3. Elige un modo. En **1 · Libertad creativa** escribe al menos la idea y marca los agentes extra que
@@ -650,10 +653,13 @@ siguen publicables.
 | `GROQ_API_KEY` | Groq | Principal en la Fase 0. Rápido; límite de 8.000 tokens por minuto por modelo. |
 | `GEMINI_API_KEY` | Google Gemini | Respaldo para las solicitudes que no caben en Groq. |
 | `OPENROUTER_API_KEY` | OpenRouter | Opcional. Solo lista modelos gratis (`:free` o precio 0). |
+| `ANTHROPIC_API_KEY` | Anthropic | **De pago**, opcional: Opus, Sonnet y Haiku 5.5 con la API nativa y caché de prompts. |
+| `OPENAI_API_KEY` | OpenAI | **De pago**, opcional: los modelos de la cuenta, leídos de la API. |
 
-Todos pasan por el mismo cliente genérico (`app/models/openai_compat.py`), configurado en
+Todos menos Anthropic pasan por el mismo cliente genérico (`app/models/openai_compat.py`), configurado en
 `config/providers.json`: URL, espacio mínimo entre solicitudes y filtros de modelos. Para sumar otro
-proveedor compatible basta con agregar una entrada ahí.
+proveedor compatible basta con agregar una entrada ahí. Anthropic tiene su propio cliente
+(`app/models/anthropic_client.py`), con la API nativa de Messages.
 
 Modelos recomendados con el plan gratis de Groq, que ya vienen elegidos:
 
@@ -684,6 +690,113 @@ Límites de los planes gratis:
     noviembre de 2026); se renueva hacia las 3 a. m. de Bogotá. Los pedidos que fallan con 503 también cuentan.
   - **Herramientas:** aceptan `tools` y mandan su firma de razonamiento en `extra_content`, que el cliente
     devuelve tal cual (ver [Skills bajo demanda](#skills-bajo-demanda)).
+
+### Proveedores de pago: Anthropic y OpenAI
+
+Sirven para medir con modelos de pago. **Ningún valor por defecto los usa**: solo cuestan si eliges uno de sus modelos en
+la interfaz o el perfil `anthropic` u `openai` de los experimentos (que además piden `--confirmar` y tienen tope). Las
+claves van solo en `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`); `.env.example` trae solo los nombres. Nunca se
+escriben en logs, métricas ni mensajes.
+
+**Anthropic** (`app/models/anthropic_client.py`, SDK oficial `anthropic`): la API nativa de Messages, no la capa
+compatible con OpenAI, para poder usar la caché de prompts. Los modelos son `claude-opus-5-5`, `claude-sonnet-5-5` y
+`claude-haiku-5-5` (lista fija en `config/providers.json`). El orquestador sigue hablando en el formato de Chat
+Completions y el cliente lo traduce:
+- **Streaming** y continuación: `stop_reason: max_tokens` llega como respuesta cortada y el orquestador pide continuar.
+- **Herramientas:** `leer_skill` en el formato de Anthropic (`name`, `description`, `input_schema`). En la ronda siguiente
+  se devuelven tal cual los bloques de la respuesta, con el razonamiento y su firma, como pide la API.
+- **Imágenes:** las capturas del juez final van como bloques `image` en base64.
+- **Sin temperatura:** los modelos 5.5 no aceptan `temperature` (400), así que no se manda; por eso, con Claude las
+  versiones en paralelo no varían la temperatura. El `reasoning_effort` del rol (low, medium) va en
+  `output_config.effort`; el razonamiento es el adaptativo de cada modelo.
+- **Errores:** 429 (con su `retry-after`), 500, 503 y 529 (sobrecarga, también en mitad del stream) se reintentan desde
+  el orquestador; el SDK no reintenta solo. Con `--sin-reintentos-503`, un 529 corta como un 503. Un rechazo
+  (`refusal`) no se reintenta; con `respaldo_por_rechazo` (encendido para Opus y Sonnet) la API lo repite ella misma
+  con otro modelo, y si no acepta ese parámetro se sigue sin él.
+- **Caché de prompts** (`cache_control`, 5 minutos). El orquestador marca qué parte de cada pedido es estable, sin
+  cambiar el texto:
+  1. el prompt de sistema: las instrucciones del rol y sus skills; lo que cambia en cada vuelta, como el formato de los
+     parches, va después y sin marca;
+  2. el principio del primer mensaje: el spec, que el developer, el tester y el reviewer reciben igual en cada vuelta;
+     en la vuelta del esqueleto, también el esqueleto;
+  3. el final del pedido, solo si es probable que se relea: con herramientas (rondas de `leer_skill`) o en una
+     continuación o un reintento. En un pedido suelto esa marca solo pagaría la escritura (1,25×): en la prueba con la
+     API simulada, marcar siempre el final salía más caro que no usar caché.
+
+  Así, desde la vuelta 2 el developer lee de la caché su sistema y el spec, y en un experimento cada rol relee su prompt
+  de sistema en la corrida siguiente si pasaron menos de 5 minutos. `"cache": false` en `config/providers.json` la apaga.
+
+**OpenAI** (`openai_compat`, `https://api.openai.com/v1`): la lista de modelos se lee de la API cuando hay clave (sin
+clave, vacía; no hay nombres inventados) y `exclude` quita los que no son de chat. Con `max_tokens_param:
+max_completion_tokens` y `optional_params: [temperature]`: si un modelo rechaza la temperatura, se repite sin ella.
+Cuenta aparte los tokens de razonamiento y los leídos de su caché si la API los informa. Herramientas e imágenes, como
+con los demás proveedores. Un 429 por falta de saldo no se reintenta.
+
+**Precios y costo real.** Los precios están en `precios` de cada proveedor en `config/providers.json`, con fuente y
+fecha, en US$ por millón de tokens:
+
+| Modelo | Entrada | Salida | Lectura de caché | Escritura de caché |
+|---|---:|---:|---:|---:|
+| Claude Opus 5.5 | 4 | 20 | 0,20 | 5 (1,25×) |
+| Claude Sonnet 5.5 | 2 | 10 | 0,10 | 2,50 (1,25×) |
+| Claude Haiku 5.5 (pedidos de hasta 100.000 tokens) | 0,10 | 0,50 | 0,01 (0,1×) | 0,125 (1,25×) |
+| GPT-6 Sol (por verificar) | 2 | 10 | — | — |
+| GPT-6 Luna (por verificar) | 0,10 | 0,50 | — | — |
+
+La escritura en caché (1,25× la entrada) sale de la guía de caché de Anthropic; la lectura de Haiku (0,1×) es la regla
+general de esa guía, y Haiku sobre 100.000 tokens cuesta US$0,50 / 2,50. Los de OpenAI salen de notas de prensa de
+septiembre de 2026 y valen para los modelos cuyo id calza con `gpt-6*sol*` o `gpt-6*luna*`; la lectura de su caché se
+cobra como entrada (por lo alto). `app/precios.py` calcula el costo de cada pedido con su caché, y `metrics.json` guarda:
+- `costo_real_usd` y `costo_real` (total, por rol, si quedó algún modelo sin precio y qué precios están por verificar).
+  Los proveedores con plan gratis (Groq, Gemini, OpenRouter) no tienen precio y su corrida queda sin costo real;
+- `tokens_detalle`: entrada sin caché, escritura y lectura de caché, salida y razonamiento, por separado. Por rol,
+  `tokens.<rol>` suma `cache_write`, `cache_read` y `reasoning` si el proveedor los informa. `tokens_total` sigue siendo
+  toda la entrada más la salida, comparable con las corridas de antes;
+- el **costo equivalente con Claude** (`claude_cost_usd_est`) sigue igual.
+
+La pestaña de métricas muestra el **costo real por corrida** y, en la tabla **por método**, el **costo real promedio** y
+el **costo por juego aprobado** (todo lo gastado, aprobadas o no, dividido por las aprobadas), con las corridas de
+proveedores de pago. En la tabla de corridas, la celda del costo agrega «real US$…» con el detalle de la caché.
+
+**Perfiles y tope de gasto** (`pruebas/perfiles.py`, en `experimento_metodos.py` y `experimento_skills.py`):
+- `--perfil anthropic`: planner `claude-opus-5-5`, developer `claude-sonnet-5-5`, y tester, reviewer y playtester
+  `claude-haiku-5-5` (los `claude_reference` de `config/unit.json`); con la cascada, el barato es Haiku.
+- `--perfil openai`: lee los modelos de la cuenta y usa los que tienen precio: el más caro (Sol) para planner y developer
+  y el más barato (Luna) para el resto y la cascada. Sin clave, o si la cuenta no tiene ninguno con precio, lo dice y no
+  corre.
+- `--tope` (US$, por defecto 25): antes de arrancar, el plan imprime las corridas, los tokens y el costo estimados y no
+  arranca si el estimado pasa el tope (ni con `--confirmar`). Durante el experimento suma el costo real de cada corrida y
+  se detiene al llegar al tope; la corrida en curso se corta ahí (estado `budget`). También comprueba que estén las
+  claves antes de arrancar y se detiene si un proveedor se queda sin saldo o sobrecargado.
+- `experimento_skills.py` ahora acepta `--repeticiones`.
+
+El experimento completo con Anthropic (no se corrió; lo confirma Daniel):
+
+```powershell
+# 5 métodos × 3 plantillas × 3 repeticiones = 45 corridas · estimado ≈1,88 M de tokens, ≈US$5,91
+python -m pruebas.experimento_metodos --perfil anthropic `
+  --metodos completo,un_developer,juez_final,eficiente,investigacion `
+  --plantillas laberinto,invasores,bloques-que-caen --repeticiones 3 --tope 15 --confirmar
+
+# 3 modos de skills × 3 plantillas × 3 repeticiones = 27 corridas · estimado ≈1,84 M de tokens, ≈US$5,96
+python -m pruebas.experimento_skills --perfil anthropic --modos mixto,fijas,ninguna `
+  --plantillas laberinto,invasores,bloques-que-caen --repeticiones 3 --tope 10 --confirmar
+```
+
+Sin `--confirmar` solo imprimen el plan. El estimado sale de corridas con otros modelos (todavía no hay corridas con
+Claude) y no descuenta la caché; Claude razona siempre y ese razonamiento se cobra como salida, así que el costo real
+puede ser distinto. Con `--tope 15` y `--tope 10`, los dos juntos nunca pasan de US$25.
+
+**Pruebas:** `python -m pruebas.probar_proveedores` (sin claves ni red, ≈5 min; `--rapido` sin corridas) prueba los dos
+proveedores con respuestas simuladas de cada API, en SSE como las de verdad: el pedido, streaming, herramientas (con el
+razonamiento devuelto), caché, imágenes, errores 429, 503 y 529 (también en mitad del stream), rechazos, el costo real
+contra la cuenta a mano y los perfiles con el tope; con corridas del orquestador que responden como el demo. La API
+simulada de Anthropic rechaza lo que rechaza la de verdad (temperature, más de 4 marcas de caché, un pedido que termina
+en el asistente, herramientas sin el razonamiento que las precedió) y simula la caché. Hoy pasa **87 de 87**, y
+`probar_mejoras` (113 de 113), `probar_metodos` (109 de 109) y `probar_arreglos` (56 de 56) siguen igual: con los demás
+proveedores el pedido es el de siempre. `python -m pruebas.humo_proveedores` hace una sola llamada real por proveedor
+con el modelo más barato y unos 100 tokens, solo si su clave está en `.env`; hoy no hay ninguna de las dos, así que no
+llamó a nada.
 
 ## Qué hace cada rol
 
@@ -841,7 +954,9 @@ python -m pruebas.experimento_metodos --metodos completo,un_developer,juez_final
 ```
 
 - Antes de empezar imprime el plan (corridas, tokens y US$ estimados) y **solo arranca con `--confirmar`**. Con
-  `--perfil groq-pago`, gpt-oss-120b de Groq en todos los roles (ver [Medir con Groq pago](#medir-con-groq-pago)).
+  `--perfil groq-pago`, gpt-oss-120b de Groq en todos los roles (ver [Medir con Groq pago](#medir-con-groq-pago)); con
+  `--perfil anthropic` u `--perfil openai`, modelos de pago, y `--tope` (US$25 por defecto) frena el gasto (ver
+  [Proveedores de pago](#proveedores-de-pago-anthropic-y-openai)).
 
 - Alterna los métodos (repetición → plantilla → método), así que si se corta, cada método tiene casi las mismas
   corridas.
@@ -1225,6 +1340,9 @@ La sección **corridas** de la interfaz resume:
 - **≈ costo con Claude**: los mismos tokens con los precios de referencia de `config/unit.json`
   (planner en Opus 5.5, developer en Sonnet 5.5, tester y reviewer en Haiku 5.5). Es una estimación:
   otro modelo usaría otra cantidad de tokens;
+- **costo real** (solo las corridas con proveedores de pago): con los precios de `config/providers.json`, caché incluida;
+  por corrida y, por método, el costo promedio y el costo por juego aprobado. `metrics.json` guarda `costo_real_usd`,
+  `costo_real` y `tokens_detalle` (ver [Proveedores de pago](#proveedores-de-pago-anthropic-y-openai));
 - **skills**: qué skills recibió cada rol y cuántos tokens de entrada suman. También hay una tabla
   **con / sin skills** con aprobadas, vueltas, problemas del tester, errores de consola y tokens. Solo
   cuenta prompts libres a los que la unidad no les agregó ganchos, para que la única diferencia entre
@@ -1464,9 +1582,11 @@ app/
   esqueletos.py           esqueletos de código por plantilla: los llena con las opciones y el diseño (config/esqueletos/)
   mejoras_esqueletos.py   esqueletos que crecen: los cambios fuera de las zonas ADAPTA y las propuestas
   limpiar.py              descarga sin funciones de prueba: apaga los ganchos y lo comprueba en el navegador
+  precios.py              precios de los proveedores de pago (config/providers.json) y costo real de cada pedido
   models/                 capa propia de modelos
     base.py               interfaz común (ModelClient)
-    openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq…)
+    openai_compat.py      cliente para APIs compatibles (OpenRouter, Gemini, Groq, OpenAI…)
+    anthropic_client.py   cliente de Anthropic: API nativa de Messages con el SDK oficial y caché de prompts
     demo.py               proveedor simulado
     registry.py           arma los clientes desde config/providers.json
   unit/
@@ -1501,16 +1621,18 @@ pruebas/                  probar_plantillas.py (las 14 plantillas con todas sus 
                           experimento_metodos.py (compara métodos de desarrollo), probar_metodos.py,
                           probar_esqueletos.py (los 14 esqueletos en el navegador), probar_arreglos.py
                           (base y biblioteca, con corridas demo), sembrar_arreglos.py (siembra desde runs/),
-                          probar_mejoras.py (las mejoras opcionales, con corridas demo) y perfiles.py (perfil
-                          groq-pago y plan con costo de los experimentos)
+                          probar_mejoras.py (las mejoras opcionales, con corridas demo), perfiles.py (perfiles
+                          groq-pago, anthropic y openai, plan con costo y tope de gasto de los experimentos),
+                          probar_proveedores.py (Anthropic y OpenAI con sus APIs simuladas, costo real y tope) y
+                          humo_proveedores.py (una llamada real por proveedor de pago, si hay clave)
 runs/                     resultados de cada corrida (no se sube a git)
 resources/                notas privadas del proyecto (no se suben a git)
 ```
 
 ## Siguiente paso: MVP con Anthropic
 
-Para pasar al MVP:
-1. Agregar en `app/models/` un cliente que implemente `ModelClient` con el SDK oficial de Anthropic.
-2. Registrarlo en `CLIENT_TYPES` (`registry.py`) y en `config/providers.json`.
-
-Los roles, el orquestador, el tester y las métricas no cambian.
+El cliente de Anthropic ya está (`app/models/anthropic_client.py`, registrado en `CLIENT_TYPES` y en
+`config/providers.json`); los roles, el orquestador, el tester y las métricas no cambiaron. Falta medir:
+1. pegar `ANTHROPIC_API_KEY` en `.env` y correr `python -m pruebas.humo_proveedores` (una llamada de unos 100 tokens);
+2. correr el experimento con `--perfil anthropic` (ver [Proveedores de pago](#proveedores-de-pago-anthropic-y-openai)) y
+   elegir el método por costo por juego aprobado.
