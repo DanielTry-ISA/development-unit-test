@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 
 from .. import config
+from .anthropic_client import AnthropicClient
 from .base import ModelClient, ModelError
 from .demo import DemoClient
 from .openai_compat import OpenAICompatClient
 
 CLIENT_TYPES = {
     "openai_compat": OpenAICompatClient,
+    "anthropic": AnthropicClient,
     "demo": DemoClient,
 }
 

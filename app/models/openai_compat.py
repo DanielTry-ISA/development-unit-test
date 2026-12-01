@@ -102,6 +102,7 @@ class OpenAICompatClient:
         role: str = "",
         tools: list[dict] | None = None,
         tool_choice: str | None = None,
+        cache: dict | None = None,  # solo la usa Anthropic (partes estables para la caché)
     ) -> ChatResult:
         await self._wait_turn()
         payload: dict = {

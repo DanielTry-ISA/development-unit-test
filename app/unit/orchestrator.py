@@ -486,16 +486,18 @@ class Unit:
     async def call(self, role: str, user: str, *, allow_continue: bool = False,
                    followup: list[dict] | None = None, system_extra: str = "",
                    images: list[dict] | None = None, temperature: float | None = None,
-                   ledger: dict | None = None) -> str:
+                   ledger: dict | None = None, stable: int | list[int] = 0) -> str:
         """Llama al modelo del rol. Si la respuesta se corta y allow_continue, pide que continúe.
         `followup`: mensajes que siguen al pedido (la respuesta anterior y un nuevo pedido). `system_extra`: una
         nota que se suma al prompt de sistema (el formato de los parches o del plan del developer). `images`: las
         capturas del juego para un juez ({"src": data URL, "nombre"}); si el modelo las rechaza, sigue sin ellas.
         `temperature`: otra que la del rol (versiones paralelas). `ledger`: suma aquí los tokens de esta llamada.
+        `stable`: cuántos caracteres del principio de `user` se repiten en otros pedidos (el spec, el esqueleto; o una
+        lista de cortes); con Anthropic van a la caché de prompts, y los demás proveedores reciben el pedido de siempre.
         Con la cascada, el developer usa el modelo de la vuelta (`dev_model_now`), no siempre el elegido."""
         model_id = self.dev_model_now if role == "developer" and self.dev_model_now else self.models[role]
         client, model = self.registry.resolve(model_id)
-        tune = {"temperature": temperature, "ledger": ledger}
+        tune = {"temperature": temperature, "ledger": ledger, "stable": stable}
         protocol = None
         if self.skills[role]["catalog"]:
             protocol = "texto" if self.skills_protocol == "texto" or model in self.no_tools else "funciones"
@@ -538,8 +540,11 @@ class Unit:
         role_cfg = self.role_cfg(role)
         info = self.skills[role]
         base = extra_agents.system_prompt(role_cfg) if role in self.extra_by_id else config.load_prompt(role)
-        system = (base + info["block"] + (skills.catalog_block(info["catalog"], protocol) if protocol else "")
-                  + system_extra)
+        fixed = base + info["block"] + (skills.catalog_block(info["catalog"], protocol) if protocol else "")
+        system = fixed + system_extra
+        # Caché de prompts (solo Anthropic la usa): lo estable del sistema (instrucciones del rol y skills) y del primer
+        # mensaje (el spec, el esqueleto). El texto que se manda es el mismo.
+        cache = {"sistema": len(fixed), "usuario": (tune or {}).get("stable") or 0}
         tools = [skills.tool_spec(info["catalog"])] if protocol == "funciones" else None
         if protocol:
             self.skill_protocol_used[role].add(protocol)
@@ -560,7 +565,8 @@ class Unit:
                                         int(role_cfg.get("max_tokens", 4096)),
                                         role_cfg.get("temperature") if temperature is None else temperature,
                                         role_cfg.get("reasoning_effort"), tools=tools,
-                                        tool_choice="none" if closed else None, ledger=(tune or {}).get("ledger"))
+                                        tool_choice="none" if closed else None, ledger=(tune or {}).get("ledger"),
+                                        cache=cache)
             if tools and res.tool_calls and not closed:
                 tool_rounds += 1
                 self.skill_requests[role]["pedidos"] += 1
@@ -634,7 +640,7 @@ class Unit:
 
     async def _call_once(self, role, client, model, system, messages, max_tokens, temperature, effort, *,
                          tools: list[dict] | None = None, tool_choice: str | None = None,
-                         ledger: dict | None = None) -> ChatResult:
+                         ledger: dict | None = None, cache: dict | None = None) -> ChatResult:
         run = self.run
         state = run.agents[role]
         step = run.step(role, "Model", short_model(model))
@@ -664,7 +670,7 @@ class Unit:
             t0 = time.time()
             try:
                 res = await client.chat(model, system, messages, max_tokens=max_tokens, temperature=temperature,
-                                        reasoning_effort=effort, on_delta=on_delta, role=role,
+                                        reasoning_effort=effort, on_delta=on_delta, role=role, cache=cache,
                                         **({"tools": tools, "tool_choice": tool_choice} if tools else {}))
             except ModelError as err:
                 state.live_out = 0
@@ -727,13 +733,13 @@ class Unit:
             return res
 
     async def call_with_evidence(self, role: str, user: str, sources: list[str], rnd: int,
-                                 images: list[dict] | None = None) -> tuple[str, dict | None, dict]:
+                                 images: list[dict] | None = None, stable: int = 0) -> tuple[str, dict | None, dict]:
         """Llama a un rol que revisa (reviewer, playtester) y exige una cita por cada punto de su rúbrica
         (app/unit/evidencia.py). Si falta alguna o la respuesta no es JSON, es una «revisión incompleta» y se
         le pide otra vez, una sola vez. Devuelve (texto, JSON, cómo quedó la evidencia)."""
         run = self.run
         pts = evidencia.points(role, bool(self.bible))
-        text = await self.call(role, user + evidencia.block(role, pts), images=images)
+        text = await self.call(role, user + evidencia.block(role, pts), images=images, stable=stable)
         data = parse_json_obj(text)
         info = {"role": role, "round": rnd, "puntos": [p for p, _ in pts], "faltan": [], "pedida_otra_vez": False}
         if not pts:
@@ -745,7 +751,7 @@ class Unit:
             step = run.step(O, "Check", f"evidencia del {role}")
             run.out(step, f"revisión incompleta: sin cita en {', '.join(absent)} · se le pide otra vez", ok=False)
             retry = evidencia.retry_message(role, absent, pts, data is None)
-            second = await self.call(role, user + evidencia.block(role, pts), images=images,
+            second = await self.call(role, user + evidencia.block(role, pts), images=images, stable=stable,
                                      followup=[{"role": "assistant", "content": text}, {"role": "user", "content": retry}])
             second_data = parse_json_obj(second)
             if second_data is not None or data is None:
@@ -1375,7 +1381,7 @@ class Unit:
         return user + (parches.FORMAT if patches else "Devuelve el archivo HTML completo, con los arreglos."), full
 
     async def apply_patches(self, rnd: int, text: str, user: str, prev_code: str, prev_version: int,
-                            code_sent: bool, system_extra: str) -> str:
+                            code_sent: bool, system_extra: str, stable: int | list[int] = 0) -> str:
         """Ediciones por parches: aplica los bloques de buscar y reemplazar. Si alguno no aplica, se le pide al
         developer el archivo completo, una sola vez. Si respondió con el archivo completo, se usa tal cual."""
         run, role = self.run, "developer"
@@ -1409,7 +1415,7 @@ class Unit:
         run.out(step, f"{len(failures)} de {len(blocks)} bloque(s) no aplican ({failures[0]['motivo']}) · "
                       "pido el archivo completo, una vez", ok=False)
         retry = parches.failed_message(failures, len(blocks), None if code_sent else prev_code, prev_version)
-        second = await self.call(role, user, allow_continue=True, system_extra=system_extra,
+        second = await self.call(role, user, allow_continue=True, system_extra=system_extra, stable=stable,
                                  followup=[{"role": "assistant", "content": text}, {"role": "user", "content": retry}])
         return extract_html(second)
 
@@ -1428,6 +1434,10 @@ class Unit:
         system_extra = ((SKELETON_SYSTEM_NOTE if skeleton_round else parches.SYSTEM_NOTE) if patches else
                         PLAN_SYSTEM_NOTE if plan_first else "")
         code_sent = True
+        # Lo que se repite entre vueltas va primero (spec y notas; en la vuelta del esqueleto, también el esqueleto):
+        # con Anthropic va a la caché de prompts (`stable`). El texto es el mismo de siempre.
+        head = f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n"
+        stable: int | list[int] = 0
         if skeleton_round:
             step = run.step(role, "Read", "game_v0.html (esqueleto)")
             run.out(step, f"{prev_code.count(chr(10)) + 1} líneas · lo adapta al spec con parches")
@@ -1435,8 +1445,9 @@ class Unit:
             if feedback:
                 again = ("Tu respuesta anterior no traía bloques de buscar y reemplazar que se pudieran usar.\n\n"
                          if feedback.startswith(NO_HTML_FEEDBACK[:40]) else f"{feedback}\n\n")
-            user = (f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n{SKELETON_INTRO}\n"
-                    f"```html\n{prev_code}\n```\n\n{SKELETON_TASK}{again}{parches.FORMAT}")
+            skeleton = head + f"{SKELETON_INTRO}\n```html\n{prev_code}\n```\n\n"
+            user = skeleton + f"{SKELETON_TASK}{again}{parches.FORMAT}"
+            stable = [len(head), len(skeleton)]
         elif precise:
             user, code_sent = self.precise_request(rnd, prev_code, prev_version, failure, patches)
         elif prev_code:
@@ -1445,9 +1456,10 @@ class Unit:
             run.out(step, f"{len(bullets)} punto(s) a corregir" if bullets else clip(feedback or "", 80))
             for bullet in bullets[:3]:
                 run.text(role, clip(bullet, 110), tone="muted")
+            stable = len(head)
             user = (
-                f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\n"
-                f"CÓDIGO ACTUAL (game_v{prev_version}.html):\n```html\n{prev_code}\n```\n\n"
+                head
+                + f"CÓDIGO ACTUAL (game_v{prev_version}.html):\n```html\n{prev_code}\n```\n\n"
                 f"FEEDBACK A CORREGIR:\n{feedback}\n\n"
                 + ("Corrige todos los puntos.\n\n" + parches.FORMAT if patches else
                    "Corrige todos los puntos y devuelve el archivo HTML completo.")
@@ -1464,18 +1476,19 @@ class Unit:
         else:
             step = run.step(role, "Read", "spec.md")
             run.out(step, f"{spec.count(chr(10)) + 1} líneas · {len(spec_criteria(spec))} criterios")
-            user = f"SPEC DEL JUEGO:\n\n{spec}\n{self.notes_block(current=False)}\nEscribe el juego completo."
+            user = head + "Escribe el juego completo."
+            stable = len(head)
             if feedback:
                 user += f"\n\n{feedback}"
         if self.parallel_n > 1 and rnd == 1:
             # Versiones paralelas: N respuestas a la vez, con temperaturas distintas; se queda la que más cumple.
             text, code = await self.parallel_versions(rnd, spec, user, prev_code, prev_version, patches, plan_first,
-                                                      code_sent, system_extra)
+                                                      code_sent, system_extra, stable)
         else:
-            text = await self.call(role, user, allow_continue=True, system_extra=system_extra)
+            text = await self.call(role, user, allow_continue=True, system_extra=system_extra, stable=stable)
             if plan_first:
                 self.save_dev_plan(text)
-            code = (await self.apply_patches(rnd, text, user, prev_code, prev_version, code_sent, system_extra)
+            code = (await self.apply_patches(rnd, text, user, prev_code, prev_version, code_sent, system_extra, stable)
                     if patches else extract_html(text))
         if not code:
             run.text(role, "la respuesta no trae un archivo HTML", tone="error")
@@ -1516,7 +1529,8 @@ class Unit:
             self.issue(role, "spec_sin_criterios", "el plan del developer no trae criterios de aceptación")
 
     async def parallel_versions(self, rnd: int, spec: str, user: str, prev_code: str, prev_version: int, patches: bool,
-                                plan_first: bool, code_sent: bool, system_extra: str) -> tuple[str, str]:
+                                plan_first: bool, code_sent: bool, system_extra: str,
+                                stable: int | list[int] = 0) -> tuple[str, str]:
         """Versiones paralelas (vuelta 1): el mismo pedido N veces a la vez, con temperaturas distintas. El código
         verifica cada versión (chequeos estáticos, navegador y criterios automáticos) y se queda la que cumple más
         criterios automáticos; si empatan, la de menos problemas del verificador y, después, la que gastó menos
@@ -1530,7 +1544,8 @@ class Unit:
         run.out(step, f"temperaturas {shown} · el código las verifica y me quedo con la que cumple más criterios automáticos")
         ledgers = [{"input": 0, "output": 0, "calls": 0} for _ in temps]
         results = await asyncio.gather(*(self.call(role, user, allow_continue=True, system_extra=system_extra,
-                                                   temperature=t, ledger=led) for t, led in zip(temps, ledgers)),
+                                                   temperature=t, ledger=led, stable=stable)
+                                         for t, led in zip(temps, ledgers)),
                                        return_exceptions=True)
         for res in results:
             if isinstance(res, (BudgetExceeded, asyncio.CancelledError)):
@@ -1762,13 +1777,14 @@ class Unit:
             run.text(role, "con este método decide el verificador de código: no se llama al modelo", tone="muted")
         else:
             crit_block = criterios.tester_block(self.all_criteria, auto)
+            head = f"SPEC Y CRITERIOS DE ACEPTACIÓN:\n\n{spec}\n\n"  # se repite en cada vuelta (caché de Anthropic)
             user = (
-                f"SPEC Y CRITERIOS DE ACEPTACIÓN:\n\n{spec}\n\n"
-                f"REPORTE AUTOMÁTICO:\n{report}\n{self.notes_block()}\n"
+                head
+                + f"REPORTE AUTOMÁTICO:\n{report}\n{self.notes_block()}\n"
                 + (f"{crit_block}\nAgrega a tu JSON{criterios.CRITERIA_FORMAT}.\n\n" if crit_block else "")
                 + f"CÓDIGO ({name}):\n```html\n{code}\n```"
             )
-            text = await self.call(role, user)
+            text = await self.call(role, user, stable=len(head))
             data = parse_json_obj(text)
             self.crit[rnd]["tester"] = criterios.read_verdicts(data, self.all_criteria)
             if data is None:
@@ -1849,9 +1865,10 @@ class Unit:
         if self.bible:
             step = run.step(role, "Read", "biblia.md")
             run.out(step, f"biblia de lore · {len(self.bible)} caracteres · revisa si el juego la respeta")
+        head = f"SPEC DEL JUEGO:\n\n{spec}\n\n"  # se repite en cada vuelta (caché de Anthropic)
         user = (
-            f"SPEC DEL JUEGO:\n\n{spec}\n\n"
-            f"REPORTE DEL TESTER:\n{test['report']}\n\n"
+            head
+            + f"REPORTE DEL TESTER:\n{test['report']}\n\n"
             + (f"ESTADO DEL JUEGO (render_game_to_text, durante la prueba automática):\n{state}\n\n" if state else "")
             + (f"BIBLIA DE LORE (el mundo que el usuario quiere en el juego; juzga si el juego la respeta):\n"
                f"{self.bible}\n\n" if self.bible else "")
@@ -1859,7 +1876,8 @@ class Unit:
             + self.notes_block()
             + f"CÓDIGO ({name}):\n```html\n{code}\n```"
         )
-        text, data, evidence = await self.call_with_evidence(role, user, [code, state], rnd, images=images)
+        text, data, evidence = await self.call_with_evidence(role, user, [code, state], rnd, images=images,
+                                                             stable=len(head))
         sent = len(images or []) if self.models.get(role, "").split(":", 1)[-1] not in self.no_images else 0
         if data is None:
             self.issue(role, "json_invalido", strip_think(text))
@@ -1956,15 +1974,16 @@ class Unit:
         parts = {key: self.extra_input(key, ctx) for key in agent["inputs"]}
         parts = {k: v for k, v in parts.items() if v}
         user = "\n\n".join(parts.values()) + self.notes_block()
+        stable = len(parts["spec"]) if next(iter(parts), "") == "spec" else 0  # el spec va primero (caché de Anthropic)
         step = run.step(role, "Read", ", ".join(parts) or "contexto")
         run.out(step, f"≈{fmt_tokens(estimate_tokens(user))} tokens de contexto")
         evidence = None
         if agent["kind"] == "gate" and evidencia.points(role):
             # Las citas valen si están en lo que recibió: el estado y el reporte (el playtester no lee el código).
             sources = [v for k, v in parts.items() if k in ("estado", "reporte", "codigo")]
-            text, _, evidence = await self.call_with_evidence(role, user, sources, rnd)
+            text, _, evidence = await self.call_with_evidence(role, user, sources, rnd, stable=stable)
         else:
-            text = await self.call(role, user)
+            text = await self.call(role, user, stable=stable)
         suffix = f"_v{rnd}" if rnd else ""
 
         if agent["kind"] == "notes":

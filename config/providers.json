@@ -1,5 +1,5 @@
 {
-  "_info": "Proveedores de modelos. Cambiar de proveedor es cambiar esta configuración: cada rol llama a un cliente genérico. type=openai_compat sirve para cualquier API compatible con Chat Completions.",
+  "_info": "Proveedores de modelos. Cambiar de proveedor es cambiar esta configuración: cada rol llama a un cliente genérico. type=openai_compat sirve para cualquier API compatible con Chat Completions. type=anthropic es la API nativa de Messages de Anthropic (con caché de prompts). Los precios de los proveedores de pago van en `precios` de cada uno: con ellos metrics.json calcula el costo real de cada corrida.",
   "providers": {
     "openrouter": {
       "type": "openai_compat",
@@ -63,6 +63,60 @@
       "models": [
         "llama-3.3-70b-versatile"
       ]
+    },
+    "anthropic": {
+      "type": "anthropic",
+      "label": "Anthropic (pago)",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "_info": "API nativa de Messages con el SDK oficial (app/models/anthropic_client.py): streaming, herramientas (leer_skill), imágenes y caché de prompts. Es de pago: no está en ningún valor por defecto; solo se usa si eliges uno de estos modelos o el perfil anthropic de los experimentos. La lista de modelos es fija (no se pide a la API).",
+      "models": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5"
+      ],
+      "min_interval_s": 0,
+      "_cache_info": "Caché de prompts (5 minutos): marca la parte estable del prompt de sistema (instrucciones del rol y skills), la del primer mensaje (el spec, que se repite en cada vuelta) y el final del pedido (continuación, reintentos y rondas de herramientas). false = sin caché.",
+      "cache": true,
+      "_respaldo_por_rechazo_info": "Si el modelo rechaza el pedido por seguridad (stop_reason refusal), la API lo repite ella misma con otro modelo (fallbacks: default, beta server-side-fallback-2026-07-01). Solo Opus y Sonnet 5.5 (Haiku 5.5 no tiene respaldo). Si la API no acepta el parámetro, se sigue sin él. activo: false = un rechazo corta la corrida.",
+      "respaldo_por_rechazo": {
+        "activo": true,
+        "fallbacks": "default",
+        "beta": "server-side-fallback-2026-07-01",
+        "modelos": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-5"
+        ]
+      },
+      "precios": {
+        "_unidad": "US$ por millón de tokens",
+        "_fecha": "2026-11-30",
+        "_fuente": "Entrada, salida y lectura de caché de Opus y Sonnet 5.5, y entrada y salida de Haiku 5.5 hasta 100.000 tokens: los que pasó Daniel el 30/11/2026; coinciden con la tabla de modelos de la documentación de Anthropic (consultada el 30/11/2026). Escritura en caché: 1,25 × la entrada (caché de 5 minutos), según la guía de prompt caching de Anthropic. Lectura de caché de Haiku 5.5: 0,1 × la entrada (la regla general de esa guía; derivada, revisarla). Haiku 5.5 con más de 100.000 tokens de entrada en el pedido: US$0,50 / 2,50 (documentación de Anthropic) y su caché con las mismas reglas.",
+        "claude-opus-5-5": {
+          "entrada": 4.0,
+          "salida": 20.0,
+          "lectura_cache": 0.2,
+          "escritura_cache": 5.0
+        },
+        "claude-sonnet-5-5": {
+          "entrada": 2.0,
+          "salida": 10.0,
+          "lectura_cache": 0.1,
+          "escritura_cache": 2.5
+        },
+        "claude-haiku-5-5": {
+          "entrada": 0.1,
+          "salida": 0.5,
+          "lectura_cache": 0.01,
+          "escritura_cache": 0.125,
+          "largo": {
+            "desde_tokens": 100000,
+            "entrada": 0.5,
+            "salida": 2.5,
+            "lectura_cache": 0.05,
+            "escritura_cache": 0.625
+          }
+        }
+      }
     },
     "local": {
       "type": "openai_compat",

@@ -206,6 +206,7 @@
       "groq:meta-llama/llama-4-*",
       "openrouter:*vl*",
       "openrouter:*vision*",
+      "anthropic:claude-*",
       "demo:*"
     ]
   }

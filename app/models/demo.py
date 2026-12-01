@@ -170,6 +170,7 @@ class DemoClient:
         role: str = "",
         tools: list[dict] | None = None,
         tool_choice: str | None = None,
+        cache: dict | None = None,  # solo la usa Anthropic (partes estables para la caché)
     ) -> ChatResult:
         prompt = "".join(content_text(m.get("content", "")) for m in messages)
         last = content_text(messages[-1].get("content", "")) if messages else ""

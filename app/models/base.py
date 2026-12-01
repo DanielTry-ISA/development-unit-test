@@ -1,8 +1,9 @@
 """Capa propia de modelos: una interfaz común para cualquier proveedor.
 
 Cada rol llama a `ModelClient.chat(...)` sin saber qué proveedor hay detrás.
-Para sumar un proveedor nuevo (por ejemplo Anthropic en el MVP) basta con
-implementar esta interfaz y registrarlo en config/providers.json.
+Para sumar un proveedor nuevo basta con implementar esta interfaz y registrarlo
+en config/providers.json. Los mensajes van en el formato de Chat Completions; el
+cliente de Anthropic (anthropic_client.py) los traduce a su API de Messages.
 """
 from __future__ import annotations
 
@@ -38,9 +39,16 @@ class ModelError(Exception):
 
 @dataclass
 class Usage:
+    # input_tokens es TODA la entrada (sin caché + escrita en caché + leída de caché), como antes con cualquier
+    # proveedor; cache_write_tokens y cache_read_tokens son partes de esa entrada. reasoning_tokens es parte de
+    # output_tokens (los proveedores lo cobran como salida). Solo los informan algunos proveedores (Anthropic,
+    # OpenAI); con los demás quedan en 0.
     input_tokens: int = 0
     output_tokens: int = 0
     estimated: bool = False  # True si el proveedor no informó tokens y se estimaron
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+    reasoning_tokens: int = 0
 
 
 @dataclass
@@ -88,6 +96,9 @@ class ModelClient(Protocol):
         role: str = "",
         tools: list[dict] | None = None,       # herramientas (formato Chat Completions), p. ej. leer_skill
         tool_choice: str | None = None,        # "none" = no llamar herramientas en esta respuesta
+        cache: dict | None = None,             # partes estables para la caché: {"sistema": n, "usuario": n} (caracteres
+                                               # del principio del prompt de sistema y del primer mensaje); solo la usa
+                                               # Anthropic, los demás la ignoran y el pedido no cambia
     ) -> ChatResult: ...
 
 

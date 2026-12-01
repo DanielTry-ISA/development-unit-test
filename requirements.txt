@@ -1,6 +1,8 @@
 fastapi>=0.110
 uvicorn>=0.29
 httpx>=0.27
+# Anthropic (proveedor de pago, opcional): SDK oficial para la API nativa de Messages (app/models/anthropic_client.py)
+anthropic>=2.15
 python-dotenv>=1.0
 # Tester: corre el juego en un navegador sin interfaz. Usa el Edge o Chrome instalado;
 # si no hay ninguno: python -m playwright install chromium
