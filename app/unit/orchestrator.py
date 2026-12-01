@@ -47,6 +47,9 @@ O = "orchestrator"
 RETRY_DELAYS = [5, 15, 30, 60]
 # Errores que no se reintentan (los experimentos lo usan: con --sin-reintentos-503, «server», un 503 corta la corrida).
 NO_RETRY_KINDS: set[str] = set()
+# Tope de gasto de los experimentos (pruebas/perfiles.py): lo que queda, en US$, con los precios de config/providers.json.
+# La corrida se corta al llegar (estado «budget»). None = sin tope (la interfaz no lo usa).
+COST_LIMIT_USD: float | None = None
 MAX_CONTINUATIONS = 2
 MAX_TOKENS_CEILING = 32768  # tope al duplicar max_tokens cuando el modelo se queda razonando
 CONTINUE_MSG = (
@@ -418,6 +421,9 @@ class Unit:
     def check_budget(self) -> None:
         if self.budget and self.tokens_total() > self.budget:
             raise BudgetExceeded(f"se pasó el presupuesto: {fmt_tokens(self.tokens_total())} de {fmt_tokens(self.budget)} tokens")
+        if COST_LIMIT_USD is not None and self.priced and self.cost_usd() >= COST_LIMIT_USD:
+            raise BudgetExceeded(f"se llegó al tope de gasto del experimento: esta corrida gastó US${self.cost_usd():.4f} y "
+                                 f"quedaban US${COST_LIMIT_USD:.4f}")
 
     def begin(self, role: str) -> None:
         self.run.agents[role].start()

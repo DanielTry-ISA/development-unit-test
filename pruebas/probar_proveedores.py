@@ -21,6 +21,10 @@
 5. Costo real (app/precios.py, precios de config/providers.json): cada pedido con su precio y su caché (y el tramo de
    Haiku sobre 100.000 tokens), metrics.json (costo_real_usd, costo_real por rol, tokens_detalle) contra la cuenta a mano
    pedido por pedido, el demo sin costo real y la tabla por método (costo promedio y por juego aprobado).
+6. Perfiles y tope de gasto (pruebas/perfiles.py): el perfil anthropic (claude_reference de cada rol), el perfil openai
+   (los modelos de la cuenta con precio; sin clave o sin modelos con precio, no corre), las claves antes de arrancar, el
+   plan que no arranca si pasa el tope (sin --confirmar: nunca gasta), una corrida que se corta al llegar al tope y un
+   experimento que suma el costo real y se detiene (con la API simulada).
 
 La API simulada valida lo que la de verdad rechaza (temperature, más de 4 marcas de caché, bloques de texto vacíos, un
 pedido que termina en el asistente, herramientas sin su respuesta o sin el razonamiento que las precedió) y simula la
@@ -943,6 +947,124 @@ async def cost_runs(with_runs: bool) -> None:
               "(todo lo gastado ÷ las aprobadas), sin el demo")
 
 
+# ── 6. perfiles y tope de gasto ───────────────────────────────────────
+async def profile_runs(with_runs: bool) -> None:
+    print("6. perfiles y tope de gasto", flush=True)
+    import subprocess
+    from types import SimpleNamespace
+
+    from app.models import Registry
+    from pruebas import perfiles
+    roles = ("planner", "developer", "tester", "reviewer", "playtester")
+    models = perfiles.models_for("anthropic", roles)
+    check(models == {"planner": "anthropic:claude-opus-5-5", "developer": "anthropic:claude-sonnet-5-5",
+                     "tester": "anthropic:claude-haiku-5-5", "reviewer": "anthropic:claude-haiku-5-5",
+                     "playtester": "anthropic:claude-haiku-5-5"},
+          "perfil anthropic: planner Opus, developer Sonnet; tester, reviewer y playtester Haiku (claude_reference)")
+    _, cheap, problem = await perfiles.resolve("anthropic", roles)
+    check(cheap == "anthropic:claude-haiku-5-5" and not problem, "con la cascada, el modelo barato es Haiku")
+
+    fake = FakeOpenAI()
+    saved = os.environ.pop("OPENAI_API_KEY", None)
+    reload = config.reload_env
+    config.reload_env = lambda: None  # que .env no ponga una clave de verdad en esta comprobación
+    try:
+        models, cheap, problem = await perfiles.resolve("openai", roles)
+        check(not models and "OPENAI_API_KEY" in problem, f"perfil openai sin clave: no corre y lo dice («{problem[:60]}…»)")
+        os.environ["OPENAI_API_KEY"] = "clave-de-prueba-sin-red"
+        registry = Registry()
+        registry.clients["openai"].base_url, registry.clients["openai"].transport = FAKE_URL, fake.transport()
+        import app.models as models_pkg
+        real_registry = models_pkg.Registry
+        models_pkg.Registry = lambda: registry
+        try:
+            models, cheap, problem = await perfiles.resolve("openai", roles)
+            check(models.get("planner") == models.get("developer") == "openai:gpt-6-sol-2026-09-15"
+                  and {models[r] for r in ("tester", "reviewer", "playtester")} == {"openai:gpt-6-luna-2026-09-15"}
+                  and cheap == "openai:gpt-6-luna-2026-09-15" and not problem,
+                  "perfil openai con clave: de la lista de la cuenta, el capaz (Sol) para planner y developer y el barato "
+                  "(Luna) para el resto y la cascada")
+            listed = list(OPENAI_MODELS)
+            OPENAI_MODELS[:] = ["gpt-4.1-mini", "text-embedding-3-large"]
+            registry.clients["openai"]._cache = None
+            try:
+                models, cheap, problem = await perfiles.resolve("openai", roles)
+            finally:
+                OPENAI_MODELS[:] = listed
+            check(not models and "gpt-4.1-mini" in problem and "precio" in problem,
+                  "si la cuenta no tiene modelos con precio, no corre y muestra los que hay")
+        finally:
+            models_pkg.Registry = real_registry
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        missing = perfiles.missing_keys({"planner": "anthropic:claude-opus-5-5", "tester": "demo:simulado"})
+        check(missing == ["anthropic:claude-opus-5-5: falta ANTHROPIC_API_KEY en .env"],
+              "antes de arrancar comprueba las claves: sin ANTHROPIC_API_KEY no corre")
+    finally:
+        config.reload_env = reload
+        if saved is not None:
+            os.environ["OPENAI_API_KEY"] = saved
+        os.environ.setdefault("ANTHROPIC_API_KEY", "clave-de-prueba-sin-red")
+
+    items = []
+    anth = perfiles.models_for("anthropic", roles)
+    one = perfiles.estimate_run(items, tipo="laberinto", models=anth, metodo={"id": "completo"})
+    ref = perfiles.REFERENCIA
+    check(abs(one["usd"] - (ref["entrada"] * 2.0 + ref["salida"] * 10.0) / 1e6) < 1e-9,
+          f"sin corridas de referencia, una corrida estimada con los precios de Sonnet (≈US${one['usd']:.3f})")
+    plan = {"usd": 30.0}
+    check(perfiles.over_budget(plan, 25.0) and not perfiles.over_budget({"usd": 24.0}, 25.0),
+          "un estimado de US$30 pasa el tope de US$25 (no arranca); uno de US$24, no")
+    py = sys.executable
+    res = subprocess.run([py, "-m", "pruebas.experimento_metodos", "--perfil", "anthropic", "--metodos", "completo",
+                          "--plantillas", "laberinto", "--tope", "0.001"], capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 1 and "pasa el tope" in res.stdout and "tope de gasto: US$0.00" in res.stdout
+          and "→" not in res.stdout and "claude-opus-5-5" in res.stdout,
+          "experimento_metodos --perfil anthropic --tope 0.001: imprime el plan y no arranca (pasa el tope)")
+    res = subprocess.run([py, "-m", "pruebas.experimento_skills", "--perfil", "anthropic", "--modos", "fijas",
+                          "--plantillas", "laberinto", "--repeticiones", "2", "--tope", "0.001"],
+                         capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 1 and "PLAN · 2 corridas" in res.stdout and "pasa el tope" in res.stdout and "→" not in res.stdout,
+          "experimento_skills: --repeticiones y el mismo tope")
+    res = subprocess.run([py, "-m", "pruebas.experimento_metodos", "--perfil", "anthropic", "--metodos", "completo",
+                          "--plantillas", "laberinto"], capture_output=True, text=True, encoding="utf-8")
+    check(res.returncode == 0 and "No arrancó" in res.stdout and "tope de gasto: US$25.00" in res.stdout,
+          "sin --confirmar solo imprime el plan, con el tope por defecto (US$25)")
+    if not with_runs:
+        return
+
+    from app import main as server
+    from app.unit import orchestrator
+    fake_a = FakeAnthropic()
+    simulated(server.registry.clients["anthropic"], fake_a)
+    with temp_runs():
+        orchestrator.COST_LIMIT_USD = 0.003
+        try:
+            run, m = await run_simulated(free_request(agents=["playtester"]))
+        finally:
+            orchestrator.COST_LIMIT_USD = None
+        check(m["status"] == "budget" and "tope de gasto" in (m["error"] or "") and m["costo_real_usd"] >= 0.003
+              and m["costo_real_usd"] < 0.03, f"una corrida que llega al tope se corta ahí (estado budget, gastó "
+                                              f"US${m['costo_real_usd']})")
+        from pruebas import experimento_metodos as exp
+        over = perfiles.over_budget
+        perfiles.over_budget = lambda plan, tope: ""  # el plan estima por lo alto: aquí se prueba el tope durante
+        args = SimpleNamespace(demo=False, perfil="anthropic", metodos="completo", plantillas="serpiente",
+                               repeticiones=2, saltar=0, reintentos=None, modelo_barato="", confirmar=True,
+                               sin_reintentos_503=False, tope=0.06, **{r: "" for r in roles})
+        out = __import__("io").StringIO()
+        import contextlib
+        try:
+            with contextlib.redirect_stdout(out):
+                code = await exp.main_async(args)
+        finally:
+            perfiles.over_budget = over
+            orchestrator.COST_LIMIT_USD = None
+        text = out.getvalue()
+        check(code == 3 and "gastado: US$" in text and "se llegó al tope de gasto" in text and text.count("→ ") <= 2
+              and orchestrator.COST_LIMIT_USD is None,
+              "experimento con tope de US$0,06: suma el costo real de cada corrida, se detiene al llegar y dice cómo retomar")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -961,6 +1083,8 @@ def main() -> None:
         asyncio.run(openai_runs(not args.rapido))
     if want("5"):
         asyncio.run(cost_runs(not args.rapido))
+    if want("6"):
+        asyncio.run(profile_runs(not args.rapido))
     print(f"\n{CHECKS - len(FAILS)} de {CHECKS} comprobaciones" + (": todo bien" if not FAILS else ""), flush=True)
     for f in FAILS:
         print(f"  ✗ {f}")
