@@ -1,9 +1,16 @@
 """Cliente genérico para APIs compatibles con Chat Completions.
 
-Sirve para OpenRouter, Gemini (endpoint compatible), Groq, Ollama, etc.
+Sirve para OpenRouter, Gemini (endpoint compatible), Groq, OpenAI, Ollama, etc.
 Usa streaming para mostrar el progreso en vivo, espaciado mínimo entre
 solicitudes (las APIs gratis tienen límites bajos) y errores clasificados
 para que el orquestador decida si reintenta.
+
+Opciones por proveedor en config/providers.json (las que no se ponen dejan el pedido como siempre):
+- `max_tokens_param`: el nombre del tope de salida (OpenAI usa `max_completion_tokens`; los demás, `max_tokens`).
+- `optional_params`: parámetros que se quitan si el modelo los rechaza con un 400 que los nombra, además de
+  `stream_options` y `reasoning_effort` (OpenAI: `temperature`, que sus modelos que razonan no aceptan).
+Si el proveedor los informa, se cuentan aparte los tokens leídos de su caché (`prompt_tokens_details.cached_tokens`)
+y los de razonamiento (`completion_tokens_details.reasoning_tokens`), que ya van dentro de la entrada y la salida.
 """
 from __future__ import annotations
 
@@ -32,6 +39,9 @@ class OpenAICompatClient:
         self.exclude = [s.lower() for s in cfg.get("exclude", [])]
         self.fallback_models = cfg.get("models", [])
         self.stream_usage = cfg.get("stream_usage", True)
+        self.max_tokens_key = str(cfg.get("max_tokens_param") or "max_tokens")
+        self.optional = ("stream_options", "reasoning_effort") + tuple(cfg.get("optional_params") or ())
+        self.transport = None  # las pruebas ponen uno con respuestas simuladas (pruebas/probar_proveedores.py)
         self._turn = asyncio.Lock()
         self._last_call = 0.0
         self._cache: tuple[float, list[ModelInfo]] | None = None
@@ -61,7 +71,7 @@ class OpenAICompatClient:
             return self._cache[1]
         models: list[ModelInfo] = []
         try:
-            async with httpx.AsyncClient(timeout=20) as client:
+            async with httpx.AsyncClient(timeout=20, transport=self.transport) as client:
                 resp = await client.get(f"{self.base_url}/models", headers=self._headers())
                 resp.raise_for_status()
                 data = resp.json()
@@ -108,7 +118,7 @@ class OpenAICompatClient:
         payload: dict = {
             "model": model,
             "messages": [{"role": "system", "content": system}, *messages],
-            "max_tokens": max_tokens,
+            self.max_tokens_key: max_tokens,
             "stream": True,
         }
         if tools:
@@ -124,7 +134,7 @@ class OpenAICompatClient:
             payload["stream_options"] = {"include_usage": True}
         # Parámetros opcionales: si el proveedor o el modelo no los acepta (400 que los
         # menciona), se quitan y se reintenta. Pasa con modelos que no razonan.
-        optional = ("stream_options", "reasoning_effort")
+        optional = self.optional
         while True:
             try:
                 return await self._stream(payload, on_delta)
@@ -156,7 +166,7 @@ class OpenAICompatClient:
         model_used = payload["model"]
         timeout = httpx.Timeout(connect=20.0, read=180.0, write=30.0, pool=30.0)
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
                 async with client.stream("POST", url, headers=self._headers(), json=payload) as resp:
                     if resp.status_code >= 400:
                         body = (await resp.aread()).decode("utf-8", "replace")
@@ -207,7 +217,9 @@ class OpenAICompatClient:
             # Gemini deja el razonamiento fuera de completion_tokens, pero lo cobra y lo suma en total_tokens:
             # la diferencia cuenta como salida. Si total = entrada + salida (Groq, OpenRouter), no cambia nada.
             hidden = int(usage_raw.get("total_tokens") or 0) - prompt_tokens - completion
-            usage = Usage(prompt_tokens, completion + max(0, hidden))
+            usage = Usage(prompt_tokens, completion + max(0, hidden),
+                          cache_read_tokens=_detail(usage_raw, "prompt_tokens_details", "cached_tokens"),
+                          reasoning_tokens=_detail(usage_raw, "completion_tokens_details", "reasoning_tokens"))
         else:
             prompt_text = "".join(content_text(m.get("content", "")) for m in payload["messages"])
             images = sum(content_images(m.get("content")) for m in payload["messages"])
@@ -217,7 +229,7 @@ class OpenAICompatClient:
             if finish == "length":
                 # Los modelos que razonan pueden gastar todo max_tokens antes de responder.
                 raise ModelError(
-                    f"el modelo gastó los {payload['max_tokens']} tokens de límite razonando y no alcanzó a responder",
+                    f"el modelo gastó los {payload.get('max_tokens') or payload.get('max_completion_tokens')} tokens de límite razonando y no alcanzó a responder",
                     kind="length", usage=usage,
                 )
             raise ModelError(f"el modelo devolvió una respuesta vacía (finish_reason={finish})",
@@ -226,6 +238,14 @@ class OpenAICompatClient:
 
 
 # ── utilidades ──────────────────────────────────────────────────────
+def _detail(usage: dict, group: str, key: str) -> int:
+    """Un detalle del uso que algunos proveedores informan (OpenAI: tokens leídos de su caché y de razonamiento)."""
+    try:
+        return int(((usage.get(group) or {}) if isinstance(usage.get(group), dict) else {}).get(key) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _merge_tool_call(calls: dict[int, dict], pos: int, part: dict) -> None:
     """Junta los pedazos de una llamada a herramienta que llegan por streaming. OpenAI y Groq mandan el
     nombre una vez y los argumentos por partes, con `index`; Gemini la manda entera, a veces sin `index`,
@@ -316,6 +336,8 @@ def _http_error(status: int, body: str, headers: httpx.Headers) -> ModelError:
     msg = _extract_message(body) or f"HTTP {status}"
     low = msg.lower()
     if status == 429:
+        if "insufficient_quota" in low or "exceeded your current quota" in low:  # OpenAI: sin saldo, no se reintenta
+            return ModelError(f"la cuenta no tiene saldo (429): {msg}", status=429, kind="auth")
         if any(k in low for k in ("per-day", "per day", "perday", "daily")):
             return ModelError(f"límite diario del plan gratis alcanzado: {msg}", status=429, kind="rate_limit")
         return ModelError(f"límite de solicitudes (429): {msg}", status=429, retryable=True,

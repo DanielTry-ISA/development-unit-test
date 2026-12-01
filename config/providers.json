@@ -118,6 +118,50 @@
         }
       }
     },
+    "openai": {
+      "type": "openai_compat",
+      "label": "OpenAI (pago)",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "_info": "Chat Completions con el cliente genérico (app/models/openai_compat.py). Es de pago: no está en ningún valor por defecto. La lista de modelos se lee de la API cuando hay clave (sin clave, vacía: no se inventan nombres); exclude quita los que no son de chat.",
+      "min_interval_s": 0,
+      "max_tokens_param": "max_completion_tokens",
+      "optional_params": [
+        "temperature"
+      ],
+      "exclude": [
+        "embedding",
+        "whisper",
+        "tts",
+        "dall-e",
+        "image",
+        "audio",
+        "realtime",
+        "moderation",
+        "transcribe",
+        "babbage",
+        "davinci",
+        "search",
+        "computer-use"
+      ],
+      "precios": {
+        "_unidad": "US$ por millón de tokens",
+        "_fecha": "2026-11-30",
+        "_fuente": "POR VERIFICAR: salen de notas de prensa de septiembre de 2026 sobre GPT-6 Sol y GPT-6 Luna (los pasó Daniel el 30/11/2026). Revisarlos en openai.com/api/pricing antes de decidir. Cada precio vale para los modelos cuyo id calza con su patrón (el nombre de la API se lee de la cuenta, no se inventa). La lectura de su caché no tiene precio aquí: se cobra como entrada (estimación por lo alto).",
+        "GPT-6 Sol": {
+          "patron": "gpt-6*sol*",
+          "entrada": 2.0,
+          "salida": 10.0,
+          "por_verificar": true
+        },
+        "GPT-6 Luna": {
+          "patron": "gpt-6*luna*",
+          "entrada": 0.1,
+          "salida": 0.5,
+          "por_verificar": true
+        }
+      }
+    },
     "local": {
       "type": "openai_compat",
       "label": "Local (Ollama / LM Studio)",

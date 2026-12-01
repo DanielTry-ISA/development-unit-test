@@ -14,6 +14,10 @@
 3. Anthropic · corridas con el orquestador (como el perfil anthropic: Opus, Sonnet y Haiku 5.5), con la API simulada que
    responde como el demo: Completo con la caché en la vuelta 2, skills bajo demanda con la herramienta, el juez final con
    capturas, la continuación de una respuesta cortada y un 529 y un 503 que se reintentan.
+4. OpenAI · Chat Completions simulada, con el cliente openai_compat: la lista de modelos sale de la API (sin clave,
+   vacía), max_completion_tokens, la temperatura que se quita si el modelo la rechaza, los tokens de razonamiento y de
+   su caché, herramientas, imágenes, 429 (límite o sin saldo) y 503, y una corrida con el orquestador. Con Groq el
+   pedido sigue siendo el de siempre.
 
 La API simulada valida lo que la de verdad rechaza (temperature, más de 4 marcas de caché, bloques de texto vacíos, un
 pedido que termina en el asistente, herramientas sin su respuesta o sin el razonamiento que las precedió) y simula la
@@ -645,6 +649,197 @@ async def orchestrator_runs() -> None:
               "un 529 y un 503 del planner se reintentan y la corrida sigue")
 
 
+# ── 4. OpenAI · Chat Completions simulada ─────────────────────────────
+OPENAI_MODELS = ["gpt-6-sol-2026-09-15", "gpt-6-luna-2026-09-15", "text-embedding-3-large", "whisper-1", "dall-e-3",
+                 "tts-1-hd", "omni-moderation-latest", "gpt-realtime"]  # nombres de prueba: los de verdad se leen de la API
+
+
+def chunk(delta: dict | None = None, finish: str | None = None, usage: dict | None = None, model: str = "") -> str:
+    data = {"object": "chat.completion.chunk", "model": model,
+            "choices": [] if delta is None else [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    if usage:
+        data["usage"] = usage
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+class FakeOpenAI:
+    """Chat Completions simulada (como la de OpenAI): lista de modelos, streaming con el uso al final (con los tokens de
+    su caché y de razonamiento), herramientas por partes y errores. Responde como el demo o con un guion."""
+
+    def __init__(self):
+        self.log: list[dict] = []
+        self.fail: list[tuple[int, dict, dict]] = []
+        self.script: list[dict] = []
+        self.reject_temperature = False
+        self.demo = DemoClient("demo", {})
+        defined, _ = extra_agents.load(config.load_json("unit.json"))
+        self.prompts = {r: config.load_prompt(r) for r in config.ROLES}
+        self.prompts.update({a["id"]: extra_agents.system_prompt(a) for a in defined})
+
+    def transport(self):
+        import httpx
+        return httpx.MockTransport(self.handle)
+
+    async def handle(self, request):
+        import httpx
+        if request.method == "GET":
+            self.log.append({"get": str(request.url)})
+            return httpx.Response(200, json={"object": "list", "data": [{"id": m, "object": "model"} for m in OPENAI_MODELS]})
+        body = json.loads(request.content.decode("utf-8"))
+        entry = {"body": body, "headers": {k.lower(): v for k, v in request.headers.items()}}
+        self.log.append(entry)
+        if self.fail:
+            status, error, headers = self.fail.pop(0)
+            entry["status"] = status
+            return httpx.Response(status, json={"error": error}, headers=headers)
+        if self.reject_temperature and "temperature" in body:
+            entry["status"] = 400
+            return httpx.Response(400, json={"error": {
+                "message": f"Unsupported value: 'temperature' does not support {body['temperature']} with this model. "
+                           "Only the default (1) value is supported.", "type": "invalid_request_error",
+                "param": "temperature", "code": "unsupported_value"}})
+        entry["status"] = 200
+        system = body["messages"][0]["content"] if body["messages"][0]["role"] == "system" else ""
+        found = [r for r, p in self.prompts.items() if p and system.startswith(p)]
+        entry["role"] = max(found, key=lambda r: len(self.prompts[r])) if found else ""
+        if self.script:
+            step = self.script.pop(0)
+            text, calls, finish = step.get("text", ""), [], "stop"
+            if step.get("tool"):
+                calls = [{"id": "call_1", "type": "function",
+                          "function": {"name": step["tool"][0], "arguments": json.dumps(step["tool"][1])}}]
+                finish = "tool_calls"
+        else:
+            res = await self.demo.chat(body["model"], system, body["messages"][1:], max_tokens=body["max_completion_tokens"],
+                                       role=entry["role"], tools=body.get("tools"), tool_choice=body.get("tool_choice"))
+            text, calls = res.text, res.tool_calls
+            finish = "tool_calls" if calls else ("length" if res.finish_reason == "length" else "stop")
+        model = body["model"]
+        out = [chunk({"role": "assistant", "content": ""}, model=model)]
+        out += [chunk({"content": text[k:k + 300]}, model=model) for k in range(0, len(text), 300)]
+        for i, call in enumerate(calls):
+            args = call["function"]["arguments"]
+            out.append(chunk({"tool_calls": [{"index": i, "id": call["id"], "type": "function",
+                                              "function": {"name": call["function"]["name"], "arguments": ""}}]}, model=model))
+            out += [chunk({"tool_calls": [{"index": i, "function": {"arguments": args[k:k + 8]}}]}, model=model)
+                    for k in range(0, len(args), 8)]
+        out.append(chunk({}, finish, model=model))
+        prompt = sum(tokens(json.dumps(m, ensure_ascii=False)) for m in body["messages"])
+        completion = tokens(text) + 300
+        out.append(chunk(None, usage={"prompt_tokens": prompt, "completion_tokens": completion,
+                                      "total_tokens": prompt + completion,
+                                      "prompt_tokens_details": {"cached_tokens": prompt // 2},
+                                      "completion_tokens_details": {"reasoning_tokens": 300}}, model=model))
+        entry["usage"] = {"prompt": prompt, "completion": completion}
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=("".join(out) + "data: [DONE]\n\n").encode())
+
+
+def openai_client(fake: FakeOpenAI, name: str = "openai"):
+    from app.models.openai_compat import OpenAICompatClient
+    client = OpenAICompatClient(name, config.load_json("providers.json")["providers"][name])
+    client.base_url, client.transport = FAKE_URL, fake.transport()
+    return client
+
+
+async def openai_runs(with_runs: bool) -> None:
+    print("4. OpenAI · Chat Completions simulada", flush=True)
+    saved = os.environ.get("OPENAI_API_KEY")
+    fake = FakeOpenAI()
+    c = openai_client(fake)
+    os.environ.pop("OPENAI_API_KEY", None)
+    try:
+        check(await c.list_models() == [] and not c.available() and c.missing_reason() == "falta OPENAI_API_KEY en .env",
+              "sin OPENAI_API_KEY: no lista modelos ni los inventa, y dice qué falta")
+    finally:
+        os.environ["OPENAI_API_KEY"] = saved or "clave-de-prueba-sin-red"
+    listed = [m.id for m in await c.list_models()]
+    check(listed == ["openai:gpt-6-luna-2026-09-15", "openai:gpt-6-sol-2026-09-15"] and fake.log[-1]["get"].endswith("/models"),
+          f"con clave, la lista sale de la API (GET /models) y quita los que no son de chat: {listed}")
+
+    fake.script = [{"text": "respuesta"}]
+    image = [{"type": "text", "text": "juzga"}, {"type": "image_url", "image_url": {"url": PNG}}]
+    res = await c.chat("gpt-6-sol-2026-09-15", "sistema", [{"role": "user", "content": image}], max_tokens=16000,
+                       temperature=0.4, reasoning_effort="medium")
+    body = fake.log[-1]["body"]
+    check(body.get("max_completion_tokens") == 16000 and "max_tokens" not in body and body["stream"] is True
+          and body.get("stream_options") == {"include_usage": True} and body.get("reasoning_effort") == "medium",
+          "el pedido usa max_completion_tokens (OpenAI), streaming con el uso al final y el esfuerzo del rol")
+    check(body["messages"][1]["content"][1] == {"type": "image_url", "image_url": {"url": PNG}},
+          "las capturas van como image_url, como con los demás proveedores")
+    u, sent = res.usage, fake.log[-1]["usage"]
+    check(res.text == "respuesta" and u.input_tokens == sent["prompt"] and u.output_tokens == sent["completion"]
+          and u.cache_read_tokens == sent["prompt"] // 2 and u.reasoning_tokens == 300,
+          f"uso: entrada {u.input_tokens} (de ella {u.cache_read_tokens} de su caché), salida {u.output_tokens} "
+          f"(de ella {u.reasoning_tokens} de razonamiento)")
+
+    fake.reject_temperature = True
+    fake.script = [{"text": "sin temperatura"}]
+    res = await c.chat("gpt-6-sol-2026-09-15", "sistema", [{"role": "user", "content": "hola"}], max_tokens=4096,
+                       temperature=0.4)
+    check(res.text == "sin temperatura" and "temperature" in fake.log[-2]["body"] and "temperature" not in fake.log[-1]["body"],
+          "si el modelo rechaza la temperatura (400 que la nombra), se repite sin ella")
+    groq = openai_client(fake, "groq")
+    os.environ.setdefault("GROQ_API_KEY", "clave-de-prueba-sin-red")
+    err = None
+    try:
+        await groq.chat("openai/gpt-oss-120b", "sistema", [{"role": "user", "content": "hola"}], max_tokens=4096,
+                        temperature=0.4, reasoning_effort="medium")
+    except ModelError as e:
+        err = e
+    keys = set(fake.log[-1]["body"])
+    check(err is not None and keys == {"model", "messages", "max_tokens", "stream", "temperature", "reasoning_effort",
+                                       "stream_options"},
+          "con Groq el pedido es el de siempre (max_tokens, sin quitar la temperatura): solo OpenAI tiene esas opciones")
+    fake.reject_temperature = False
+
+    tool = {"type": "function", "function": {"name": "leer_skill", "description": "skill",
+                                             "parameters": {"type": "object", "properties": {"nombre": {"type": "string"}}}}}
+    fake.script = [{"tool": ("leer_skill", {"nombre": "bucle-de-juego-paso-fijo"})}]
+    res = await c.chat("gpt-6-sol-2026-09-15", "sistema", [{"role": "user", "content": "hola"}], max_tokens=4096,
+                       tools=[tool])
+    check(res.finish_reason == "tool_calls" and res.tool_calls[0]["function"]["name"] == "leer_skill"
+          and json.loads(res.tool_calls[0]["function"]["arguments"]) == {"nombre": "bucle-de-juego-paso-fijo"}
+          and fake.log[-1]["body"]["tools"] == [tool], "herramientas: leer_skill tal cual y la llamada armada por partes")
+
+    async def failing(status, error, headers=None):
+        fake.fail.append((status, error, headers or {}))
+        try:
+            await c.chat("gpt-6-luna-2026-09-15", "sistema", [{"role": "user", "content": "hola"}], max_tokens=100)
+        except ModelError as e:
+            return e
+        return None
+
+    err = await failing(429, {"message": "Rate limit reached for requests", "type": "requests"}, {"retry-after": "9"})
+    check(err is not None and err.kind == "rate_limit" and err.retryable and err.retry_after == 9,
+          "429 por límite: se reintenta con su retry-after")
+    err = await failing(429, {"message": "You exceeded your current quota, please check your plan and billing details.",
+                              "type": "insufficient_quota", "code": "insufficient_quota"})
+    check(err is not None and err.kind == "auth" and not err.retryable and "saldo" in str(err),
+          "429 sin saldo (insufficient_quota): no se reintenta")
+    err = await failing(503, {"message": "The server is overloaded", "type": "server_error"})
+    check(err is not None and err.kind == "server" and err.retryable, "503: se reintenta")
+
+    if not with_runs:
+        return
+    from app import main as server
+    with temp_runs():
+        server.registry.clients["openai"].base_url = FAKE_URL
+        server.registry.clients["openai"].transport = fake.transport()
+        fake.log.clear()
+        models = {"planner": "openai:gpt-6-sol-2026-09-15", "developer": "openai:gpt-6-sol-2026-09-15",
+                  "tester": "openai:gpt-6-luna-2026-09-15", "reviewer": "openai:gpt-6-luna-2026-09-15",
+                  "playtester": "openai:gpt-6-luna-2026-09-15"}
+        from app.main import RunRequest
+        run, m = await run_simulated(RunRequest(prompt=IDEA, models=models, mode="libre", metodo={"id": "completo"},
+                                                skills_modo="bajo_demanda"))
+        posts = [e for e in fake.log if "body" in e]
+        check(m["approved"] and posts and all("max_completion_tokens" in e["body"] for e in posts)
+              and any(e["body"].get("tools") for e in posts),
+              "Completo · libre con OpenAI (skills bajo demanda): aprobado, con max_completion_tokens y la herramienta")
+        reads = [r for role in ("planner", "developer") for r in m["skills"][role]["leidas"]]
+        check(reads and all(r["via"] == "herramienta" for r in reads), f"leen skills con la herramienta ({len(reads)})")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -659,6 +854,8 @@ def main() -> None:
         asyncio.run(api_runs())
     if want("3") and not args.rapido:
         asyncio.run(orchestrator_runs())
+    if want("4"):
+        asyncio.run(openai_runs(not args.rapido))
     print(f"\n{CHECKS - len(FAILS)} de {CHECKS} comprobaciones" + (": todo bien" if not FAILS else ""), flush=True)
     for f in FAILS:
         print(f"  ✗ {f}")

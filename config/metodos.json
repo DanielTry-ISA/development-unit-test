@@ -207,6 +207,7 @@
       "openrouter:*vl*",
       "openrouter:*vision*",
       "anthropic:claude-*",
+      "openai:gpt-*",
       "demo:*"
     ]
   }
